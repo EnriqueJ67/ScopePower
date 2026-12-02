@@ -918,6 +918,53 @@ def prueba_color_bruma():
                   f"estirado: {etq} de la bruma sale con el perfil con que entra (ganancia entre {ganancia.min():.2f} y {ganancia.max():.2f} niveles/ADU)")
 
 
+def prueba_punto_neutro():
+    print("21. El gris del cielo se fija en sus zonas más oscuras, no en la mediana")
+    lado = 960
+    rng = np.random.default_rng(22)
+    xx = np.mgrid[0:lado, 0:lado][1].astype(np.float32)
+    cielo = np.array([1800.0, 3400.0, 2200.0], np.float32)                 # el cielo verdoso del sensor, sin equilibrar
+    balance = {"r": 1.45, "b": 1.66, "n": 100}
+    ruido = rng.normal(0, 4.0, (lado, lado, 3)).astype(np.float32)
+
+    def medianas(img, columnas):
+        return np.median(img[:, columnas].reshape(-1, 3), axis=0)
+    # Un campo sin nebulosidad: las dos referencias coinciden y todo el cielo queda gris
+    plano = procesado.calibrar_color(cielo + ruido, balance)
+    m = medianas(plano, slice(None))
+    comprobar(float(m.max() - m.min()) < 0.5, f"un cielo sin nebulosidad queda gris (R, G y B a {m.max() - m.min():.2f} ADU)")
+    # Una nebulosidad roja débil (25 ADU) sobre el 70 % del campo: la mediana de la foto cae
+    # dentro de ella; restándola, su color se iba con el cielo y lo oscuro quedaba cian
+    nebulosa = 25.0 * np.clip((xx - 0.3 * lado) / 80.0, 0, 1)
+    foto = (cielo + nebulosa[..., None] * np.array([1.0, 0.2, 0.25], np.float32) + ruido).astype(np.float32)
+    calibrada = procesado.calibrar_color(foto, balance)
+    oscuro, tenida = medianas(calibrada, slice(0, int(0.25 * lado))), medianas(calibrada, slice(int(0.5 * lado), None))
+    comprobar(float(oscuro.max() - oscuro.min()) < 0.7, f"con nebulosidad en el 70 % del campo, el cielo sin ella queda gris ({oscuro.max() - oscuro.min():.2f} ADU)")
+    comprobar(float(tenida[0] - tenida[1]) > 20.0,
+              f"y la nebulosidad conserva su rojo sobre ese gris: {tenida[0] - tenida[1]:.1f} ADU más de rojo que de verde (entran ~24)")
+    # Sin balance de las estrellas lo iguala el estirado, multiplicando: el mismo punto neutro
+    neutra = procesado.neutralizar_fondo(foto)
+    oscuro, tenida = medianas(neutra, slice(0, int(0.25 * lado))), medianas(neutra, slice(int(0.5 * lado), None))
+    comprobar(float(oscuro.max() - oscuro.min()) < 1.0 and float(tenida[0] - tenida[1]) > 20.0,
+              f"sin balance, igual: lo oscuro a {oscuro.max() - oscuro.min():.2f} ADU y la nebulosidad con {tenida[0] - tenida[1]:.1f} ADU de rojo")
+    # Ya estirada (el retoque final del color): el sesgo de un nivel se quita en lo oscuro, sin tocar el color de la nebulosidad
+    estirada = (0.11 + nebulosa[..., None] / 25.0 * np.array([0.05, 0.02, 0.025], np.float32) + ruido / 4.0 * 0.004
+                + np.array([0.004, 0.0, -0.003], np.float32)).astype(np.float32)
+    final = procesado.neutralizar_fondo_final(estirada)
+    oscuro, tenida = medianas(final, slice(0, int(0.25 * lado))) * 255, medianas(final, slice(int(0.5 * lado), None)) * 255
+    comprobar(float(oscuro.max() - oscuro.min()) < 0.2 and abs(float(tenida[0] - tenida[1]) - 0.03 * 255) < 0.5,
+              f"estirada: lo oscuro a {oscuro.max() - oscuro.min():.2f} niveles y la nebulosidad con {tenida[0] - tenida[1]:.1f} de rojo (entran 7,7)")
+    # Los bordes negros de un apilado girado no son el cielo más oscuro
+    ganancias = np.array([1.45, 1.0, 1.66], np.float32)
+    con_borde = foto.copy()
+    con_borde[:120] = 0.0
+    con_borde[:, :60] = 0.0
+    a, b = procesado.cielo_oscuro(foto, ganancias), procesado.cielo_oscuro(con_borde, ganancias)
+    comprobar(b is not None and float(np.abs(a - b).max()) < 1.0 and float(np.abs(a - cielo).max()) < 2.0,
+              f"los bordes negros no cuentan: el cielo oscuro sale en {', '.join(f'{v:.0f}' for v in b)} ADU (es 1800, 3400, 2200)")
+    comprobar(procesado.cielo_oscuro(np.zeros((20, 20, 3), np.float32)) is None, "una imagen diminuta no da zonas (se usa la mediana)")
+
+
 if __name__ == "__main__":
     prueba_pantalla()
     base, capa, aj = prueba_procesado()
@@ -940,6 +987,7 @@ if __name__ == "__main__":
     prueba_halos_saturadas()
     prueba_gradiente()
     prueba_color_bruma()
+    prueba_punto_neutro()
     print()
     if FALLOS:
         print(f"❌ {len(FALLOS)} fallo(s):")

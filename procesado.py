@@ -39,7 +39,6 @@ import threading
 import numpy as np
 import cv2
 
-from AutoStrechSTF import neutralizar_fondo
 from idioma import _
 
 log = logging.getLogger("scopepower.procesado")
@@ -878,6 +877,15 @@ def aplanar_fondo(rgb, escala=0.16):
 # estrella típica se parece al Sol). Medido en cuatro campos distintos, las
 # ganancias salen casi iguales (R x1,3-1,5 y B x1,6-1,9 con la Saturn-C): son
 # sobre todo la respuesta del sensor, más la extinción de esa noche.
+#
+# Y el cielo que se resta es el de las zonas MÁS OSCURAS de la foto, no la
+# mediana de cada canal (lo que se hacía hasta dic-2026). Con la mediana, el
+# píxel típico queda gris por decreto: si una nebulosidad débil llena medio
+# campo, su color se resta con el cielo y el objeto parece recortado sobre un
+# fondo sin color (la del Mago del 26-nov-2026). Donde la foto es más oscura es
+# donde menos objeto hay: ese es el gris, y lo demás conserva el color que tenga
+# por encima de él. En un campo sin nebulosidad las dos referencias coinciden
+# (M13, Triángulo: 0,1 ADU de diferencia entre canales).
 
 MIN_ESTRELLAS_COLOR = 25
 LADO_MEDIDA_COLOR = 1600        # el color se mide con la imagen reducida a este lado como mucho
@@ -948,12 +956,71 @@ def balance_estrellas(imagen, zona=None):
     return {"r": r, "b": b, "n": len(flujos)}
 
 
+CIELO_OSCURO_REJILLA = 24       # celdas por lado en las que se busca el cielo más oscuro
+CIELO_OSCURO_CELDA = 16         # píxeles por lado de cada celda, con la imagen ya reducida
+CIELO_OSCURO_FRACCION = 0.25    # parte de las celdas, las más oscuras, que fijan el punto neutro
+
+
+def cielo_oscuro(rgb, ganancias=None):
+    """
+    Nivel de cada canal (R, G, B) en las zonas más oscuras de la imagen: el cielo
+    con menos objeto encima, que es el punto neutro del color. None si la imagen
+    es demasiado pequeña o casi toda borde negro.
+
+    rgb: (H, W, 3), lineal o ya estirada. ganancias: las de cada canal (el
+    balance de las estrellas) cuando aún no se han aplicado, para ordenar las
+    zonas por el brillo que tendrán una vez equilibradas.
+
+    Mediana de cada canal por celdas (las estrellas no cuentan), el brillo de las
+    celdas alisado con sus vecinas (una sombra de polvo suelta no decide) y, de
+    las CIELO_OSCURO_FRACCION más oscuras, la mediana: zonas enteras de cielo y
+    no el píxel más negro, que sería ruido.
+    """
+    rgb = np.asarray(rgb, dtype=np.float32)
+    n, c = CIELO_OSCURO_REJILLA, CIELO_OSCURO_CELDA
+    if rgb.ndim != 3 or min(rgb.shape[:2]) < 2 * n:
+        return None
+    peq = cv2.resize(rgb, (n * c, n * c), interpolation=cv2.INTER_AREA)
+    celdas = peq.reshape(n, c, n, c, 3).transpose(0, 2, 1, 3, 4).reshape(n, n, c * c, 3)
+    lum = celdas.mean(axis=3)
+    med = float(np.median(lum))
+    # Los bordes negros de un apilado girado o los huecos de un mosaico no son cielo
+    dentro = lum > 0.3 * med if med > 0 else np.ones(lum.shape, dtype=bool)
+    valida = dentro.mean(axis=2) >= 0.5
+    if np.count_nonzero(valida) < 16:
+        return None
+    malla = np.nanmedian(np.where(dentro[valida][..., None], celdas[valida], np.nan), axis=1)
+    brillo = malla.mean(axis=1) if ganancias is None else (malla * np.asarray(ganancias, dtype=np.float32)).mean(axis=1)
+    mapa = np.full((n, n), float(np.median(brillo)), dtype=np.float32)
+    mapa[valida] = brillo
+    brillo = cv2.medianBlur(mapa, 3)[valida]
+    oscuras = brillo <= np.percentile(brillo, 100.0 * CIELO_OSCURO_FRACCION)
+    return np.median(malla[oscuras], axis=0).astype(np.float32)
+
+
+def neutralizar_fondo(rgb):
+    """
+    Deja gris el cielo más oscuro (cielo_oscuro) multiplicando cada canal. Es lo
+    que iguala el fondo cuando no hay balance de las estrellas (campo sin
+    estrellas bastantes); con él, calibrar_color ya lo ha dejado igualado y aquí
+    no cambia nada. rgb: (H, W, 3) lineal. Devuelve float32.
+    """
+    rgb = np.asarray(rgb, dtype=np.float32)
+    cielo = cielo_oscuro(rgb)
+    if cielo is None:
+        cielo = np.array([np.median(rgb[..., c]) for c in range(3)], dtype=np.float32)
+    if np.any(cielo <= 0):
+        return rgb
+    return rgb * (cielo.mean() / cielo).reshape(1, 1, 3)
+
+
 def calibrar_color(rgb, balance):
     """
-    rgb: (H, W, 3) float lineal (ya sin gradiente). Resta a cada canal su cielo,
-    le aplica la ganancia de `balance` (balance_estrellas) y devuelve los tres
-    sobre un mismo fondo gris, del nivel medio que tenía. Sin balance la imagen
-    vuelve intacta y el fondo lo iguala el estirado multiplicando, como antes.
+    rgb: (H, W, 3) float lineal (ya sin gradiente). Resta a cada canal su cielo
+    (el de las zonas más oscuras, cielo_oscuro), le aplica la ganancia de
+    `balance` (balance_estrellas) y devuelve los tres con ese cielo gris, al
+    nivel medio que tenía el fondo. Sin balance la imagen vuelve intacta y el
+    fondo lo iguala el estirado multiplicando (neutralizar_fondo).
     No modifica `rgb`.
     """
     if not balance:
@@ -966,7 +1033,8 @@ def calibrar_color(rgb, balance):
     equilibrado = float((cielo * ganancias).mean())
     if nivel > 0 and equilibrado > 0:
         ganancias *= nivel / equilibrado
-    out = rgb - cielo.reshape(1, 1, 3)
+    oscuro = cielo_oscuro(rgb, ganancias)
+    out = rgb - (cielo if oscuro is None else oscuro).reshape(1, 1, 3)
     out *= ganancias.reshape(1, 1, 3)
     out += nivel
     return out
@@ -1873,10 +1941,15 @@ def contraste_local(rgb, cantidad, proteger_cielo=False):
 
 def neutralizar_fondo_final(rgbf):
     """
-    Iguala las medianas R, G y B del fondo de cielo desplazando cada canal. La
-    reducción de ruido (ida y vuelta por LAB) deja un sesgo de ~1 nivel que la
-    saturación multiplicaría después hasta un tinte visible; aquí se elimina.
+    Iguala R, G y B en el cielo más oscuro (cielo_oscuro, el mismo punto neutro
+    que fija calibrar_color en lineal) desplazando cada canal. La reducción de
+    ruido (ida y vuelta por LAB) deja un sesgo de ~1 nivel que la saturación
+    multiplicaría después hasta un tinte visible; aquí se elimina. En una imagen
+    demasiado pequeña para buscar zonas, con las medianas del fondo.
     """
+    oscuro = cielo_oscuro(rgbf)
+    if oscuro is not None:
+        return np.clip(rgbf - (oscuro - oscuro.mean()).reshape(1, 1, 3), 0, 1).astype(np.float32)
     L = rgbf.mean(axis=2)
     m = float(np.median(L))
     mad = float(np.median(np.abs(L - m))) * 1.4826 + 1e-4
