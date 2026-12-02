@@ -7,7 +7,7 @@
 //
 //   pintarLunaAnotada(svg, d, k, w, h) -> nombres puestos; svg ya vacío y de w×h px
 //   textoLunaAnotada(d, puestos)       -> «46 accidentes con nombre · 89 % iluminada»
-//   intensidadLuna()                   -> 0,15–1, la que se eligió en este navegador (1 de serie)
+//   intensidadLuna()                   -> 0,15–1, la que se eligió en este navegador (0,6 de serie)
 //   cambiarIntensidadLuna(svg, pct)    -> la guarda y la aplica a la capa sin repintarla
 
 // La Luna: el limbo, el terminador (discontinuo), los límites de los mares y los
@@ -27,11 +27,12 @@ const NOMBRES_TRADUCIBLES_LUNA = new Set([N_("Apolo 11"), N_("Apolo 12"), N_("Ap
 // transparentes y los nombres más tenues y casi sin cerco negro, para ver la Luna debajo. Es una
 // variable CSS (--luna-i) que usan las reglas de la Luna en scopepower.css y publico.css; los
 // nombres nunca bajan tanto como las líneas, para que se sigan leyendo
-const CLAVE_INTENSIDAD_LUNA = "luna_anotada_intensidad", INTENSIDAD_LUNA_MINIMA = 0.15;
+// De serie, 0,6: la Luna se ve mejor que a plena intensidad y los nombres se leen igual
+const CLAVE_INTENSIDAD_LUNA = "luna_anotada_intensidad", INTENSIDAD_LUNA_MINIMA = 0.15, INTENSIDAD_LUNA_SERIE = 0.6;
 function intensidadLuna() {
     let v = NaN;
     try { v = parseFloat(localStorage.getItem(CLAVE_INTENSIDAD_LUNA)); } catch (e) {}
-    return v >= INTENSIDAD_LUNA_MINIMA && v <= 1 ? v : 1;
+    return v >= INTENSIDAD_LUNA_MINIMA && v <= 1 ? v : INTENSIDAD_LUNA_SERIE;
 }
 function cambiarIntensidadLuna(svg, porcentaje) {
     const v = Math.min(1, Math.max(INTENSIDAD_LUNA_MINIMA, porcentaje / 100));

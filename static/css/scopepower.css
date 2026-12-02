@@ -431,7 +431,7 @@ details[open] > .proc-mas-titulo::before { content: "▾ "; }
 .lightbox-anotaciones.capa-camara { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 /* Intensidad (--luna-i, de 0,15 a 1, la pone luna_anotada.js con el deslizador): con menos, líneas más
    finas y transparentes y nombres más tenues y casi sin cerco negro, para ver la Luna debajo */
-.lightbox-anotaciones { --luna-i: 1; }
+.lightbox-anotaciones { --luna-i: 0.6; }
 .lightbox-anotaciones .luna-limbo { fill: none; stroke: rgba(120, 210, 200, 0.55); }
 .lightbox-anotaciones .luna-contorno { fill: none; stroke: rgba(110, 200, 255, 0.6); vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .lightbox-anotaciones .luna-terminador { fill: none; stroke: rgba(255, 200, 90, 0.7); stroke-dasharray: 4 4; }
