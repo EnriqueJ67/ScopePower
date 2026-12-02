@@ -187,6 +187,10 @@
                             <label class="switch" style="margin: 0;"><input type="checkbox" id="luna-anotar" onchange="cambiarLunaAnotada()"> {{ _("Nombres de la Luna encima de la foto") }}</label>
                         </div>
                         <small class="ayuda">{{ _("Mares, cráteres y montes con su nombre, como en un atlas. Se calcula con la fecha, el observatorio y la propia foto: no hace falta plate solving. En vivo se recoloca cada pocos segundos.") }}</small>
+                        <div class="campo mt-2" id="luna-intensidad-campo" hidden>
+                            <div class="rango-titulo"><span>{{ _("Intensidad de los nombres y las líneas") }}</span><b id="luna-intensidad-v"></b></div>
+                            <input type="range" id="luna-intensidad" min="15" max="100" step="5" oninput="cambiarIntensidadLunaCamara(this.value)">
+                        </div>
                         <div id="luna-estado" class="texto-3 mt-1" style="font-size: 13px;"></div>
                     </div>
                 </div>
@@ -419,7 +423,7 @@
 </style>
 
 <script src="{{ url_for('static', filename='js/paneles.js') }}?v={{ VERSION }}"></script>
-<script src="{{ url_for('static', filename='js/luna_anotada.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='js/luna_anotada.js') }}?v=4"></script>
 <script src="{{ url_for('static', filename='js/darks.js') }}?v={{ VERSION }}"></script>
 <script>
     let sondeo = null;
@@ -1062,9 +1066,18 @@
     var lunaAnotada = false, datosLuna = null, pidiendoLuna = false, otraLuna = false, ultimaLunaVivo = 0;
     try { lunaAnotada = localStorage.getItem("camara_luna_anotada") === "1"; } catch (e) {}
     document.getElementById("luna-anotar").checked = lunaAnotada;
+    document.getElementById("luna-intensidad-campo").hidden = !lunaAnotada;
+    document.getElementById("luna-intensidad").value = Math.round(intensidadLuna() * 100);
+    document.getElementById("luna-intensidad-v").textContent = Math.round(intensidadLuna() * 100) + " %";
+    // Menos intensidad, la Luna se ve mejor debajo (luna_anotada.js); se recuerda en este navegador
+    function cambiarIntensidadLunaCamara(porcentaje) {
+        cambiarIntensidadLuna(document.getElementById("luna-capa"), porcentaje);
+        document.getElementById("luna-intensidad-v").textContent = porcentaje + " %";
+    }
     function lunaAnotadaActiva() { return lunaAnotada && modoDia && objetivoDia === "luna"; }
     function cambiarLunaAnotada() {
         lunaAnotada = document.getElementById("luna-anotar").checked;
+        document.getElementById("luna-intensidad-campo").hidden = !lunaAnotada;
         try { localStorage.setItem("camara_luna_anotada", lunaAnotada ? "1" : "0"); } catch (e) {}
         datosLuna = null; ultimaLunaVivo = 0;
         actualizarLunaAnotada();

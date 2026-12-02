@@ -7,6 +7,8 @@
 //
 //   pintarLunaAnotada(svg, d, k, w, h) -> nombres puestos; svg ya vacío y de w×h px
 //   textoLunaAnotada(d, puestos)       -> «46 accidentes con nombre · 89 % iluminada»
+//   intensidadLuna()                   -> 0,15–1, la que se eligió en este navegador (0,6 de serie)
+//   cambiarIntensidadLuna(svg, pct)    -> la guarda y la aplica a la capa sin repintarla
 
 // La Luna: el limbo, el terminador (discontinuo), los límites de los mares y los
 // accidentes con nombre. Los mares llevan el nombre encima de su centro; los cráteres, su
@@ -21,8 +23,26 @@ const LEYENDA_LUNA = [["mar", N_("Mares y lagos")], ["crater", N_("Cráteres")],
 // Los nombres de la UAI son latinos y no se traducen; estos, que no son suyos (luna_anotada.py), sí
 const NOMBRES_TRADUCIBLES_LUNA = new Set([N_("Apolo 11"), N_("Apolo 12"), N_("Apolo 14"), N_("Apolo 15"), N_("Apolo 16"), N_("Apolo 17")]);
 
+// Intensidad de la capa (deslizador junto a «Anotaciones»): con menos, las líneas son más finas y
+// transparentes y los nombres más tenues y casi sin cerco negro, para ver la Luna debajo. Es una
+// variable CSS (--luna-i) que usan las reglas de la Luna en scopepower.css y publico.css; los
+// nombres nunca bajan tanto como las líneas, para que se sigan leyendo
+// De serie, 0,6: la Luna se ve mejor que a plena intensidad y los nombres se leen igual
+const CLAVE_INTENSIDAD_LUNA = "luna_anotada_intensidad", INTENSIDAD_LUNA_MINIMA = 0.15, INTENSIDAD_LUNA_SERIE = 0.6;
+function intensidadLuna() {
+    let v = NaN;
+    try { v = parseFloat(localStorage.getItem(CLAVE_INTENSIDAD_LUNA)); } catch (e) {}
+    return v >= INTENSIDAD_LUNA_MINIMA && v <= 1 ? v : INTENSIDAD_LUNA_SERIE;
+}
+function cambiarIntensidadLuna(svg, porcentaje) {
+    const v = Math.min(1, Math.max(INTENSIDAD_LUNA_MINIMA, porcentaje / 100));
+    try { localStorage.setItem(CLAVE_INTENSIDAD_LUNA, String(v)); } catch (e) {}
+    if (svg) svg.style.setProperty("--luna-i", v);
+}
+
 function pintarLunaAnotada(svg, d, k, w, h) {
     const NS = "http://www.w3.org/2000/svg";
+    if (svg.style) svg.style.setProperty("--luna-i", intensidadLuna());     // (la prueba en Node no tiene estilos)
     const nuevo = (tipo, attrs, clase, antes) => {
         const el = document.createElementNS(NS, tipo);
         for (const [a, v] of Object.entries(attrs)) el.setAttribute(a, v);
