@@ -649,7 +649,8 @@ GRADIENTE_K_OBJETO = 2.5        # sigmas (medidos por debajo) sobre la superfici
 GRADIENTE_K_SOMBRA = 5.0        # sigmas por debajo desde los que una celda (sombra de polvo) no entra en la superficie global
 GRADIENTE_SIGMA_MIN = 0.15      # el sigma de las celdas no baja de esta fracción del ruido de un píxel de la imagen reducida
 GRADIENTE_MARGEN = 0.10         # fracción del lado, junto al borde de la foto, que cuenta como margen
-GRADIENTE_REJILLA_OBJETO = 8    # celdas por lado con las que se busca el objeto, sea cual sea la rejilla del modelo
+GRADIENTE_K_BRILLANTE = 10.0    # sigmas del ruido de un píxel sobre el fondo local desde los que un píxel es núcleo brillante
+GRADIENTE_REJILLAS_OBJETO = (8, 12, 16)     # celdas por lado con las que se busca el objeto, sea cual sea la rejilla del modelo
 
 
 def _malla_gradiente(rgb, n):
@@ -657,7 +658,10 @@ def _malla_gradiente(rgb, n):
     Muestras del fondo para quitar_gradiente: la mediana por canal de cada celda de una
     rejilla n x n, calculada sobre una versión reducida (rápido, 16 x 16 píxeles por celda)
     y sin los píxeles brillantes. Devuelve (malla (n, n, 3) con NaN en las celdas que apenas
-    tienen fondo, valida (n, n) bool, ruido de un píxel de la imagen reducida).
+    tienen fondo, valida (n, n) bool, ruido de un píxel de la imagen reducida, brillante
+    (n, n) bool: las celdas sin mediana porque más de la mitad brilla muy por encima del
+    ruido, GRADIENTE_K_BRILLANTE sigmas: el núcleo de un objeto. Con el umbral de las
+    estrellas, 2,5 sigmas, caían también las celdas del borde alto de un gradiente fuerte).
     """
     ch = 16
     peq = cv2.resize(rgb, (n * ch, n * ch), interpolation=cv2.INTER_AREA)
@@ -673,16 +677,28 @@ def _malla_gradiente(rgb, n):
     plano = lum - grueso
     med_plano = float(np.median(plano))
     mad = float(np.median(np.abs(plano - med_plano))) * 1.4826 + 1e-6
-    fondo_ok = (plano < med_plano + 2.5 * mad) & (lum > 0.3 * med)
+    negro = lum <= 0.3 * med
+    fondo_ok = (plano < med_plano + 2.5 * mad) & ~negro
+    nucleo = plano > med_plano + GRADIENTE_K_BRILLANTE * mad
     malla = np.full((n, n, 3), np.nan, dtype=np.float32)
+    brillante = np.zeros((n, n), dtype=bool)
     for j in range(n):
         for i in range(n):
             celda = peq[j * ch:(j + 1) * ch, i * ch:(i + 1) * ch]
             mask = fondo_ok[j * ch:(j + 1) * ch, i * ch:(i + 1) * ch]
             if mask.sum() < 0.3 * mask.size:
-                continue                       # celda dominada por estrellas o por un núcleo brillante
+                # Celda dominada por estrellas, por un núcleo brillante o por el borde negro del apilado
+                brillante[j, i] = nucleo[j * ch:(j + 1) * ch, i * ch:(i + 1) * ch].mean() > 0.5
+                continue
             malla[j, i] = np.median(celda[mask], axis=0)
-    return malla, ~np.isnan(malla[..., 0]), mad
+    return malla, ~np.isnan(malla[..., 0]), mad, brillante
+
+
+def _base_superficie(n):
+    """Términos (n, n, 6) de una superficie de 2º grado sobre una malla n x n, en coordenadas -1..1."""
+    c = (np.arange(n, dtype=np.float64) + 0.5) / n * 2.0 - 1.0
+    xx, yy = np.meshgrid(c, c)
+    return np.stack([np.ones_like(xx), xx, yy, xx * xx, xx * yy, yy * yy], axis=-1)
 
 
 def _superficie_2(malla_c, usar, base):
@@ -699,9 +715,7 @@ def _objeto_gradiente(malla, valida, ruido):
     de 2º grado, (n, n, 6). `cielo` son las celdas con las que se ajustó la superficie.
     """
     rejilla = malla.shape[0]
-    c = (np.arange(rejilla, dtype=np.float64) + 0.5) / rejilla * 2.0 - 1.0
-    xx, yy = np.meshgrid(c, c)
-    base = np.stack([np.ones_like(xx), xx, yy, xx * xx, xx * yy, yy * yy], axis=-1)
+    base = _base_superficie(rejilla)
     Lm = np.where(valida, malla.mean(axis=2), 0.0).astype(np.float64)
     cielo = valida.copy()
     encima = np.zeros_like(valida)
@@ -740,6 +754,38 @@ def _objeto_gradiente(malla, valida, ruido):
     return objeto, cielo, base
 
 
+def _zona_objeto(rgb, mallas):
+    """
+    Dónde hay objeto en la foto, en un mapa bool de 48 celdas por lado (el múltiplo común de
+    GRADIENTE_REJILLAS_OBJETO), o None si no se pudo medir. Se busca con rejillas fijas, no
+    con la del modelo: la gruesa ve la bruma grande y débil (cada celda tiene menos ruido y
+    la celda de más que se deja alrededor es ancha) y las finas, el objeto pequeño que una
+    celda grande diluye. Son tres porque cerca del umbral cada una ve cosas distintas (el
+    halo de una estrella brillante pegada al borde, Hélice del 13-nov-2026: con 12 celdas
+    sí y con 8 y 16 no, por el margen), y lo que cualquiera tome por objeto se protege.
+    Así la zona protegida es la misma con cualquier rejilla del modelo; buscándola con las
+    celdas del modelo se encogía al afinarlo y la bruma de fuera se restaba (la del Mago
+    recortada al 75 %: el 28 % de la foto con 8 celdas, el 16 % con 16 y el 12 % con 32), y
+    con 6 celdas era casi toda la foto. mallas: {rejilla: _malla_gradiente()} ya calculadas.
+    """
+    lado = int(np.lcm.reduce(GRADIENTE_REJILLAS_OBJETO))
+    zona = None
+    for n in GRADIENTE_REJILLAS_OBJETO:
+        malla, valida, ruido, brillante = mallas[n] if n in mallas else _malla_gradiente(rgb, n)
+        if np.count_nonzero(valida) < 10:
+            continue
+        objeto = _objeto_gradiente(malla, valida, ruido)[0]
+        # Un núcleo tan brillante que su celda no tiene mediana de fondo es objeto, con una celda
+        # más alrededor como las demás: la Hélice (13-nov-2026) cabe en dos celdas de 16, las dos
+        # sin mediana, y su halo entraba de muestra de cielo. Y lo es la celda sin mediana pegada
+        # al objeto, sea por brillo o por borde
+        objeto |= cv2.dilate(brillante.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+        objeto |= ~valida & cv2.dilate(objeto.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+        objeto = cv2.resize(objeto.astype(np.uint8), (lado, lado), interpolation=cv2.INTER_NEAREST).astype(bool)
+        zona = objeto if zona is None else zona | objeto
+    return zona
+
+
 def quitar_gradiente(rgb, rejilla=12, devolver_objeto=False):
     """
     rgb: (H, W, 3) float lineal. Devuelve la imagen con el gradiente de fondo
@@ -765,9 +811,9 @@ def quitar_gradiente(rgb, rejilla=12, devolver_objeto=False):
     quitan las celdas que quedan más de GRADIENTE_K_OBJETO sigmas por encima, con el
     sigma medido solo en las que quedan por debajo): contra el cielo de toda la foto
     una nebulosa sobresale por grande y débil que sea. Esas celdas, y una más
-    alrededor, no son muestras; el modelo ahí sale de las de alrededor. Y se
-    busca también con GRADIENTE_REJILLA_OBJETO celdas por lado, sea cual sea la
-    rejilla del modelo, para que la zona protegida no dependa de ella. La
+    alrededor, no son muestras; el modelo ahí sale de las de alrededor. Se
+    busca con rejillas fijas (_zona_objeto), no con la del modelo, para que la
+    zona protegida no dependa de ella. La
     superficie de 2º grado solo sirve para eso y para cruzar el hueco del objeto: el
     modelo sigue siendo la malla suavizada. Lo que sobresale solo pegado al borde
     de la foto (el resplandor del borde del apilado, una farola) no cuenta como objeto.
@@ -779,24 +825,24 @@ def quitar_gradiente(rgb, rejilla=12, devolver_objeto=False):
     """
     rgb = np.asarray(rgb, dtype=np.float32)
     h, w = rgb.shape[:2]
-    malla, valida, mad = _malla_gradiente(rgb, rejilla)
+    malla, valida, mad, brillante = _malla_gradiente(rgb, rejilla)
     if np.count_nonzero(valida) < 10:
         return (rgb, None) if devolver_objeto else rgb
 
-    objeto, cielo, base = _objeto_gradiente(malla, valida, mad)
-    if rejilla > GRADIENTE_REJILLA_OBJETO:
-        # El objeto se busca además con celdas grandes, siempre las mismas: con celdas finas
-        # cada una tiene más ruido, el umbral sube y la celda de más alrededor es más estrecha,
-        # así que la zona protegida se encogía al afinar la rejilla y la bruma de fuera se
-        # restaba (la del Mago recortada al 75 %: el 28 % de la foto con 8 celdas, el 16 % con
-        # 16 y el 12 % con 32). Las finas siguen contando: ven el objeto pequeño que una grande diluye
-        malla_g, valida_g, mad_g = _malla_gradiente(rgb, GRADIENTE_REJILLA_OBJETO)
-        if np.count_nonzero(valida_g) >= 10:
-            objeto_g = _objeto_gradiente(malla_g, valida_g, mad_g)[0]
-            objeto |= cv2.resize(objeto_g.astype(np.uint8), (rejilla, rejilla), interpolation=cv2.INTER_NEAREST).astype(bool) & valida
-    muestras = valida & ~objeto
-    if muestras.sum() < 10:
-        muestras, objeto = cielo, valida & ~cielo
+    base = _base_superficie(rejilla)
+    zona = _zona_objeto(rgb, {rejilla: (malla, valida, mad, brillante)})
+    muestras = None
+    if zona is not None:
+        # Una celda del modelo es objeto si lo es la mitad de ella o más
+        objeto = cv2.resize(zona.astype(np.float32), (rejilla, rejilla), interpolation=cv2.INTER_AREA) >= 0.5
+        muestras = valida & ~objeto
+    if muestras is None or muestras.sum() < 10:
+        # El objeto llena la foto y casi no queda cielo: se busca con las celdas del modelo
+        # y, si tampoco, valen de muestra las celdas con las que se ajustó la superficie
+        objeto, cielo, __ = _objeto_gradiente(malla, valida, mad)
+        muestras = valida & ~objeto
+        if muestras.sum() < 10:
+            muestras, objeto = cielo, valida & ~cielo
 
     def extrapolar(m):
         """Un anillo de celdas extrapoladas linealmente alrededor de la malla (n+2, n+2, 3)."""

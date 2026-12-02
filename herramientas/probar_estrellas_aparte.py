@@ -839,6 +839,11 @@ def prueba_gradiente():
         return cv2.GaussianBlur(img[..., 0], (0, 0), s)
     lejos = (r > 480) & (yy > 200) & (np.hypot(xx - px, yy - py) > 200)
     protegido = float(procesado.quitar_gradiente(foto, rejilla=8, devolver_objeto=True)[1].mean())
+    # Con una rejilla que no casa con las de buscar el objeto (6, 12) la zona es la misma salvo
+    # el redondeo a sus celdas; con 6 celdas, buscándola con ellas, era casi toda la foto
+    otras = {rejilla: float(procesado.quitar_gradiente(foto, rejilla=rejilla, devolver_objeto=True)[1].mean()) for rejilla in (6, 12)}
+    comprobar(all(0.75 * protegido <= z <= 1.3 * protegido for z in otras.values()),
+              f"rejilla 6 y 12: la zona protegida es la de 8 celdas salvo el redondeo ({', '.join(f'{100 * z:.0f} %' for z in otras.values())} frente al {100 * protegido:.0f} %)")
     for rejilla in (16, 32):
         sin, objeto = procesado.quitar_gradiente(foto, rejilla=rejilla, devolver_objeto=True)
         # La zona que se protege como objeto no puede encogerse al afinar la rejilla: lo que
