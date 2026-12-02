@@ -519,7 +519,6 @@
             sel.value = r;
         }
         if (inicial) document.getElementById("c-ver_fondo_gradiente").checked = false;       // solo se mira un momento: no se guarda con la foto
-        notaRejilla();
         if (a.estrellas_aparte !== undefined || inicial) {
             document.getElementById("c-estrellas_aparte").checked = !!a.estrellas_aparte && STARNET.disponible;
             if (a.tamano_estrellas === undefined || a.tamano_estrellas === null) { document.getElementById("c-tamano_estrellas").value = 100; document.getElementById("v-tamano_estrellas").textContent = "100"; }
@@ -547,6 +546,7 @@
             if (a.composicion) elegirComposicion(a.composicion, false);
             else if (inicial) elegirComposicion(composicion, false);
         }
+        notaRejilla();      // al final: la rejilla automática depende de si van las estrellas aparte
         pintarMasAjustes(inicial);
         // Una foto que ya trae curvas las enseña desplegadas
         if (inicial && Object.keys(editorCurvas.curvas).length) document.getElementById("det-curvas").open = true;
