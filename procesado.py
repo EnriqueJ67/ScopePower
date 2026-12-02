@@ -2424,7 +2424,15 @@ def reducir_estrellas(capa, tamano, cat=None, halo=HALO_ESTRELLAS):
 # se lleve las sombras de polvo y los restos del viñeteo, que la foto normal
 # esconde detrás del campo de estrellas y que al subir el brillo salen como
 # manchas de otro tono; y el suavizado del color y los huecos a esta escala.
-REJILLA_SIN_ESTRELLAS = 32
+# Hasta el 2-dic-2026 fue de 32: con celdas de 94 px el modelo seguía también a la
+# parte débil de una nebulosa y se la llevaba. Nebulosa del Mago del 26-nov, la
+# bruma de su derecha (rojo/azul en ADU a 80, 160, 240 y 320 px del borde): sin
+# quitar gradiente 11,6/13,8 · 9,2/12,0 · 6,1/10,2 · 7,9/8,0; con la rejilla de 32,
+# 8,0/7,3 · 5,0/4,5 · 1,8/2,8 · 4,2/1,3 (más de la mitad perdida: la nebulosa
+# salía cortada de golpe); con la de 16, 12,1/12,9 · 9,2/10,5 · 5,8/8,3 · 7,5/5,7. El
+# cielo de lejos queda con 0,56 ADU de desigualdad a gran escala en vez de 0,30; el
+# salto está entre 24 y 32.
+REJILLA_SIN_ESTRELLAS = 16
 SIGMA_SUAVIZADO_SIN_ESTRELLAS = 128.0
 CIELO_SIGMAS = 3.0            # sigmas del fondo a partir de las que un píxel no cuenta para medir el cielo
 # Fuerza de la reducción de ruido desde la que el cielo se limpia del todo (color y huecos de
@@ -2799,11 +2807,9 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
 
     avisar("gradiente")
     if ajustes.get("gradiente", True):
-        # Sin estrellas, la rejilla fina (la que quita las sombras de polvo). Se probó a no tomar
-        # muestras del fondo en el objeto y a su alrededor, para no llevarse la parte débil de una
-        # nebulosa (2-dic-2026, la del Mago): alrededor quedaba un disco azulado con la forma de
-        # la zona protegida, y en la foto final la rejilla (12, 16, 20 o 32) no cambia la
-        # nebulosa que se ve
+        # Sin estrellas, una rejilla algo más fina (ver REJILLA_SIN_ESTRELLAS). Se probó a
+        # mantener la de 32 sin tomar muestras del fondo en el objeto y a su alrededor
+        # (2-dic-2026, la del Mago): quedaba un disco con la forma de la zona protegida
         rgb = quitar_gradiente(rgb, rejilla=REJILLA_SIN_ESTRELLAS if sin_estrellas else 12)
     # Sin estrellas no se aplana: la rejilla fina ya se lleva las sombras de polvo y el
     # aplanado (pensado para una foto con estrellas) dejaba manchas al guardar (Pacman, 24-oct-2026)
