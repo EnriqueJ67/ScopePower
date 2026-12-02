@@ -14980,6 +14980,10 @@ msgstr ""
 msgid "Última toma {hora} · {exp} s"
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Última versión guardada"
+msgstr ""
+
 #: templates/configuracion.html
 msgid "Última versión publicada"
 msgstr ""
@@ -15119,6 +15123,11 @@ msgstr ""
 #. js
 #: templates/apilado.html
 msgid "⏳ Aplicando y regenerando la vista previa..."
+msgstr ""
+
+#. js
+#: templates/editar_foto.html
+msgid "⏳ Cargando la vista previa..."
 msgstr ""
 
 #. js
@@ -15676,6 +15685,11 @@ msgstr ""
 #. js
 #: templates/configuracion.html
 msgid "✅ Ubicación guardada y en Stellarium"
+msgstr ""
+
+#. js
+#: templates/editar_foto.html
+msgid "✅ Vista previa de la última vez, sin volver a procesar · color y curvas al instante · toca «Original» para comparar"
 msgstr ""
 
 #. js
