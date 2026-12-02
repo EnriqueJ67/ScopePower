@@ -31,7 +31,7 @@
     </script>
     {% if idioma != por_defecto %}<script src="{{ comun }}/i18n/{{ idioma }}.js"></script>{% endif %}
     <script src="{{ comun }}/js/i18n.js"></script>
-    <link rel="stylesheet" href="{{ comun }}/publico/publico.css?v=5">
+    <link rel="stylesheet" href="{{ comun }}/publico/publico.css?v=6">
 </head>
 <body>
 <header class="cab">
@@ -104,6 +104,8 @@
         <div class="lb-datos" id="lb-datos"></div>
         <div class="lb-acciones">
             <label class="switch" id="lb-anotar" hidden title="{{ _('Nombres de los objetos del campo encima de la foto') }}"><input type="checkbox" id="lb-anotar-activo"> {{ _("Anotaciones") }}</label>
+            <!-- Con la Luna: la intensidad de nombres y líneas, para ver mejor la propia Luna -->
+            <input type="range" class="lb-intensidad" id="lb-intensidad" min="15" max="100" step="5" hidden title="{{ _('Intensidad de los nombres y las líneas: menos para ver mejor la Luna') }}" aria-label="{{ _('Intensidad de las anotaciones') }}">
             <a class="btn btn-sm" id="lb-cielo" href="#" hidden>{{ _("Ver en el cielo") }}</a>
             <button type="button" class="btn btn-sm" id="lb-compartir">{{ _("Compartir") }}</button>
             <a class="btn btn-sm" id="lb-descargar" href="#" download>{{ _("Descargar") }}</a>
@@ -117,9 +119,9 @@
     <a id="contacto" class="pie-contacto" href="#" hidden>{{ _("Informar de un problema") }}</a>
 </footer>
 
-<script src="{{ comun }}/js/luna_anotada.js?v=3"></script>
+<script src="{{ comun }}/js/luna_anotada.js?v=4"></script>
 <script src="{{ comun }}/js/manchas_solares.js?v=2"></script>
 <script src="{{ comun }}/js/fotometria_solar.js"></script>
-<script src="{{ comun }}/publico/galeria_publica.js?v=6"></script>
+<script src="{{ comun }}/publico/galeria_publica.js?v=7"></script>
 </body>
 </html>
