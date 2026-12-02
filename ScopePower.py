@@ -7136,7 +7136,7 @@ def galeria_editar_vista(nombre):
     except Exception as e:
         log.exception("Error en la vista previa del editor")
         return jsonify({"error": _("No se pudo procesar: {e}", e=e)}), 500
-    partes = ("base", "mascaras", "firma", "estrellas", "catalogo")   # estrellas y catalogo: estrellas aparte, o vacías
+    partes = ("base", "mascaras", "firma", "estrellas", "catalogo", "realce")   # las tres últimas: estrellas aparte, o vacías
     cabecera = {k: len(paquete[k]) for k in partes}
     cabecera.update(fondo=paquete["fondo"], ancho=paquete["ancho"], alto=paquete["alto"])
     r = Response(b"".join(paquete[k] for k in partes), mimetype="application/octet-stream")

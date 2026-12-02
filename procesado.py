@@ -86,7 +86,7 @@ def leer_config():
     ajustes = dict(ESTILOS[estilo])
     ajustes["estilo"] = estilo
     for clave in ("ruido", "contraste", "saturacion", "saturacion_estrellas", "scnr", "brillo", "temperatura",
-                  "fondo_objetivo", "agresividad", "compresion", "recuperacion", "escala"):
+                  "fondo_objetivo", "agresividad", "compresion", "recuperacion", "escala", "realce"):
         v = p.get(clave, "")
         if str(v).strip() != "":
             ajustes[clave] = float(v)
@@ -112,7 +112,7 @@ def leer_config():
 PRESETS_RUTA = "presets_procesado.json"
 CLAVES_PRESET = ("estilo", "estirado", "curva", "fondo_objetivo", "compresion", "brillo", "temperatura",
                  "ruido", "contraste", "saturacion", "saturacion_estrellas", "scnr", "scnr_estrellas", "color_estrellas_uniforme",
-                 "gradiente", "aplanar", "nitidez", "curvas")
+                 "gradiente", "aplanar", "nitidez", "curvas", "realce")
 _lock_presets = threading.Lock()
 
 
@@ -258,7 +258,7 @@ def _poner_procesado(cfg, cambios):
         if k in ("estilo", "ruido", "contraste", "saturacion", "saturacion_estrellas", "scnr", "scnr_estrellas", "color_estrellas_uniforme",
                  "gradiente", "aplanar", "escala_aplanado",
                  "fondo_objetivo", "agresividad", "compresion", "recuperacion", "escala", "curva",
-                 "brillo", "temperatura"):
+                 "brillo", "temperatura", "realce"):
             cfg["Procesado"][k] = str(v).lower() if isinstance(v, bool) else str(v)
         elif k == "curvas":
             # Puede venir como dict (de la web) o como el JSON ya hecho (de un preset); vacío = sin curvas
@@ -1179,8 +1179,17 @@ def suavizar_fondo_sin_estrellas(rgb, fuerza, escala_imagen=1.0, sigma_px=128.0,
     # Color
     cociente = rgb / np.maximum(L, 1e-3)[..., None]
     if not con_estrellas:
+        # El color solo se alisa donde no hay objeto. `peso` lo decide píxel a píxel con
+        # la luminancia, y una nebulosa de emisión débil no llega: solo sube en el rojo y
+        # menos que el ruido de un píxel (la parte exterior de la del Mago del 26-nov, 10-20
+        # ADU de rojo con 15 de ruido), así que se quedaba con el color del cielo y
+        # desaparecía; por eso la nebulosa salía «recortada» frente a otros programas.
+        # peso_objeto la reconoce a gran escala y por su canal mayor
+        en_cielo = cielo[::4, ::4] > 0.5
+        nivel = np.median(rgb[::4, ::4][en_cielo], axis=0) if int(en_cielo.sum()) > 100 else np.median(rgb[::4, ::4].reshape(-1, 3), axis=0)
+        objeto = peso_objeto((rgb - nivel.reshape(1, 1, 3)).max(axis=2), escala_imagen)
         suave = gran_escala(cociente)
-        cociente += (suave - cociente) * peso[..., None]
+        cociente += (suave - cociente) * (peso * (1.0 - objeto))[..., None]
     # Huecos de la luminancia, a dos escalas: la grande (sombras de polvo, viñeteo) y
     # una intermedia (el moteado de 30-100 px que el contraste local, CLAHE, convierte
     # en celdas oscuras al guardar a resolución completa)
@@ -1502,6 +1511,28 @@ def sigma_fondo(rgb):
     """Sigma del fondo de cielo tal como lo mide estirar_multiescala (luminancia neutralizada, 0..1)."""
     L = np.clip(neutralizar_fondo(np.asarray(rgb, dtype=np.float32)) / 65535.0, 0, None).mean(axis=2)
     return estadistica_fondo(L)[1]
+
+
+ESCALA_SIGMA = 0.5      # el ruido del fondo que fija el punto negro se mide siempre a media resolución
+
+
+def sigma_fondo_referencia(rgb, escala=1.0):
+    """
+    sigma_fondo medido a media resolución (ESCALA_SIGMA), venga la imagen a la escala
+    que venga. El punto negro del estirado va a k sigmas del cielo, y el ruido de un
+    píxel depende de la escala: a media resolución es menor, el negro queda más cerca
+    del cielo y lo débil sube más. La vista previa del editor y el apilado en vivo
+    trabajan a media resolución y «Guardar» a resolución completa, así que la foto
+    guardada enseñaba menos nebulosa que la vista previa con los mismos ajustes
+    (Nebulosa del Mago del 26-nov: sigma 0,886 veces y un 27 % menos de nebulosa a la
+    vista). Con el mismo sigma en los dos casos, lo que se ve es lo que se guarda.
+    """
+    f = ESCALA_SIGMA / max(float(escala), 1e-6)
+    if f >= 0.99:
+        return sigma_fondo(rgb)
+    rgb = np.asarray(rgb, dtype=np.float32)
+    h, w = rgb.shape[:2]
+    return sigma_fondo(cv2.resize(rgb, (max(8, int(w * f)), max(8, int(h * f))), interpolation=cv2.INTER_AREA))
 
 
 def estirar_multiescala(rgb, ajustes=None, escala_imagen=1.0, progreso=None, sigma=None, devolver_curvas=False):
@@ -2455,6 +2486,99 @@ def estirar_capa_estrellas(U, curvas, balance=None, intensidad=0.0, compresion=0
 SIGMA_COLOR_CAPA = 1.5
 
 
+# ── Realce de lo débil (solo el objeto, con las estrellas aparte) ──
+#
+# Una nebulosa débil queda pegada al cielo: en la Nebulosa del Mago del 26-nov la
+# parte exterior vale 10-20 ADU sobre un cielo de 1 800, lo mismo que el ruido de
+# un píxel. Subirla con una curva sube también las estrellas débiles y el grano del
+# cielo. Con las estrellas aparte se puede subir solo el objeto, y solo donde hay
+# objeto: `peso_realce` decide dónde (lo que sobresale del cielo mirado a unos
+# píxeles de escala, donde la nebulosa es clara y el ruido no) y `realzar`
+# multiplica ahí lo que cada canal tiene por encima (o por debajo) del cielo.
+# La ganancia es la misma en los tres canales, así el color no cambia, y se va
+# apagando en lo brillante: el núcleo de M 42 no necesita ayuda. El navegador hace
+# la misma cuenta con el peso que le manda el servidor (static/js/retoque.js).
+
+REALCE_GANANCIA = 3.0       # con el realce a 1, lo débil se multiplica por 1 + esto (menos de 8: la curva no se invierte)
+REALCE_SIGMA_PX = 20.0      # px a resolución completa: la escala a la que se decide si hay objeto
+REALCE_Z0, REALCE_Z1 = 2.5, 6.0     # el peso sube de 0 a 1 entre estos sigmas del cielo (a esa escala)
+REALCE_VECINDAD_PX = 50.0   # px a resolución completa: radio en el que se mira cuánto objeto hay alrededor
+REALCE_LLENO = (0.45, 0.85)  # fracción de la vecindad con objeto entre la que el peso pasa de 0 a 1
+REALCE_BORDE = 0.02         # fracción del lado, junto al borde de la foto, en la que el peso baja a 0
+REALCE_BRILLO = 0.25        # exceso sobre el cielo (0..1) en el que la ganancia se queda en la mitad
+
+
+def peso_objeto(exceso, escala=1.0):
+    """
+    Dónde hay objeto en una imagen sin estrellas: float32 (h, w) de 0 (cielo) a 1
+    (objeto). exceso: (h, w), lo que el canal mayor tiene sobre el cielo (el mayor, no
+    la media: una nebulosa de emisión solo sube en el rojo), en lineal o ya estirado;
+    escala: la de la imagen (0.5 a media resolución).
+
+    Dos condiciones. Que lo que sobresale del cielo, suavizado a REALCE_SIGMA_PX, se
+    salga del ruido de esa escala: una nebulosa débil no se distingue píxel a píxel
+    (la parte exterior de la del Mago vale lo que el ruido de un píxel) pero a 20 px
+    sí. Y que esté rodeado de más objeto: el cielo sin estrellas tiene un moteado de
+    manchas de 20 a 60 px que también se sale del ruido (su cola por arriba es larga)
+    y, realzado, queda como islas grises por toda la foto (Nebulosa del Mago: con
+    solo la primera condición y medido en la imagen ya estirada, el 17 % del cielo;
+    con las dos y en lineal, el 0,3 %). Una mancha suelta tiene cielo alrededor y una
+    nebulosa no. Junto al borde de la foto el peso baja a 0: ahí acaba el apilado y
+    siempre sobresale algo.
+    """
+    exceso = np.asarray(exceso, dtype=np.float32)
+    suave = cv2.GaussianBlur(exceso, (0, 0), max(1.5, REALCE_SIGMA_PX * float(escala)))
+    muestra = suave[::3, ::3]
+    centro = float(np.median(muestra))
+    bajos = muestra[muestra < centro]           # el ruido, medido solo por debajo: por arriba está el objeto
+    sigma = 1.4826 * float(np.median(centro - bajos)) if bajos.size > 100 else 0.0
+    if sigma <= 0:
+        return np.zeros(exceso.shape, np.float32)
+    z = (suave - centro) / sigma
+    t = np.clip((z - REALCE_Z0) / (REALCE_Z1 - REALCE_Z0), 0.0, 1.0)
+    peso = t * t * (3.0 - 2.0 * t)
+    lleno = cv2.GaussianBlur((z > REALCE_Z0).astype(np.float32), (0, 0), max(2.0, REALCE_VECINDAD_PX * float(escala)))
+    t = np.clip((lleno - REALCE_LLENO[0]) / (REALCE_LLENO[1] - REALCE_LLENO[0]), 0.0, 1.0)
+    peso *= t * t * (3.0 - 2.0 * t)
+    h, w = peso.shape
+    n = int(REALCE_BORDE * max(h, w))
+    if n >= 2 and min(h, w) > 4 * n:
+        rampa = np.linspace(0.0, 1.0, n, dtype=np.float32)
+        peso[:n, :] *= rampa[:, None]
+        peso[-n:, :] *= rampa[::-1, None]
+        peso[:, :n] *= rampa[None, :]
+        peso[:, -n:] *= rampa[None, ::-1]
+    return peso.astype(np.float32)
+
+
+def peso_realce(f, fondo=None, escala=1.0):
+    """
+    El peso del realce: peso_objeto de la base del objeto sin estrellas f (float
+    [0, 1], la que devuelve color_base). fondo: el nivel del cielo por canal
+    (fondo_cielo); escala: la de la imagen.
+    """
+    f = np.asarray(f, dtype=np.float32)
+    fondo = fondo_cielo(f) if fondo is None else np.asarray(fondo, dtype=np.float32)
+    return peso_objeto((f - fondo.reshape(1, 1, 3)).max(axis=2), escala)
+
+
+def realzar(f, peso, cantidad, fondo):
+    """
+    Sube lo débil del objeto: cada canal se aleja del cielo `fondo` (por canal) por
+    1 + cantidad·REALCE_GANANCIA·peso / (1 + (D / REALCE_BRILLO)²), con D lo que el
+    canal mayor tiene sobre el cielo. cantidad 0..1 (0 = nada); peso: el de
+    peso_realce. Devuelve float32 [0, 1].
+    """
+    c = float(np.clip(_float(cantidad, 0.0), 0, 1))
+    if c < 1e-3 or peso is None:
+        return f
+    fondo = np.asarray(fondo, dtype=np.float32).reshape(1, 1, 3)
+    d = np.asarray(f, dtype=np.float32) - fondo
+    D = np.clip(d.max(axis=2), 0.0, None) / REALCE_BRILLO
+    g = 1.0 + c * REALCE_GANANCIA * np.asarray(peso, dtype=np.float32) / (1.0 + D * D)
+    return np.clip(fondo + d * g[..., None], 0, 1).astype(np.float32)
+
+
 def capa_estrellas_base(capa, ajustes):
     """
     La capa de estrellas estirada, lista para los ajustes rápidos: un solo color
@@ -2469,19 +2593,31 @@ def capa_estrellas_base(capa, ajustes):
     return capa, mascara
 
 
-def ajustes_rapidos_capas(f, capa, ajustes, fondo=None):
+def ajustes_rapidos_capas(f, capa, ajustes, fondo=None, peso=None, escala=1.0):
     """
     Los ajustes rápidos con las estrellas aparte, en este orden (el navegador
     hace lo mismo, static/js/retoque.js, modo capas): sobre el objeto,
-    temperatura, brillo, SCNR y saturación general (con el color selectivo del
+    temperatura, brillo, realce de lo débil (ajustes["realce"], con `peso` el mapa
+    del objeto que devuelve procesar_capas; si no viene se mide aquí con
+    peso_realce, a la `escala` de la imagen), SCNR y saturación general (con el color selectivo del
     cuentagotas, que no toca las estrellas); sobre la capa de estrellas,
     temperatura (sobre negro) y brillo, el SCNR si scnr_estrellas, su propia
     saturación y sus propias curvas (curvas_estrellas; el tamaño, 0..100 %, va
     antes de todo: la capa se vuelve a pintar con reducir_estrellas y su
     catálogo); pantalla de las dos y, al final, las curvas de la foto.
     """
+    realce = float(np.clip(_float(ajustes.get("realce"), 0.0), 0, 1))
+    if realce >= 1e-3:
+        if fondo is None:
+            fondo = fondo_cielo(f)
+        if peso is None:
+            peso = peso_realce(f, fondo, escala)
     f = temperatura_color(f, ajustes.get("temperatura", 0.0), fondo=fondo)
     f = brillo_general(f, ajustes.get("brillo", 0.0))
+    if realce >= 1e-3:
+        # El cielo tras la temperatura (que gira alrededor de él) y el brillo
+        cielo = brillo_general(np.asarray(fondo, dtype=np.float32).reshape(1, 1, 3), ajustes.get("brillo", 0.0)).reshape(3)
+        f = realzar(f, peso, realce, cielo)
     f = scnr_verde(f, ajustes.get("scnr", 0.8))
     f = saturar(f, ajustes.get("saturacion", 1.5), colores=ajustes.get("colores"))     # el color selectivo, solo en el objeto
     try:
@@ -2508,8 +2644,9 @@ def procesar_capas(objeto_lineal, capa_U, n_fotos=1, ajustes=None, escala=1.0, p
     balance_estrellas medido en el apilado ORIGINAL (en el objeto ya no hay
     estrellas con que medirlo; None deja el color sin calibrar).
     Devuelve uint8 (h, w, 3) RGB. Con solo_base, (base del objeto float32 [0, 1],
-    capa de estrellas float32 [0, 1], mascara de estrellas): lo que el editor
-    manda al navegador para que haga él los ajustes rápidos y la pantalla.
+    capa de estrellas float32 [0, 1], mascara de estrellas, peso del realce del
+    objeto float32 (h, w) 0..1): lo que el editor manda al navegador para que haga
+    él los ajustes rápidos y la pantalla.
     """
     ajustes = ajustes or leer_config()
     U = np.asarray(capa_U, dtype=np.float32)
@@ -2518,14 +2655,14 @@ def procesar_capas(objeto_lineal, capa_U, n_fotos=1, ajustes=None, escala=1.0, p
     if escala != 1.0:
         h, w = U.shape[:2]
         U = cv2.resize(U, (max(8, int(w * escala)), max(8, int(h * escala))), interpolation=cv2.INTER_AREA)
-    rgbf, curvas = _estirar_objeto(objeto_lineal, ajustes, escala, progreso, balance, sin_estrellas=True)
+    rgbf, curvas, peso = _estirar_objeto(objeto_lineal, ajustes, escala, progreso, balance, sin_estrellas=True)
     capa = estirar_capa_estrellas(U, curvas, balance, intensidad=_float(ajustes.get("intensidad_estrellas"), 0.0),
                                   compresion=_float(ajustes.get("compresion_estrellas"), 0.0))
     f, __, __ = color_base(rgbf, ajustes)
     capa, mascara = capa_estrellas_base(capa, ajustes)
     if solo_base:
-        return f, capa, mascara
-    out = ajustes_rapidos_capas(f, capa, ajustes)
+        return f, capa, mascara, peso
+    out = ajustes_rapidos_capas(f, capa, ajustes, peso=peso, escala=escala)
     return np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8)
 
 
@@ -2542,10 +2679,12 @@ SUBFASES = (("gradiente", 0.05), ("ruido", 0.35), ("nitidez", 0.10), ("estirando
 def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrellas=False):
     """
     Del cubo lineal a la imagen estirada con el contraste local, en float [0, 1]:
-    los pasos 1 a 4 de la cabecera. Devuelve (rgbf, curvas), con `curvas` el dict
-    de estirar_multiescala(devolver_curvas=True) (None con el STF). sin_estrellas:
-    la imagen es el objeto sin estrellas (procesar_capas): sin nitidez y con el
-    color del fondo suavizado a gran escala.
+    los pasos 1 a 4 de la cabecera. Devuelve (rgbf, curvas, peso), con `curvas` el
+    dict de estirar_multiescala(devolver_curvas=True) (None con el STF) y `peso` el
+    mapa de dónde hay objeto (peso_objeto, medido en lineal con el ruido ya reducido,
+    que es donde mejor se distingue lo débil: estirado, el ruido del cielo se
+    infla) o None con estrellas. sin_estrellas: la imagen es el objeto sin estrellas
+    (procesar_capas): sin nitidez y con el color del fondo suavizado a gran escala.
     """
     inicio = {}
     acumulado = 0.0
@@ -2591,7 +2730,7 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
         from AutoStrechSTF import calcular_parametros_stf, aplicar_parametros_stf
         parametros_stf = calcular_parametros_stf(neutralizar_fondo(rgb).mean(axis=2), clipping=0.0018, target_median=0.10)
     else:
-        sigma = sigma_fondo(rgb)
+        sigma = sigma_fondo_referencia(rgb, escala)
 
     avisar("ruido")
     rgb = reducir_ruido(rgb, ajustes.get("ruido", 0.5), progreso=lambda f: avisar("ruido", f))
@@ -2600,6 +2739,9 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
     # todo el cielo: Hélice del 13-nov-2026, con y sin estrellas aparte)
     rgb = suavizar_fondo_sin_estrellas(rgb, ajustes.get("ruido", 0.5), escala_imagen=escala,
                                        sigma_px=SIGMA_SUAVIZADO_SIN_ESTRELLAS, con_estrellas=not sin_estrellas)
+    peso = None
+    if sin_estrellas:
+        peso = peso_objeto((rgb - np.median(rgb[::4, ::4].reshape(-1, 3), axis=0).reshape(1, 1, 3)).max(axis=2), escala)
 
     # Nitidez (deconvolución) en lineal, con el ruido ya reducido y antes de
     # estirar; 0 (lo normal) no hace nada. Sin estrellas no hay con qué medir la PSF.
@@ -2632,7 +2774,7 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
     avisar("contraste")
     rgbf = contraste_local(rgbf, ajustes.get("contraste", 0.5), proteger_cielo=sin_estrellas)
     avisar("color")
-    return rgbf, curvas
+    return rgbf, curvas, peso
 
 
 def procesar(cubo_lineal, n_fotos=1, ajustes=None, escala=1.0, progreso=None, balance="auto", solo_base=False):
@@ -2649,7 +2791,7 @@ def procesar(cubo_lineal, n_fotos=1, ajustes=None, escala=1.0, progreso=None, ba
     lo que el editor de la galería manda al navegador para que los haga él.
     """
     ajustes = ajustes or leer_config()
-    rgbf, __ = _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance)
+    rgbf, __, __ = _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance)
     if solo_base:
         return color_base(rgbf, ajustes)
     return color(rgbf, ajustes)

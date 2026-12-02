@@ -9203,6 +9203,10 @@ msgstr ""
 msgid "Reafinando {nombre}..."
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Realce del objeto"
+msgstr ""
+
 #: templates/editar_dia.html templates/timelapse.html
 msgid "Realce del relieve por escalas (cráteres, mares, manchas), solo dentro del disco. Mucho detalle saca también el ruido."
 msgstr ""
@@ -10451,6 +10455,10 @@ msgstr ""
 
 #: static/js/puesta_estacion.js
 msgid "Sube la montura"
+msgstr ""
+
+#: templates/editar_foto.html
+msgid "Sube lo más débil de la nebulosa o la galaxia, la parte exterior que el estirado deja pegada al fondo, sin tocar las estrellas ni el cielo. 0 = nada; a la derecha, más. Lo brillante casi no cambia. Solo con las estrellas aparte."
 msgstr ""
 
 #: templates/control.html

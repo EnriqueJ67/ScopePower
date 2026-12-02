@@ -33,6 +33,9 @@
 #  16. el color selectivo (el cuentagotas del editor): sin colores la foto sale idéntica, el
 #      color tocado gana saturación y los demás no, el cielo no se tiñe, el rango cae sin
 #      escalones y el servidor coincide con el navegador, con y sin las estrellas aparte.
+#  17. el realce del objeto: el peso marca la nebulosa y no el moteado del cielo ni el borde,
+#      a 0 no cambia nada, a 1 sube lo débil más que lo brillante sin tocar el cielo, y el
+#      ruido que fija el punto negro del estirado se mide igual a media resolución que a toda.
 
 import os
 import sys
@@ -118,9 +121,9 @@ def prueba_procesado():
     m_normal, m_capas = moteado(normal), moteado(sin)
     comprobar(m_capas <= m_normal * 1.05, f"color del fondo a 8 px: {m_capas:.2f} con capas frente a {m_normal:.2f}")
     # Media resolución y solo_base
-    base, capa, mascara = procesado.procesar_capas(objeto, U, 1, aj, escala=0.5, balance=balance, solo_base=True)
-    comprobar(base.shape == (320, 320, 3) and capa.shape == base.shape and mascara.shape == (320, 320),
-              "solo_base a media resolución: base, capa y máscara del tamaño esperado")
+    base, capa, mascara, peso = procesado.procesar_capas(objeto, U, 1, aj, escala=0.5, balance=balance, solo_base=True)
+    comprobar(base.shape == (320, 320, 3) and capa.shape == base.shape and mascara.shape == (320, 320) and peso.shape == (320, 320),
+              "solo_base a media resolución: base, capa, máscara y peso del objeto del tamaño esperado")
     comprobar(0 <= capa.min() and capa.max() <= 1 and capa.max() > 0.3, f"la capa estirada llega a {capa.max():.2f}")
     return base, capa, aj
 
@@ -129,8 +132,11 @@ def prueba_paridad(base, capa, aj):
     print("3. Paridad servidor / navegador de los ajustes rápidos con capas")
     curvas_e = {"rgb": [[0.0, 0.0], [0.5, 0.35], [1.0, 1.0]]}
     ajustes = dict(aj, temperatura=0.3, brillo=0.2, scnr=0.8, scnr_estrellas=True, saturacion=1.7, saturacion_estrellas=1.2,
-                   tamano_estrellas=60, curvas=None, curvas_estrellas=curvas_e)
-    servidor = np.clip(procesado.ajustes_rapidos_capas(base, capa, ajustes, fondo=procesado.fondo_cielo(base)) * 255 + 0.5, 0, 255).astype(np.uint8)
+                   tamano_estrellas=60, curvas=None, curvas_estrellas=curvas_e, realce=0.6)
+    # El peso del realce, como lo recibe el navegador: en 8 bits. Aquí se fuerza una rampa para
+    # que haya de todo (la nebulosa de esta prueba es pequeña y el peso real casi no la marca)
+    peso = np.clip(np.round(np.tile(np.linspace(0, 1, base.shape[1], dtype=np.float32), (base.shape[0], 1)) * 255), 0, 255) / 255.0
+    servidor = np.clip(procesado.ajustes_rapidos_capas(base, capa, ajustes, fondo=procesado.fondo_cielo(base), peso=peso) * 255 + 0.5, 0, 255).astype(np.uint8)
     # Lo mismo en 8 bits, paso a paso como retoque.js (tablas de 256 + píxel a píxel)
     b8 = np.clip(base * 255 + 0.5, 0, 255).astype(np.uint8).astype(np.float32) / 255.0
     fondo = procesado.fondo_cielo(base)
@@ -152,7 +158,13 @@ def prueba_paridad(base, capa, aj):
         S = np.where(V > 0, (V - mn) / np.maximum(V, 1e-9), 0)
         g = np.where(gan * S > 1, 1 / np.maximum(S, 1e-9), gan)[..., None]
         return np.where((V > 0)[..., None] & (V > mn)[..., None], V[..., None] - g * (V[..., None] - img), img)
-    o = saturar(scnr(previas(b8, fondo, 0.3, 0.2), 0.8), 1.7)
+    def realzar(img, cantidad):          # retoque.js: entre el brillo y el SCNR
+        cielo = previas(fondo.reshape(1, 1, 3), fondo, 0.3, 0.2)
+        d = img - cielo
+        D = np.clip(d.max(axis=2), 0, None) / 0.25
+        g = 1 + cantidad * 3 * peso / (1 + D * D)
+        return np.clip(cielo + d * g[..., None], 0, 1)
+    o = saturar(scnr(realzar(previas(b8, fondo, 0.3, 0.2), 0.6), 0.8), 1.7)
     # El tamaño va antes que el color: la capa reducida (catálogo + gaussianas), cuantizada a 8 bits
     r8 = np.clip(np.round(procesado.reducir_estrellas(capa, 0.6) * 255), 0, 255).astype(np.float32) / 255.0
     e = saturar(scnr(previas(r8, np.zeros(3, np.float32), 0.3, 0.2), 0.8), 1.2)
@@ -694,6 +706,62 @@ def prueba_color_selectivo(base, capa, aj):
     comprobar(np.percentile(dif, 99.5) <= 2 and dif.max() <= 8, f"paridad con capas: p99,5 = {np.percentile(dif, 99.5):.0f}, máx = {dif.max()} niveles")
 
 
+def prueba_realce():
+    print("17. Realce del objeto (solo con las estrellas aparte)")
+    h = w = 900
+    rng = np.random.default_rng(7)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    r2 = (xx - 450) ** 2 + (yy - 430) ** 2
+    nucleo = 300.0 * np.exp(-r2 / (2 * 45.0 ** 2))              # lo brillante
+    halo = 30.0 * np.exp(-r2 / (2 * 150.0 ** 2))                # lo débil: del orden del ruido de un píxel
+    # Moteado del cielo: manchas de ~40 px de ±2 ADU, las que quedan al quitar las estrellas
+    # (Nebulosa del Mago del 26-nov: 1,3 a 2 ADU a esa escala, con la parte débil en 10-20)
+    import cv2
+    moteado = cv2.GaussianBlur(rng.normal(0, 1.0, (h, w)).astype(np.float32), (0, 0), 18)
+    moteado *= 2.0 / float(moteado.std())
+    objeto = np.stack([420.0 + moteado + 1.0 * (nucleo + halo), 420.0 + moteado + 0.35 * (nucleo + halo), 420.0 + moteado + 0.3 * (nucleo + halo)])
+    objeto = (objeto + rng.normal(0, 12.0, objeto.shape)).astype(np.float32)
+    U = np.zeros_like(objeto)
+    aj = dict(procesado.ESTILOS["seestar"], estirado="multiescala", curvas=None, gradiente=False)
+    balance = {"r": 1.0, "b": 1.0, "n": 50}
+    base, capa, __, peso = procesado.procesar_capas(objeto, U, 1, aj, escala=1.0, balance=balance, solo_base=True)
+    fondo = procesado.fondo_cielo(base)
+    r = np.sqrt(r2)
+    cielo = r > 420                                                # el halo ya no llega (30·exp(-3,9) = 0,6 ADU)
+    comprobar(peso.dtype == np.float32 and peso.shape == (h, w) and 0 <= peso.min() and peso.max() <= 1, "el peso es un mapa de 0 a 1 del tamaño de la base")
+    print("     peso por radio (px: peso):", ", ".join(f"{a}: {peso[(r >= a) & (r < a + 20)].mean():.2f}" for a in range(0, 320, 40)))
+    comprobar(peso[r < 150].mean() > 0.9, f"la nebulosa entra entera ({peso[r < 150].mean():.2f} de media hasta 150 px del centro)")
+    comprobar((peso[cielo] > 0.5).mean() < 0.01, f"el moteado del cielo no ({100 * (peso[cielo] > 0.5).mean():.2f} % del cielo con peso > 0,5)")
+    comprobar(peso[:2, :].max() == 0 and peso[:, :2].max() == 0, "junto al borde de la foto el peso es 0")
+
+    sin = procesado.ajustes_rapidos_capas(base, capa, dict(aj, tamano_estrellas=100), fondo=fondo)
+    cero = procesado.ajustes_rapidos_capas(base, capa, dict(aj, tamano_estrellas=100, realce=0.0), fondo=fondo, peso=peso)
+    comprobar(np.array_equal(sin, cero), "con el realce a 0 la foto sale idéntica")
+    uno = procesado.ajustes_rapidos_capas(base, capa, dict(aj, tamano_estrellas=100, realce=1.0), fondo=fondo, peso=peso)
+    debil, brillante = (r > 130) & (r < 170), r < 25
+    nivel = float(np.median(sin[cielo].max(axis=1)))
+
+    def sube(zona):
+        return (float(np.median(uno[zona].max(axis=1))) - nivel) / max(float(np.median(sin[zona].max(axis=1))) - nivel, 1e-6)
+    comprobar(sube(debil) > 2.0, f"lo débil del objeto sube ×{sube(debil):.1f} sobre el cielo")
+    comprobar(sube(brillante) < 0.6 * sube(debil) and sube(brillante) >= 1.0, f"lo brillante, menos (×{sube(brillante):.2f})")
+    cambio_cielo = float(np.abs(uno[cielo] - sin[cielo]).mean()) * 255
+    comprobar(cambio_cielo < 0.3, f"y el cielo no cambia ({cambio_cielo:.2f} niveles de media)")
+    # El color no cambia: la ganancia es la misma en los tres canales respecto al cielo
+    # (se mira en el propio paso, antes del SCNR y la saturación, que sí dependen del brillo)
+    realzada = procesado.realzar(base, peso, 1.0, fondo)
+    d0, d1 = (base[debil] - fondo).mean(axis=0), (realzada[debil] - fondo).mean(axis=0)
+    parecido = float(np.dot(d0, d1) / (np.linalg.norm(d0) * np.linalg.norm(d1)))
+    comprobar(parecido > 0.99, f"ni el color de la nebulosa (lo que sobresale del cielo apunta al mismo color: coseno {parecido:.3f})")
+
+    # El ruido que fija el punto negro: el mismo a toda resolución que a media (lo que se ve es lo que se guarda)
+    rgb = np.ascontiguousarray(np.transpose(objeto, (1, 2, 0)))
+    media = cv2.resize(rgb, (w // 2, h // 2), interpolation=cv2.INTER_AREA)
+    s_toda, s_media = procesado.sigma_fondo_referencia(rgb, 1.0), procesado.sigma_fondo_referencia(media, 0.5)
+    comprobar(abs(s_toda - s_media) < 1e-9 and s_media == procesado.sigma_fondo(media) and s_toda < 0.8 * procesado.sigma_fondo(rgb),
+              f"el sigma del estirado es el de media resolución en los dos casos ({s_toda:.6f}; a toda resolución sería {procesado.sigma_fondo(rgb):.6f})")
+
+
 if __name__ == "__main__":
     prueba_pantalla()
     base, capa, aj = prueba_procesado()
@@ -712,6 +780,7 @@ if __name__ == "__main__":
     prueba_arranque_fallido()
     prueba_cola()
     prueba_color_selectivo(base, capa, aj)
+    prueba_realce()
     print()
     if FALLOS:
         print(f"❌ {len(FALLOS)} fallo(s):")

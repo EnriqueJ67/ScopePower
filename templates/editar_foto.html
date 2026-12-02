@@ -118,6 +118,14 @@
                     </div>
                 </div>
                 <div class="nota-inactivo" id="nota-stf" hidden>{{ _("Con el STF clásico (en «Más ajustes») el brillo del fondo y la compresión no se usan.") }}</div>
+                <!-- Realce de lo débil del objeto, solo con las estrellas aparte (procesado.realzar) -->
+                <div id="luz-realce">
+                    <div class="campo">
+                        <div class="rango-titulo"><span>{{ _("Realce del objeto") }} <span class="rayo" title="{{ _('Se aplica al instante en este dispositivo') }}">⚡</span></span><span id="v-realce"></span></div>
+                        <input type="range" id="c-realce" data-clave="realce" min="0" max="1" step="0.05">
+                        <small class="ayuda">{{ _("Sube lo más débil de la nebulosa o la galaxia, la parte exterior que el estirado deja pegada al fondo, sin tocar las estrellas ni el cielo. 0 = nada; a la derecha, más. Lo brillante casi no cambia. Solo con las estrellas aparte.") }}</small>
+                    </div>
+                </div>
                 <!-- Estirado propio de las estrellas (procesado.estirar_capa_estrellas): con los dos a 0, el de la foto -->
                 <div class="seccion-titulo">{{ _("Estrellas") }}</div>
                 <div class="nota-inactivo suave" id="nota-luz-estrellas" hidden>{{ _("Para estirarlas aparte, sepáralas en la pestaña Estrellas.") }}</div>
@@ -413,10 +421,10 @@
     const ESTILOS = {{ info.estilos|tojson }};
     const AJUSTES_INICIALES = {{ info.ajustes|tojson }};
     const CLAVES_RANGO = ["fondo_objetivo", "compresion", "brillo", "temperatura", "ruido", "nitidez", "contraste", "saturacion", "saturacion_estrellas", "scnr", "bordes", "tamano_estrellas",
-                          "intensidad_estrellas", "compresion_estrellas", "halo_estrellas"];
+                          "intensidad_estrellas", "compresion_estrellas", "halo_estrellas", "realce"];
     // Los ajustes rápidos los hace el navegador sobre la base (static/js/retoque.js): no piden
     // vista previa nueva al servidor. Los demás cambian la base y sí la piden.
-    const CLAVES_RAPIDAS = ["brillo", "temperatura", "saturacion", "saturacion_estrellas", "scnr", "tamano_estrellas", "halo_estrellas"];
+    const CLAVES_RAPIDAS = ["brillo", "temperatura", "saturacion", "saturacion_estrellas", "scnr", "tamano_estrellas", "halo_estrellas", "realce"];
     const STARNET = {{ info.starnet|tojson }};      // {disponible, producto, capas: la foto ya tiene las capas}
     let capasListas = !!STARNET.capas;
     const CLAVES_SERVIDOR = CLAVES_RANGO.filter(k => !CLAVES_RAPIDAS.includes(k));
@@ -475,6 +483,7 @@
             else if (inicial && (k === "brillo" || k === "temperatura" || k === "bordes")) c.value = 0;
             else if (k === "intensidad_estrellas" || k === "compresion_estrellas") c.value = 0;   // foto o preset sin estirado propio de las estrellas
             else if (k === "halo_estrellas") c.value = 0.75;     // foto o preset de antes del control: Moffat beta 2 (procesado.HALO_ESTRELLAS)
+            else if (k === "realce") c.value = 0;                  // foto o preset de antes del control: sin realce
             else if (k === "nitidez") c.value = 0;                 // foto o preset de antes de que existiera el control: apagada
             else if (k === "saturacion_estrellas") c.value = 1;    // foto o preset de antes de que existiera el control
             document.getElementById("v-" + k).textContent = fmtNum(c.value);
@@ -528,6 +537,7 @@
         // separar, en su sitio queda un renglón que dice dónde se separan. Y la nitidez no actúa con
         // ellas aparte: se queda a la vista, apagada.
         document.getElementById("luz-estrellas").hidden = !estrellasAparte();
+        document.getElementById("luz-realce").hidden = !estrellasAparte();
         document.getElementById("nota-luz-estrellas").hidden = estrellasAparte();
         apagar(document.getElementById("campo-nitidez"), estrellasAparte());
         document.getElementById("nota-nitidez").hidden = !estrellasAparte();
@@ -1040,6 +1050,7 @@
             const paquete = { base: trozo(cab.base, "image/jpeg"), mascaras: trozo(cab.mascaras, "image/png"), firma: trozo(cab.firma, "image/png"), fondo: cab.fondo };
             if (cab.estrellas) paquete.estrellas = trozo(cab.estrellas, "image/jpeg");   // la capa de estrellas (estrellas aparte)
             if (cab.catalogo) paquete.catalogo = trozo(cab.catalogo, "application/octet-stream");   // y su catálogo, para reducirlas
+            if (cab.realce) paquete.realce = trozo(cab.realce, "image/png");   // y el peso del realce del objeto
             await retoque.cargar(paquete);
             hayNueva = true;
             ajustesVista = ajustes;

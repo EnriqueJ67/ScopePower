@@ -20,6 +20,12 @@
 // estrellas, su propia saturación y el tamaño (0..100 %); pantalla de las dos
 // (1 - (1 - a)(1 - b)) y, al final, las curvas.
 //
+// El REALCE DEL OBJETO (procesado.realzar, la misma cuenta; solo con las estrellas aparte)
+// va entre los pasos 2 y 3: cada canal se aleja del cielo (el fondo, pasado por el brillo)
+// por 1 + realce · 3 · peso / (1 + (D / 0,25)²), con D lo que el canal mayor tiene sobre
+// el cielo y `peso` (0..1) el mapa de dónde hay objeto que manda el servidor
+// (procesado.peso_objeto, paquete.realce). Sube lo débil y deja lo brillante y el cielo.
+//
 // El tamaño REDUCE las estrellas pintándolas de nuevo como campanas de Gauss
 // (procesado.pintar_estrellas, la misma aritmética) desde el catálogo que manda el
 // servidor (procesado.catalogo_estrellas: x, y, sigma, r, g, b y sobreexposición A de cada
@@ -135,6 +141,7 @@
             this.estrellas = null;    // Uint8ClampedArray (w·h) 0..255
             this.pequenas = null;
             this.capa = null;         // ImageData de la capa de estrellas (estrellas aparte) o null
+            this.realce = null;       // Uint8ClampedArray (w·h) 0..255: el peso del realce del objeto, o null
             this.catalogo = null;     // Float32Array(7·N): x, y, sigma, r, g, b, A de cada estrella (leerCatalogo)
             this.reducida = null;     // {tamano, datos: Uint8ClampedArray (w·h·4)} la última capa reducida
             this.firma = null;        // ImageBitmap / Image con transparencia
@@ -144,10 +151,11 @@
         }
 
         async cargar(paquete) {
-            const [imgBase, imgMasc, imgFirma, imgCapa, bufCatalogo] = await Promise.all([
+            const [imgBase, imgMasc, imgFirma, imgCapa, bufCatalogo, imgRealce] = await Promise.all([
                 decodificar(paquete.base), decodificar(paquete.mascaras), paquete.firma ? decodificar(paquete.firma) : null,
                 paquete.estrellas ? decodificar(paquete.estrellas) : null,
-                paquete.catalogo ? paquete.catalogo.arrayBuffer() : null]);
+                paquete.catalogo ? paquete.catalogo.arrayBuffer() : null,
+                paquete.realce ? decodificar(paquete.realce) : null]);
             const w = imgBase.width, h = imgBase.height;
             this.ancho = w; this.alto = h;
             this.base = pixeles(imgBase, w, h);
@@ -165,6 +173,15 @@
             this.estrellas = new Uint8ClampedArray(n);
             this.pequenas = new Uint8ClampedArray(n);
             for (let i = 0, j = 0; i < n; i++, j += 4) { this.estrellas[i] = e[j]; this.pequenas[i] = p[j]; }
+            // El peso del realce llega a la mitad del lado: se estira igual que las máscaras
+            this.realce = null;
+            if (imgRealce) {
+                cx.drawImage(imgRealce, 0, 0, imgRealce.width, imgRealce.height, 0, 0, w, h);
+                const q = cx.getImageData(0, 0, w, h).data;
+                this.realce = new Uint8ClampedArray(n);
+                for (let i = 0, j = 0; i < n; i++, j += 4) this.realce[i] = q[j];
+                if (imgRealce.close) imgRealce.close();
+            }
             this.capa = imgCapa ? pixeles(imgCapa, w, h) : null;
             this.catalogo = bufCatalogo ? leerCatalogo(bufCatalogo) : null;
             this.reducida = null;
@@ -250,6 +267,20 @@
             return tablas;
         }
 
+        // El realce del objeto: {k: realce · ganancia (0 = sin realce), cielo: [r, g, b] tras el brillo}.
+        // Solo con las estrellas aparte y el peso del servidor (procesado.ajustes_rapidos_capas)
+        _realce(aj) {
+            const r = Math.min(1, Math.max(0, Number(aj.realce) || 0));
+            if (!(this.capa && this.realce) || r < 1e-3) return { k: 0, cielo: [0, 0, 0] };
+            const b = Math.min(1, Math.max(-1, Number(aj.brillo) || 0));
+            const exp = Math.pow(2, -b);
+            const cielo = this.fondo.map(f => {
+                const v = Math.min(1, Math.max(0, f || 0));
+                return Math.abs(b) >= 1e-3 ? Math.pow(v, exp) : v;
+            });
+            return { k: r * 3, cielo };      // procesado.REALCE_GANANCIA
+        }
+
         // Tablas finales de las curvas (paso 5), de 1024 entradas (índice = valor float × 1023) a
         // byte: la de los tres canales y después la del canal. Con 1024 entradas el redondeo a 8
         // bits se hace una sola vez, al final, y el resultado queda a ±1 nivel del servidor en float
@@ -289,7 +320,7 @@
         }
 
         /**
-         * Aplica los ajustes y pinta. aj: {temperatura, brillo, scnr, scnr_estrellas, saturacion,
+         * Aplica los ajustes y pinta. aj: {temperatura, brillo, realce, scnr, scnr_estrellas, saturacion,
          * saturacion_estrellas, tamano_estrellas, colores: los del cuentagotas, ver_color: índice del
          * color cuya selección se enseña (lo que entra en su rango en color y el resto en gris; solo
          * en pantalla, no se guarda) o -1}; curvas: tablas de EditorCurvas.tablas() (o null);
@@ -319,6 +350,7 @@
             const cE = this.capa ? this._tablasCurvasFloat(curvasEstrellas) : null;
             const hR = new Uint32Array(256), hG = new Uint32Array(256), hB = new Uint32Array(256), hL = new Uint32Array(256);
             const est = this.estrellas, peq = this.pequenas;
+            const rl = this._realce(aj), kRealce = rl.k, sR = rl.cielo[0], sG = rl.cielo[1], sB = rl.cielo[2], pesoR = this.realce;
             // Estrellas aparte: la capa con sus propias tablas (temperatura sobre negro) y el tamaño
             let capa = this.capa ? this.capa.data : null;
             let cRt = null, cGt = null, cBt = null;
@@ -351,6 +383,14 @@
             };
             for (let i = 0, j = 0; i < n; i++, j += 4) {
                 let r = tR[src[j]], g = tG[src[j + 1]], b = tB[src[j + 2]];
+                if (kRealce > 0 && pesoR[i] > 0) {      // realce del objeto (procesado.realzar)
+                    const dr = r - sR, dg = g - sG, db = b - sB;
+                    let D = dr > dg ? (dr > db ? dr : db) : (dg > db ? dg : db);
+                    D = D > 0 ? D / 0.25 : 0;                                  // procesado.REALCE_BRILLO
+                    const gan = 1 + kRealce * (pesoR[i] / 255) / (1 + D * D);
+                    r = sR + dr * gan; g = sG + dg * gan; b = sB + db * gan;
+                    r = r < 0 ? 0 : r > 1 ? 1 : r; g = g < 0 ? 0 : g > 1 ? 1 : g; b = b < 0 ? 0 : b > 1 ? 1 : b;
+                }
                 if (scnr > 0) {
                     let exceso = g - (r + b) / 2;
                     if (exceso > 0) {
@@ -410,7 +450,7 @@
         /**
          * El cuentagotas: el color de la foto en el punto (u, v) (fracciones 0..1 del ancho y del
          * alto del lienzo) tal como entra en la saturación, es decir, la base con la temperatura,
-         * el brillo y el SCNR de `aj` (los mismos pasos que aplicar). Se toma la mediana por canal
+         * el brillo, el realce del objeto y el SCNR de `aj` (los mismos pasos que aplicar). Se toma la mediana por canal
          * de un disco de ~6 px de radio (a 1200 px), para que una estrella o un píxel de ruido
          * bajo el dedo no cuenten. Devuelve {tono (0..360), croma (0..1)} o null sin base.
          */
@@ -421,6 +461,7 @@
             const tR = previas[0], tG = previas[1], tB = previas[2];
             const scnr = Math.min(1, Math.max(0, Number(aj.scnr) || 0));
             const scnrEstrellas = aj.scnr_estrellas !== false;
+            const rl = this._realce(aj), kRealce = rl.k, sR = rl.cielo[0], sG = rl.cielo[1], sB = rl.cielo[2], pesoR = this.realce;
             const R = Math.max(3, Math.round(Math.max(w, h) / 200));
             const xc = Math.min(w - 1, Math.max(0, Math.floor(u * w))), yc = Math.min(h - 1, Math.max(0, Math.floor(v * h)));
             const rs = [], gs = [], bs = [];
@@ -428,8 +469,15 @@
                 for (let xx = Math.max(0, xc - R); xx <= Math.min(w - 1, xc + R); xx++) {
                     if ((xx - xc) * (xx - xc) + (yy - yc) * (yy - yc) > R * R) continue;
                     const i = yy * w + xx, j = i * 4;
-                    const r = tR[src[j]], b = tB[src[j + 2]];
+                    let r = tR[src[j]], b = tB[src[j + 2]];
                     let g = tG[src[j + 1]];
+                    if (kRealce > 0 && pesoR[i] > 0) {
+                        const dr = r - sR, dg = g - sG, db = b - sB;
+                        let D = dr > dg ? (dr > db ? dr : db) : (dg > db ? dg : db);
+                        D = D > 0 ? D / 0.25 : 0;
+                        const gan = 1 + kRealce * (pesoR[i] / 255) / (1 + D * D);
+                        r = Math.min(1, Math.max(0, sR + dr * gan)); g = Math.min(1, Math.max(0, sG + dg * gan)); b = Math.min(1, Math.max(0, sB + db * gan));
+                    }
                     if (scnr > 0) {
                         let exceso = g - (r + b) / 2;
                         if (exceso > 0) {
