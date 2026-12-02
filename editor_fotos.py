@@ -665,6 +665,9 @@ def _clave_vista(nombre, aj):
     if aj.get("estrellas_aparte"):
         ficheros += [_sello_fichero(r) for r in estrellas_aparte.rutas_capas(ruta_fits)]
     procesa = {k: v for k, v in aj.items() if k not in CLAVES_NAVEGADOR}
+    # Igual que al guardarla en el JSON: sin curva del estirado es la gamma (así la clave de unos
+    # ajustes y la de esos mismos ajustes leídos del JSON de la foto coinciden)
+    procesa["curva"] = str(procesa.get("curva") or "gamma").lower()
     texto = json.dumps([_SELLO_CODIGO, ANCHO_PREVIEW, CALIDAD_PREVIEW, ficheros, procesa], sort_keys=True, default=str)
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()
 
@@ -730,16 +733,25 @@ def _guardar_vista(nombre, clave, paquete, meta):
         log.warning("No se pudo guardar la vista previa de %s: %s", nombre, e)
 
 
-def _fijar_vista_guardada(nombre, opciones):
+def _clave_de_la_guardada(nombre):
     """
-    Al guardar la foto en la galería: si la última vista previa es la de esos ajustes, se
-    aparta como la de la foto guardada; si no (se guardó antes de que llegara), la apartada
-    de antes ya no vale y se quita.
+    La clave de la vista previa de la foto tal como está guardada en la galería (los
+    ajustes de su JSON), o None si nunca se ha editado.
+    """
+    ajustes = firma.meta_de_archivo(rutas(nombre)[1]).get("ajustes")
+    return _clave_vista(nombre, ajustes_desde(ajustes)) if ajustes else None
+
+
+def _fijar_vista_guardada(nombre, clave):
+    """
+    Si la última vista previa es la de `clave` (la de los ajustes con que la foto está
+    guardada en la galería), se aparta como la de la foto guardada; si no (se guardó antes
+    de que llegara), la apartada de antes ya no vale y se quita.
     """
     base = rutas(nombre)[0]
     ultima, fija = _ruta_vista(base), _ruta_vista(base, guardada=True)
     try:
-        if _clave_de_fichero(ultima) == _clave_vista(nombre, ajustes_desde(opciones)):
+        if clave and _clave_de_fichero(ultima) == clave:
             shutil.copyfile(ultima, fija + ".tmp")
             os.replace(fija + ".tmp", fija)
         elif os.path.isfile(fija):
@@ -805,6 +817,10 @@ def vista_previa(nombre, opciones):
                    "catalogo": catalogo, "fondo": [round(float(v), 5) for v in fondo], "ancho": int(ancho), "alto": int(alto),
                    "guardada": False}
         _guardar_vista(nombre, clave, paquete, meta)
+        # Si es la de los ajustes con que la foto está guardada (la que se pide al abrirla),
+        # se aparta también: tras actualizar la app, la primera apertura la rehace una vez
+        if clave == _clave_de_la_guardada(nombre):
+            _fijar_vista_guardada(nombre, clave)
         return paquete
     finally:
         _lock_preview.release()
@@ -1057,7 +1073,7 @@ def guardar(nombre, opciones):
             _apartar_original(base, ruta_jpg, ruta_json)
             cv2.imwrite(ruta_jpg, imagen, [cv2.IMWRITE_JPEG_QUALITY, CALIDAD_GUARDADO])
             firma.guardar_meta(ruta_jpg, meta)
-            _fijar_vista_guardada(nombre, opciones)
+            _fijar_vista_guardada(nombre, _clave_vista(nombre, ajustes_desde(opciones)))
             nuevo = _renombrar(base, meta["objeto"])
             EDICION.update({"ok": True, "nombre_nuevo": nuevo,
                             "mensaje": _("Foto guardada como {nombre}", nombre=nuevo) if nuevo != nombre else _("Foto guardada")})

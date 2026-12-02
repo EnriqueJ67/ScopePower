@@ -188,6 +188,13 @@ def prueba_al_guardar():
     comprobar(editor_fotos.vista_previa(NOMBRE, dict(AJUSTES, ruido=0.9))["guardada"] is False, "probar otro ajuste procesa")
     comprobar(editor_fotos.vista_previa(NOMBRE, dict(AJUSTES, brillo=0.2))["guardada"] is True,
               "y volver a abrir con los ajustes guardados no procesa, aunque la última vista previa fuera otra")
+    # Tras actualizar la app las dos caducan: abrir la foto la procesa una vez y la vuelve a apartar
+    os.remove(ruta_vista())
+    os.remove(ruta_vista(guardada=True))
+    comprobar(editor_fotos.vista_previa(NOMBRE, dict(AJUSTES, brillo=0.2))["guardada"] is False and os.path.isfile(ruta_vista(guardada=True)),
+              "sin vistas guardadas, abrir la foto la procesa y aparta la vista previa de la foto guardada")
+    editor_fotos.vista_previa(NOMBRE, dict(AJUSTES, ruido=0.9))
+    comprobar(editor_fotos.vista_previa(NOMBRE, dict(AJUSTES, brillo=0.2))["guardada"] is True, "y vuelve a valer aunque se pruebe otra cosa después")
     # Guardar antes de que llegue la vista previa de esos ajustes: la apartada ya no es la de la foto
     comprobar(guardar_y_esperar(dict(AJUSTES, ruido=0.3)) and not os.path.isfile(ruta_vista(guardada=True)),
               "guardar con unos ajustes sin vista previa quita la apartada de antes")
@@ -211,7 +218,7 @@ def prueba_renombrar_y_borrar():
         editor_fotos.VISTAS_GUARDADAS = tope
     quedan = sorted(os.listdir(carpeta))
     comprobar(quedan == sorted(["Vieja_2.vista", os.path.basename(ruta_vista())]), f"solo quedan las últimas ({quedan})")
-    editor_fotos._fijar_vista_guardada(NOMBRE, dict(AJUSTES, ruido=0.7))
+    editor_fotos._fijar_vista_guardada(NOMBRE, editor_fotos._clave_de_fichero(ruta_vista()))
     nuevo = editor_fotos._renombrar(editor_fotos.rutas(NOMBRE)[0], "Otro objeto")
     comprobar(nuevo != NOMBRE and os.path.isfile(ruta_vista(nuevo)) and os.path.isfile(ruta_vista(nuevo, True))
               and not os.path.isfile(ruta_vista()) and not os.path.isfile(ruta_vista(guardada=True)),
@@ -233,7 +240,7 @@ def prueba_fichero_roto(nombre):
         f.write(b"esto no es una vista\n")
     comprobar(editor_fotos.vista_previa(nombre, ajustes)["guardada"] is False, "con basura dentro: se procesa de nuevo")
     comprobar(editor_fotos.vista_previa(nombre, ajustes)["guardada"] is True, "y queda bien guardada otra vez")
-    editor_fotos._fijar_vista_guardada(nombre, ajustes)
+    editor_fotos._fijar_vista_guardada(nombre, editor_fotos._clave_de_fichero(ruta))
     editor_fotos.borrar_original(editor_fotos.rutas(nombre)[0])
     comprobar(not os.path.isfile(ruta) and not os.path.isfile(ruta_vista(nombre, True)), "al borrar la foto se borran sus vistas")
 
