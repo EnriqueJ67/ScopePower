@@ -51,6 +51,7 @@ import shutil
 import logging
 import tempfile
 import threading
+import configparser
 from datetime import datetime
 
 import numpy as np
@@ -61,6 +62,7 @@ from unidecode import unidecode
 import firma
 import procesado
 import cometa
+import cosmetica
 import estrellas_aparte
 from idioma import _
 
@@ -89,7 +91,8 @@ ZOOMS = (0, 25, 50, 75)
 EDICION = {"en_curso": False, "mensaje": "", "ok": None, "archivo": "", "nombre_nuevo": ""}
 _lock_preview = threading.Lock()
 _lock_cubo = threading.Lock()
-_cache_cubo = {"ruta": None, "mtime": None, "cubo": None, "n": 0, "exposicion": 0.0, "zona": None, "balance": None}
+_cache_cubo = {"ruta": None, "mtime": None, "cubo": None, "n": 0, "exposicion": 0.0, "zona": None, "balance": None,
+               "defectos": None}     # lo que encontró cosmetica.analizar_apilado, para tapar lo mismo en las capas
 _lock_norte = threading.Lock()
 _cache_norte = {}      # (ruta_fits, mtime) -> (giro, espejo) que dejan el norte arriba y el este a la izquierda
 _lock_compuesto = threading.Lock()
@@ -336,12 +339,56 @@ def _ajustes_para_json(aj):
 
 
 # ── Procesado ───────────────────────────────────────────────────────────────
+def _limpieza_activa():
+    """[Apilado] correccion_cosmetica: la misma clave que la corrección al apilar."""
+    try:
+        cfg = configparser.ConfigParser()
+        cfg.read("config.ini", encoding="utf-8")
+        return cfg.get("Apilado", "correccion_cosmetica", fallback="true").strip().lower() in ("1", "true", "si", "sí", "yes")
+    except Exception:
+        return True
+
+
+def _limpiar_apilado(cubo, zona, ruta_fits):
+    """
+    (cubo limpio, defectos) con cosmetica.analizar_apilado y aplicar_apilado; el cubo
+    tal cual y None con la corrección cosmética apagada o si algo falla (un apilado
+    con defectos se puede editar; uno que no carga, no).
+    """
+    if not _limpieza_activa():
+        return cubo, None
+    try:
+        defectos = cosmetica.analizar_apilado(cubo, zona or procesado.zona_automatica(cubo))
+        limpio = cosmetica.aplicar_apilado(cubo, defectos)
+    except Exception:
+        log.exception("No se pudo limpiar el apilado %s", os.path.basename(ruta_fits))
+        return cubo, None
+    picos, bordes = defectos["picos"], defectos["bordes"]
+    if picos or any(bordes):
+        log.info("%s: %d picos de un solo canal tapados (R %d, G %d, B %d) y %d bordes de una sola foto",
+                 os.path.basename(ruta_fits), len(picos), *[sum(1 for p in picos if p[2] == k) for k in range(3)],
+                 sum(bordes))
+    return limpio, defectos
+
+
+def _defectos_de(ruta_fits):
+    """Lo que cosmetica.analizar_apilado encontró en el FITS (se carga si no es el que está en memoria); None si nada."""
+    try:
+        cargar_cubo(ruta_fits)
+    except ErrorEditor:
+        return None
+    with _lock_cubo:
+        return _cache_cubo["defectos"] if _cache_cubo["ruta"] == ruta_fits else None
+
+
 def cargar_cubo(ruta_fits):
     """
     Cubo lineal float32 (3, H, W) del FITS apilado con NSTACK, exposición por foto,
     zona cubierta y balance de color de sus estrellas (procesado.balance_estrellas,
     medido a campo completo). Se guarda el último en memoria (108 MB en 3008×3008):
     mover un deslizador no debe volver a leer el fichero del disco.
+    El cubo sale ya sin los picos de un solo canal ni las tiras del borde que
+    llevan los apilados antiguos (cosmetica.analizar_apilado); el FITS no se toca.
     """
     with _lock_cubo:
         try:
@@ -361,8 +408,9 @@ def cargar_cubo(ruta_fits):
                 n, exposicion = firma.fotos_de_cabecera(h)        # en un mosaico, de todas las teselas
                 zona = procesado.leer_zona(h)
                 cubo = np.ascontiguousarray(cubo)
+                cubo, defectos = _limpiar_apilado(cubo, zona, ruta_fits)
                 c.update({"ruta": ruta_fits, "mtime": mtime, "cubo": cubo, "n": n or 1,
-                          "exposicion": float(exposicion), "zona": zona,
+                          "exposicion": float(exposicion), "zona": zona, "defectos": defectos,
                           "balance": procesado.balance_estrellas(cubo, zona)})
         return c["cubo"], c["n"], c["exposicion"], c["zona"], c["balance"]
 
@@ -413,6 +461,8 @@ def cargar_capas(ruta_fits):
     (objeto, estrellas) de estrellas_aparte.cargar_capas para el FITS, o None si
     aún no están separadas. La última pareja se queda en memoria (160 MB en
     3008×3008): cambiar un deslizador no debe releerla del disco.
+    Las capas salen del FITS tal como está en el disco, así que llevan sus mismos
+    picos de un solo canal y bordes: se tapan aquí igual que en cargar_cubo.
     """
     with _lock_capas:
         if not estrellas_aparte.hay_capas(ruta_fits):
@@ -420,7 +470,14 @@ def cargar_capas(ruta_fits):
         mtime = os.path.getmtime(estrellas_aparte.rutas_capas(ruta_fits)[0])
         c = _cache_capas
         if c["ruta"] != ruta_fits or c["mtime"] != mtime or c["capas"] is None:
-            c.update({"ruta": ruta_fits, "mtime": mtime, "capas": estrellas_aparte.cargar_capas(ruta_fits)})
+            capas = estrellas_aparte.cargar_capas(ruta_fits)
+            defectos = _defectos_de(ruta_fits) if capas is not None else None
+            if defectos:
+                try:
+                    capas = tuple(cosmetica.aplicar_apilado(capa, defectos) for capa in capas)
+                except Exception:
+                    log.exception("No se pudieron limpiar las capas de %s", os.path.basename(ruta_fits))
+            c.update({"ruta": ruta_fits, "mtime": mtime, "capas": capas})
         return c["capas"]
 
 
