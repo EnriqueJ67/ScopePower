@@ -861,6 +861,63 @@ def prueba_gradiente():
     comprobar(int(objeto.sum()) <= 0.06 * objeto.size, f"sin objeto, casi ninguna celda cuenta como objeto ({int(objeto.sum())} de {objeto.size})")
 
 
+def prueba_color_bruma():
+    print("20. Una bruma débil se funde con el cielo, sin corte de brillo ni de color")
+    import cv2
+    lado = 1200
+    rng = np.random.default_rng(21)
+    yy, xx = np.mgrid[0:lado, 0:lado].astype(np.float32)
+    r = np.hypot(xx - 600, yy - 600)
+    bruma = 15.0 * np.exp(-r ** 2 / (2 * 220.0 ** 2))                      # roja, 15 ADU, se apaga en ~500 px
+    moteado = np.stack([cv2.GaussianBlur(rng.normal(0, 1.0, (lado, lado)).astype(np.float32), (0, 0), 14) for __ in range(3)], axis=-1)
+    moteado *= 2.5 / float(moteado.std())                                  # manchas de color de ~50 px, 2,5 ADU
+    foto = (1800.0 + bruma[..., None] * np.array([1.0, 0.25, 0.3], np.float32) + moteado
+            + rng.normal(0, 1.5, (lado, lado, 3))).astype(np.float32)
+    sal = procesado.suavizar_fondo_sin_estrellas(foto, 0.6, escala_imagen=1.0, sigma_px=procesado.SIGMA_SUAVIZADO_SIN_ESTRELLAS)
+
+    def rojo(img):                                                         # exceso de rojo sobre verde y azul, a 40 px
+        return cv2.GaussianBlur(img[..., 0] - 0.5 * (img[..., 1] + img[..., 2]), (0, 0), 40)
+    antes, despues = rojo(foto), rojo(sal)
+    lejos = r > 560
+    quedan = []
+    for radio in (220, 330, 440):                                          # a 1, 1,5 y 2 sigmas: 6,6, 3,5 y 1,5 ADU de exceso
+        anillo = np.abs(r - radio) < 10
+        quedan.append((float(np.median(despues[anillo]) - np.median(despues[lejos])))
+                      / (float(np.median(antes[anillo]) - np.median(antes[lejos]))))
+    comprobar(min(quedan) > 0.7, f"la bruma conserva su color hasta apagarse: queda el {', '.join(f'{100 * q:.0f} %' for q in quedan)} a 220, 330 y 440 px")
+    perfil = [float(np.median(despues[np.abs(r - radio) < 10])) for radio in range(100, 560, 40)]
+    saltos = np.diff(perfil)
+    comprobar(float(saltos.max()) < 0.3 and float(-saltos.min()) < 2.0 * float(-np.diff([15.0 * 0.725 * np.exp(-q ** 2 / (2 * 220.0 ** 2)) for q in range(100, 560, 40)]).min()),
+              f"y cae poco a poco, sin escalón (el mayor paso entre anillos, {-saltos.min():.2f} ADU)")
+
+    def manchas(img):                                                      # moteado de color: el rojo respecto a la luminancia, sin la gran escala
+        c = img[..., 0] - img.mean(axis=2)
+        return float((cv2.GaussianBlur(c, (0, 0), 8) - cv2.GaussianBlur(c, (0, 0), 60))[lejos].std())
+    comprobar(manchas(sal) < 0.5 * manchas(foto), f"el moteado de color del cielo se va: de {manchas(foto):.2f} a {manchas(sal):.2f} ADU")
+
+    # El estirado: una bruma de pocos ADU, mucho menor que el cielo (1 800), tiene que salir
+    # con el mismo perfil con que entra, en brillo y en color; antes entraba de golpe en el
+    # fondo de gran escala (cuantizado a ~14 ADU) y el color cambiaba de ganancia en un umbral
+    lado = 1280
+    yy, xx = np.mgrid[0:lado, 0:lado].astype(np.float32)
+    r = np.hypot(xx - 640, yy - 640)
+    bruma = 12.0 * np.exp(-r ** 2 / (2 * 230.0 ** 2))
+    lineal = (1800.0 + bruma[..., None] * np.array([0.9, 0.6, 1.5], np.float32) + rng.normal(0, 2.0, (lado, lado, 3))).astype(np.float32)
+    aj = dict(procesado.ESTILOS["agresivo"], estirado="multiescala", curva="asinh", fondo_objetivo=0.12, compresion=0.4)
+    estirada = procesado.estirar_multiescala(lineal, aj, escala_imagen=1.0, sigma=8.0 / 65535.0) * 255.0
+    lejos = r > 600
+    radios = list(range(60, 520, 40))
+
+    def perfil(img, canal):
+        v = img.mean(axis=2) if canal is None else img[..., 2] - img[..., 1]
+        return np.array([float(np.median(v[np.abs(r - q) < 8]) - np.median(v[lejos])) for q in radios])
+    for canal, etq in ((None, "el brillo"), ("azul", "el color (azul - verde)")):
+        entra, sale = perfil(lineal, canal), perfil(estirada, canal)
+        ganancia = sale[entra > 0.8] / entra[entra > 0.8]
+        comprobar(float(ganancia.max() / ganancia.min()) < 1.35 and float(ganancia.min()) > 0,
+                  f"estirado: {etq} de la bruma sale con el perfil con que entra (ganancia entre {ganancia.min():.2f} y {ganancia.max():.2f} niveles/ADU)")
+
+
 if __name__ == "__main__":
     prueba_pantalla()
     base, capa, aj = prueba_procesado()
@@ -882,6 +939,7 @@ if __name__ == "__main__":
     prueba_realce()
     prueba_halos_saturadas()
     prueba_gradiente()
+    prueba_color_bruma()
     print()
     if FALLOS:
         print(f"❌ {len(FALLOS)} fallo(s):")

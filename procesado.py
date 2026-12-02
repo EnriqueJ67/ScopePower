@@ -1200,7 +1200,8 @@ def suavizar_fondo_sin_estrellas(rgb, fuerza, escala_imagen=1.0, sigma_px=128.0,
     hay señal (el peso cae con (L - cielo)/sigma, así una nebulosa conserva su
     color y su forma):
       - el COLOR (cada canal respecto a la luminancia) se suaviza con una
-        gaussiana de `sigma_px` píxeles: el fondo queda de un tinte uniforme;
+        gaussiana de SIGMA_COLOR_SIN_ESTRELLAS píxeles: se va el moteado de color y
+        lo que es mayor (la bruma débil de una nebulosa) conserva el suyo;
       - los HUECOS de la luminancia (lo que queda por debajo de su media a gran
         escala) se rellenan: un hueco poco profundo es ruido o una sombra de
         polvo; lo que sobresale (nebulosidad débil) se deja. Los huecos hondos
@@ -1256,18 +1257,18 @@ def suavizar_fondo_sin_estrellas(rgb, fuerza, escala_imagen=1.0, sigma_px=128.0,
     # Color
     cociente = rgb / np.maximum(L, 1e-3)[..., None]
     if not con_estrellas:
-        # El color solo se alisa donde no hay objeto. `peso` lo decide píxel a píxel con
-        # la luminancia, y una nebulosa de emisión débil no llega: solo sube en el rojo y
-        # menos que el ruido de un píxel (la parte exterior de la del Mago del 26-nov, 10-20
-        # ADU de rojo con 15 de ruido), así que se quedaba con el color del cielo y
-        # desaparecía; por eso la nebulosa salía «recortada» frente a otros programas.
-        # peso_objeto la reconoce a gran escala y por su canal mayor
-        en_cielo = cielo[::4, ::4] > 0.5
-        nivel = np.median(rgb[::4, ::4][en_cielo], axis=0) if int(en_cielo.sum()) > 100 else np.median(rgb[::4, ::4].reshape(-1, 3), axis=0)
-        objeto = peso_objeto((rgb - nivel.reshape(1, 1, 3)).max(axis=2), escala_imagen)
-        suave = gran_escala(cociente)
-        # (1 - objeto)²: con medio peso de objeto ya se conservan tres cuartas partes del color
-        cociente += (suave - cociente) * (peso * (1.0 - objeto) ** 2)[..., None]
+        # Sin máscara de objeto, y a una escala menor que la de los huecos. Hasta el 2-dic-2026 el
+        # color se alisaba a `sigma_px` (128) y con la media pesada por el cielo: el fondo quedaba
+        # de un tinte uniforme y la parte débil de una nebulosa de emisión, que solo sube en el
+        # rojo y menos que el ruido de un píxel (la del Mago del 26-nov: 10-20 ADU con 15 de
+        # ruido), tomaba el color del cielo y desaparecía. Se probó a respetar el color donde
+        # peso_objeto reconoce objeto: dentro de la máscara color, fuera ninguno, y el borde de la
+        # máscara se veía como un corte de color alrededor de la nebulosa. Ahora el color de todo
+        # lo débil pasa por la misma gaussiana, de SIGMA_COLOR_SIN_ESTRELLAS: quita el moteado
+        # de color (manchas de 50-100 px) y lo que es mayor (la bruma de una nebulosa) se queda y
+        # se funde poco a poco con el fondo. Lo brillante, píxel a píxel, conserva su color (`peso`)
+        suave = gran_escala(cociente, max(2.0, SIGMA_COLOR_SIN_ESTRELLAS * float(escala_imagen)))
+        cociente += (suave - cociente) * peso[..., None]
     # Huecos de la luminancia, a dos escalas: la grande (sombras de polvo, viñeteo) y
     # una intermedia (el moteado de 30-100 px que el contraste local, CLAHE, convierte
     # en celdas oscuras al guardar a resolución completa)
@@ -1553,6 +1554,10 @@ def estadistica_fondo(L):
     return m, sigma
 
 
+FONDO_SIGMAS_FINAS = 20.0     # hasta estas sigmas sobre el cielo, fondo_gran_escala cuantiza fino
+FONDO_NIVELES_FINOS = 200     # niveles (de 256) para ese tramo: 0,125 sigmas cada uno
+
+
 def fondo_gran_escala(L, m, sigma, escala_px, factor=8):
     """
     Componente de gran escala B de la luminancia: todo lo más pequeño que
@@ -1569,7 +1574,17 @@ def fondo_gran_escala(L, m, sigma, escala_px, factor=8):
     peq = cv2.resize(L, (pw, ph), interpolation=cv2.INTER_AREA)
     lo = max(0.0, m - 5.0 * sigma)
     hi = m + max(10.0 * sigma, 2.0 * m)
-    u8 = np.clip((peq - lo) / (hi - lo) * 255.0, 0, 255).astype(np.uint8)
+    # Los 256 niveles no se reparten por igual: FONDO_NIVELES_FINOS van de lo a FONDO_SIGMAS_FINAS
+    # sigmas sobre el cielo y el resto hasta hi (la mediana es la misma con cualquier escala
+    # creciente). Repartidos por igual, un nivel eran ~14 ADU con un cielo de 1 800, y una bruma
+    # de 2 a 10 ADU sobre el cielo entraba en el fondo de golpe, donde cruzaba medio nivel: al
+    # estirar, un escalón de varios niveles que dibujaba un borde alrededor de la nebulosa (la
+    # del Mago del 26-nov, 2-dic-2026)
+    medio = min(hi, m + FONDO_SIGMAS_FINAS * sigma)
+    finos = float(FONDO_NIVELES_FINOS) if hi - medio > 1e-9 else 255.0
+    q = np.where(peq <= medio, (peq - lo) / (medio - lo) * finos,
+                 finos + (peq - medio) / max(hi - medio, 1e-9) * (255.0 - finos))
+    u8 = np.clip(q + 0.5, 0, 255).astype(np.uint8)
     k = int(max(3, round(escala_px / factor)))
     k = min(k, 2 * min(pw, ph) - 1) | 1          # impar (lo exige medianBlur) y acotado a la imagen reducida
     # Bordes por reflexión: la mediana de OpenCV rellena con ceros lo que queda
@@ -1578,7 +1593,9 @@ def fondo_gran_escala(L, m, sigma, escala_px, factor=8):
     s = max(1.0, k / 4.0)
     borde = min(k // 2 + int(3 * s), min(pw, ph) - 1)
     u8 = cv2.copyMakeBorder(u8, borde, borde, borde, borde, cv2.BORDER_REFLECT_101)
-    med = cv2.medianBlur(u8, k).astype(np.float32) / 255.0 * (hi - lo) + lo
+    med = cv2.medianBlur(u8, k).astype(np.float32)
+    med = np.where(med <= finos, lo + med / finos * (medio - lo),
+                   medio + (med - finos) / max(255.0 - finos, 1e-9) * (hi - medio)).astype(np.float32)
     med = cv2.GaussianBlur(med, (0, 0), s, borderType=cv2.BORDER_REPLICATE)
     med = med[borde:borde + ph, borde:borde + pw]
     B = cv2.resize(med, (w, h), interpolation=cv2.INTER_LINEAR)
@@ -1611,6 +1628,10 @@ def sigma_fondo_referencia(rgb, escala=1.0):
     rgb = np.asarray(rgb, dtype=np.float32)
     h, w = rgb.shape[:2]
     return sigma_fondo(cv2.resize(rgb, (max(8, int(w * f)), max(8, int(h * f))), interpolation=cv2.INTER_AREA))
+
+
+COLOR_GRAN_ESCALA_PX = 16.0   # px (a resolución completa): el color de lo débil mayor que esto se estira como el fondo
+GANANCIA_COLOR_SIGMAS = 2.0   # sigmas sobre el cielo a las que la ganancia del color es mitad secante del fondo, mitad cociente
 
 
 def estirar_multiescala(rgb, ajustes=None, escala_imagen=1.0, progreso=None, sigma=None, devolver_curvas=False):
@@ -1675,13 +1696,41 @@ def estirar_multiescala(rgb, ajustes=None, escala_imagen=1.0, progreso=None, sig
     # bajo el cielo: en una nebulosa débil la relación (R-cielo)/(G-cielo) es
     # mucho mayor que R/G, y con la de los totales la nebulosa salía gris. El
     # fondo (medianas iguales tras neutralizar) queda en S(m) en los tres.
+    #
+    # Esa ganancia, (L2 - S_cielo) / (L - m), no vale junto al nivel del cielo: L2 depende
+    # también del fondo de gran escala B, así que dentro de una bruma débil (B por encima del
+    # cielo, el píxel con su ruido a un lado u otro de m) el cociente salta de cero al tope
+    # de un píxel al siguiente, y con el umbral fijo que lo evitaba (|L - m| < 0,1 sigma)
+    # la ganancia cambiaba de golpe: el color de la bruma se cortaba en un borde (la del Mago
+    # del 26-nov, 2-dic-2026). Ahora la luminancia es siempre L2 y lo que se gana es el
+    # color, cada canal respecto a L, igual que la luminancia: a dos escalas. Lo débil (el
+    # peso 1 - t cae poco a poco según el píxel sube sobre el cielo) lleva su color de gran
+    # escala con la ganancia de la curva del fondo en B (su secante desde el cielo, que es lo
+    # que vale el cociente en una bruma lisa) y el resto, el grano, con la del detalle en el
+    # cielo; lo brillante, todo con el cociente, como antes.
     S_cielo = float(S_curva(np.float32(m)))
-    dL = L - m
+    dL = (L - m).astype(np.float64)
+    dB = (B - m).astype(np.float64)
     pendiente_cielo = float(S_detalle.derivada(np.float32(m)))
+    pendiente_fondo = float(S_curva.derivada(np.float32(m)))
     with np.errstate(divide="ignore", invalid="ignore"):
-        k = np.where(np.abs(dL) > 0.1 * sigma, (L2 - S_cielo) / dL, pendiente_cielo).astype(np.float32)
-    k = np.clip(k, 0, 4.0 * pendiente_cielo)
-    out = S_cielo + (rgb - m) * k[..., None]
+        secante = np.where(np.abs(dB) > 0.05 * sigma, (S.astype(np.float64) - S_cielo) / dB, pendiente_fondo)
+        cociente = np.where(dL > 0.5 * sigma, (L2 - S_cielo) / dL, pendiente_cielo)
+    sube = np.clip(dL, 0.0, None) ** 2
+    t = sube / (sube + (GANANCIA_COLOR_SIGMAS * sigma) ** 2)
+    tope = 4.0 * max(pendiente_cielo, pendiente_fondo)
+    k = np.clip(t * cociente + (1.0 - t) * pendiente_cielo, 0, tope).astype(np.float32)
+    debil = (1.0 - t).astype(np.float32)
+    color = rgb - L[..., None]
+    # Color de gran escala de lo débil, a 1/4 de resolución (a esa escala no hay detalle fino)
+    h, w = L.shape
+    pw, ph = max(8, w // 4), max(8, h // 4)
+    s_color = max(0.8, COLOR_GRAN_ESCALA_PX * float(escala_imagen) / 4.0)
+    num = cv2.GaussianBlur(cv2.resize(color * debil[..., None], (pw, ph), interpolation=cv2.INTER_AREA), (0, 0), s_color)
+    den = cv2.GaussianBlur(cv2.resize(debil, (pw, ph), interpolation=cv2.INTER_AREA), (0, 0), s_color)
+    color_B = cv2.resize(num / np.maximum(den, 1e-3)[..., None], (w, h), interpolation=cv2.INTER_LINEAR)
+    extra = (debil * np.clip(secante - pendiente_cielo, -pendiente_cielo, tope)).astype(np.float32)
+    out = L2[..., None] + color * k[..., None] + color_B * extra[..., None]
     mx = out.max(axis=2)
     exceso = mx > 1.0
     if exceso.any():
@@ -2514,6 +2563,7 @@ def reducir_estrellas(capa, tamano, cat=None, halo=HALO_ESTRELLAS):
 # 13,7/13,6 · 11,1/11,2 · 7,9/8,8 · 9,6/6,2. Se queda en 16 hasta probarlo con más fotos.
 REJILLA_SIN_ESTRELLAS = 16
 SIGMA_SUAVIZADO_SIN_ESTRELLAS = 128.0
+SIGMA_COLOR_SIN_ESTRELLAS = 64.0   # px (a resolución completa) de la gaussiana que alisa el color del cielo sin estrellas
 CIELO_SIGMAS = 3.0            # sigmas del fondo a partir de las que un píxel no cuenta para medir el cielo
 # Fuerza de la reducción de ruido desde la que el cielo se limpia del todo (color y huecos de
 # gran escala). Antes iba en proporción a la fuerza: con 0,25 los huecos se rellenaban al 25 %
