@@ -208,6 +208,10 @@
         try { localStorage.setItem("publico.anotaciones", chkAnot.checked ? "1" : "0"); } catch (e) {}
         actualizarAnotaciones();
     };
+    // Con la Luna, la intensidad de nombres y líneas (luna_anotada.js): menos para ver mejor la Luna
+    const rangoIntensidad = $("lb-intensidad");
+    rangoIntensidad.value = Math.round(intensidadLuna() * 100);
+    rangoIntensidad.oninput = () => cambiarIntensidadLuna(svgAnot, rangoIntensidad.value);
     function textoAnotaciones(texto) {
         let s = $("lb-datos").querySelector(".lb-anot");
         if (!s && texto) {
@@ -220,6 +224,7 @@
     function actualizarAnotaciones() {
         const f = visibles[abierta];
         svgAnot.replaceChildren();
+        rangoIntensidad.hidden = true;
         verGrupos(false);
         textoAnotaciones("");
         if (!f || !f.ficheros.anotaciones || !chkAnot.checked) return;
@@ -238,6 +243,7 @@
     function pintarAnotaciones() {
         svgAnot.replaceChildren();
         const f = visibles[abierta], d = f && anotadas[f.id], img = $("lb-imagen");
+        rangoIntensidad.hidden = true;
         verGrupos(false);
         if (!d || !chkAnot.checked || !img.complete || !img.naturalWidth) return;      // al cargar la foto se vuelve a pintar
         if (d.sol) verGrupos(true);                                  // antes de medir: la foto encoge para dejarle sitio
@@ -256,6 +262,7 @@
             textoAnotaciones(textoWolf(d));
             colocarGrupos(d);
         } else if (d.luna) {
+            rangoIntensidad.hidden = false;
             textoAnotaciones(textoLunaAnotada(d, pintarLunaAnotada(svgAnot, d, k, w, h)));
         } else {
             pintarObjetos(d, k, w, h);

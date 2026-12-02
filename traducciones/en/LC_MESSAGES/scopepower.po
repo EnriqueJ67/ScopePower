@@ -5908,9 +5908,21 @@ msgstr "Integral"
 msgid "Intensidad de color"
 msgstr "Color intensity"
 
+#: templates/galeria.html templates/publico/index.html
+msgid "Intensidad de las anotaciones"
+msgstr "Annotation intensity"
+
 #: templates/editar_foto.html
 msgid "Intensidad de las estrellas"
 msgstr "Star intensity"
+
+#: templates/imagen.html
+msgid "Intensidad de los nombres y las líneas"
+msgstr "Intensity of names and lines"
+
+#: templates/galeria.html templates/publico/index.html
+msgid "Intensidad de los nombres y las líneas: menos para ver mejor la Luna"
+msgstr "Intensity of names and lines: lower it to see the Moon better"
 
 #: templates/apilado.html templates/editar_foto.html
 msgid "Intenso"

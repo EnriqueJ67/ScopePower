@@ -184,7 +184,11 @@
         <div class="panel-sol-cab"><b>{{ _("El disco del Sol") }}</b><button type="button" class="panel-sol-cerrar" onclick="alternarPanelSol(false)" aria-label="{{ _('Cerrar') }}">×</button></div>
         <div id="panel-sol-cuerpo"></div>
     </div>
-    <label class="switch" id="lightbox-anotar" onclick="event.stopPropagation()" style="display: none;" title="{{ _('Nombres de los objetos del campo encima de la foto. La primera vez se resuelve el campo con ASTAP y tarda unos segundos') }}"><input type="checkbox" id="anotar-activo" onchange="cambiarAnotaciones()"> {{ _("Anotaciones") }}</label>
+    <!-- Con la Luna, al lado, la intensidad de nombres y líneas (para ver mejor la propia Luna) -->
+    <div id="lightbox-anotar" onclick="event.stopPropagation()" style="display: none;">
+        <label class="switch" title="{{ _('Nombres de los objetos del campo encima de la foto. La primera vez se resuelve el campo con ASTAP y tarda unos segundos') }}"><input type="checkbox" id="anotar-activo" onchange="cambiarAnotaciones()"> {{ _("Anotaciones") }}</label>
+        <input type="range" id="anotar-intensidad" min="15" max="100" step="5" hidden oninput="cambiarIntensidadLuna(svgAnot, this.value)" title="{{ _('Intensidad de los nombres y las líneas: menos para ver mejor la Luna') }}" aria-label="{{ _('Intensidad de las anotaciones') }}">
+    </div>
     <button id="lightbox-compartir" class="btn btn-primary" onclick="event.stopPropagation(); compartirImagen(this.dataset.nombre, this)"><svg><use href="#i-compartir"/></svg>{{ _("Compartir") }}</button>
     <!-- Galería pública: publicar o retirar esta foto y, si está publicada, su enlace en el hosting -->
     <div class="lightbox-publico" onclick="event.stopPropagation()">
@@ -201,7 +205,7 @@
     <p class="card-sub">{{ _("No hay fotos de este tipo.") }}</p>
 </div>
 
-<script src="{{ url_for('static', filename='js/luna_anotada.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='js/luna_anotada.js') }}?v=4"></script>
 <script src="{{ url_for('static', filename='js/manchas_solares.js') }}?v=5"></script>
 <script src="{{ url_for('static', filename='js/fotometria_solar.js') }}?v=1"></script>
 <script>
@@ -381,6 +385,8 @@
     const svgAnot = document.getElementById("lightbox-anotaciones");
     const chkAnot = document.getElementById("anotar-activo");
     try { chkAnot.checked = localStorage.getItem("galeria_anotar") === "1"; } catch (e) {}
+    const rangoIntensidad = document.getElementById("anotar-intensidad");
+    rangoIntensidad.value = Math.round(intensidadLuna() * 100);
 
     function pieLightbox(extra) {
         document.getElementById('lightbox-pie').textContent = ANOT.titulo + (extra ? " · " + extra : "") + " · " + _("toca para cerrar");
@@ -392,6 +398,7 @@
     async function actualizarAnotaciones() {
         const nombre = ANOT.nombre;
         svgAnot.replaceChildren();
+        rangoIntensidad.hidden = !(nombre && chkAnot.checked && CON_LUNA.includes(nombre));
         if (!nombre) return;
         if (!chkAnot.checked || !anotable(nombre)) { pieLightbox(""); wolfBarra(false); return; }
         if (!ANOT.datos[nombre]) {
