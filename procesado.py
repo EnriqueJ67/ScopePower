@@ -649,6 +649,40 @@ GRADIENTE_K_OBJETO = 2.5        # sigmas (medidos por debajo) sobre la superfici
 GRADIENTE_K_SOMBRA = 5.0        # sigmas por debajo desde los que una celda (sombra de polvo) no entra en la superficie global
 GRADIENTE_SIGMA_MIN = 0.15      # el sigma de las celdas no baja de esta fracción del ruido de un píxel de la imagen reducida
 GRADIENTE_MARGEN = 0.10         # fracción del lado, junto al borde de la foto, que cuenta como margen
+GRADIENTE_REJILLA_OBJETO = 8    # celdas por lado con las que se busca el objeto, sea cual sea la rejilla del modelo
+
+
+def _malla_gradiente(rgb, n):
+    """
+    Muestras del fondo para quitar_gradiente: la mediana por canal de cada celda de una
+    rejilla n x n, calculada sobre una versión reducida (rápido, 16 x 16 píxeles por celda)
+    y sin los píxeles brillantes. Devuelve (malla (n, n, 3) con NaN en las celdas que apenas
+    tienen fondo, valida (n, n) bool, ruido de un píxel de la imagen reducida).
+    """
+    ch = 16
+    peq = cv2.resize(rgb, (n * ch, n * ch), interpolation=cv2.INTER_AREA)
+    lum = peq.mean(axis=2)
+    med = float(np.median(lum))
+    # Excluir estrellas, y también los bordes negros que deja el alineado. El
+    # umbral va sobre el fondo LOCAL (la luminancia menos su media a dos celdas), no
+    # sobre la mediana de toda la foto: con un gradiente marcado y poco ruido (la capa
+    # sin estrellas de StarNet, mosaico del 1-nov-2026: +16 ADU arriba con un umbral de
+    # 2,5 MAD = 10 ADU) las celdas del borde alto se descartaban enteras, se rellenaban
+    # planas con sus vecinas y el modelo se quedaba corto: franja clara al estirar.
+    grueso = cv2.GaussianBlur(lum, (0, 0), 2.0 * ch, borderType=cv2.BORDER_REFLECT_101)
+    plano = lum - grueso
+    med_plano = float(np.median(plano))
+    mad = float(np.median(np.abs(plano - med_plano))) * 1.4826 + 1e-6
+    fondo_ok = (plano < med_plano + 2.5 * mad) & (lum > 0.3 * med)
+    malla = np.full((n, n, 3), np.nan, dtype=np.float32)
+    for j in range(n):
+        for i in range(n):
+            celda = peq[j * ch:(j + 1) * ch, i * ch:(i + 1) * ch]
+            mask = fondo_ok[j * ch:(j + 1) * ch, i * ch:(i + 1) * ch]
+            if mask.sum() < 0.3 * mask.size:
+                continue                       # celda dominada por estrellas o por un núcleo brillante
+            malla[j, i] = np.median(celda[mask], axis=0)
+    return malla, ~np.isnan(malla[..., 0]), mad
 
 
 def _superficie_2(malla_c, usar, base):
@@ -731,7 +765,9 @@ def quitar_gradiente(rgb, rejilla=12, devolver_objeto=False):
     quitan las celdas que quedan más de GRADIENTE_K_OBJETO sigmas por encima, con el
     sigma medido solo en las que quedan por debajo): contra el cielo de toda la foto
     una nebulosa sobresale por grande y débil que sea. Esas celdas, y una más
-    alrededor, no son muestras; el modelo ahí sale de las de alrededor. La
+    alrededor, no son muestras; el modelo ahí sale de las de alrededor. Y se
+    busca también con GRADIENTE_REJILLA_OBJETO celdas por lado, sea cual sea la
+    rejilla del modelo, para que la zona protegida no dependa de ella. La
     superficie de 2º grado solo sirve para eso y para cruzar el hueco del objeto: el
     modelo sigue siendo la malla suavizada. Lo que sobresale solo pegado al borde
     de la foto (el resplandor del borde del apilado, una farola) no cuenta como objeto.
@@ -743,36 +779,21 @@ def quitar_gradiente(rgb, rejilla=12, devolver_objeto=False):
     """
     rgb = np.asarray(rgb, dtype=np.float32)
     h, w = rgb.shape[:2]
-    # Muestras: mediana de cada celda de una rejilla, calculada sobre una
-    # versión reducida (rápido) y con los píxeles brillantes excluidos.
-    peq = cv2.resize(rgb, (rejilla * 16, rejilla * 16), interpolation=cv2.INTER_AREA)
-    lum = peq.mean(axis=2)
-    med = float(np.median(lum))
-    ch = peq.shape[0] // rejilla
-    # Excluir estrellas, y también los bordes negros que deja el alineado. El
-    # umbral va sobre el fondo LOCAL (la luminancia menos su media a dos celdas), no
-    # sobre la mediana de toda la foto: con un gradiente marcado y poco ruido (la capa
-    # sin estrellas de StarNet, mosaico del 1-nov-2026: +16 ADU arriba con un umbral de
-    # 2,5 MAD = 10 ADU) las celdas del borde alto se descartaban enteras, se rellenaban
-    # planas con sus vecinas y el modelo se quedaba corto: franja clara al estirar.
-    grueso = cv2.GaussianBlur(lum, (0, 0), 2.0 * ch, borderType=cv2.BORDER_REFLECT_101)
-    plano = lum - grueso
-    med_plano = float(np.median(plano))
-    mad = float(np.median(np.abs(plano - med_plano))) * 1.4826 + 1e-6
-    fondo_ok = (plano < med_plano + 2.5 * mad) & (lum > 0.3 * med)
-    malla = np.full((rejilla, rejilla, 3), np.nan, dtype=np.float32)
-    for j in range(rejilla):
-        for i in range(rejilla):
-            celda = peq[j * ch:(j + 1) * ch, i * ch:(i + 1) * ch]
-            mask = fondo_ok[j * ch:(j + 1) * ch, i * ch:(i + 1) * ch]
-            if mask.sum() < 0.3 * mask.size:
-                continue                       # celda dominada por estrellas o por un núcleo brillante
-            malla[j, i] = np.median(celda[mask], axis=0)
-    valida = ~np.isnan(malla[..., 0])
+    malla, valida, mad = _malla_gradiente(rgb, rejilla)
     if np.count_nonzero(valida) < 10:
         return (rgb, None) if devolver_objeto else rgb
 
     objeto, cielo, base = _objeto_gradiente(malla, valida, mad)
+    if rejilla > GRADIENTE_REJILLA_OBJETO:
+        # El objeto se busca además con celdas grandes, siempre las mismas: con celdas finas
+        # cada una tiene más ruido, el umbral sube y la celda de más alrededor es más estrecha,
+        # así que la zona protegida se encogía al afinar la rejilla y la bruma de fuera se
+        # restaba (la del Mago recortada al 75 %: el 28 % de la foto con 8 celdas, el 16 % con
+        # 16 y el 12 % con 32). Las finas siguen contando: ven el objeto pequeño que una grande diluye
+        malla_g, valida_g, mad_g = _malla_gradiente(rgb, GRADIENTE_REJILLA_OBJETO)
+        if np.count_nonzero(valida_g) >= 10:
+            objeto_g = _objeto_gradiente(malla_g, valida_g, mad_g)[0]
+            objeto |= cv2.resize(objeto_g.astype(np.uint8), (rejilla, rejilla), interpolation=cv2.INTER_NEAREST).astype(bool) & valida
     muestras = valida & ~objeto
     if muestras.sum() < 10:
         muestras, objeto = cielo, valida & ~cielo

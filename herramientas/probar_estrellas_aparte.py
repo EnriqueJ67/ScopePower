@@ -117,15 +117,19 @@ def prueba_procesado():
     picos = [(L_capas[y, x], L_sin[y, x]) for y, x in posiciones]
     con = sum(1 for c, s in picos if c > s + 20)
     comprobar(con >= len(picos) * 0.5, f"{con} de {len(picos)} estrellas se ven con tamaño 100 % y no al 0 %")
-    # Fondo más uniforme en color sin las estrellas (sigma a-b en LAB sobre el cielo)
+    # Fondo más uniforme en color sin las estrellas (sigma a-b en LAB sobre el cielo). El cielo,
+    # lejos de la nebulosa (a más de 4 sigmas de su centro): más cerca lo que se mide es el color
+    # de su falda, que el gradiente ya no se lleva, y no el moteado del fondo
     import cv2
+    alto, ancho = normal.shape[:2]
+    yy, xx = np.mgrid[0:alto, 0:ancho]
+    cielo = np.hypot(xx - ancho * 0.55, yy - alto * 0.45) > 240
 
     def moteado(img8):
         lab = cv2.cvtColor(img8, cv2.COLOR_RGB2LAB).astype(np.float32)
-        cielo = lab[..., 0] < np.percentile(lab[..., 0], 50)
         return float(np.hypot(np.std(cv2.GaussianBlur(lab[..., 1], (0, 0), 8)[cielo]), np.std(cv2.GaussianBlur(lab[..., 2], (0, 0), 8)[cielo])))
     m_normal, m_capas = moteado(normal), moteado(sin)
-    comprobar(m_capas <= m_normal * 1.05, f"color del fondo a 8 px: {m_capas:.2f} con capas frente a {m_normal:.2f}")
+    comprobar(m_capas <= m_normal * 0.5, f"color del fondo a 8 px, lejos de la nebulosa: {m_capas:.2f} con capas frente a {m_normal:.2f}")
     # Media resolución y solo_base
     base, capa, mascara, peso = procesado.procesar_capas(objeto, U, 1, aj, escala=0.5, balance=balance, solo_base=True)
     comprobar(base.shape == (320, 320, 3) and capa.shape == base.shape and mascara.shape == (320, 320) and peso.shape == (320, 320),
@@ -834,8 +838,13 @@ def prueba_gradiente():
     def suave(img, s=12):
         return cv2.GaussianBlur(img[..., 0], (0, 0), s)
     lejos = (r > 480) & (yy > 200) & (np.hypot(xx - px, yy - py) > 200)
+    protegido = float(procesado.quitar_gradiente(foto, rejilla=8, devolver_objeto=True)[1].mean())
     for rejilla in (16, 32):
         sin, objeto = procesado.quitar_gradiente(foto, rejilla=rejilla, devolver_objeto=True)
+        # La zona que se protege como objeto no puede encogerse al afinar la rejilla: lo que
+        # deja fuera se resta (con celdas finas se quedaba en el 34 % y el 27 % de la foto)
+        comprobar(float(objeto.mean()) >= 0.9 * protegido,
+                  f"rejilla {rejilla}: se protege la misma zona que con 8 celdas (el {100 * objeto.mean():.0f} % de la foto frente al {100 * protegido:.0f} %)")
         R = suave(sin)
         fondo = float(np.median(R[lejos]))
         centro = float(R[int(ny), int(nx)]) - fondo
