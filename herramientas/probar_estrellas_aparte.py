@@ -39,6 +39,9 @@
 #      ruido que fija el punto negro del estirado se mide igual a media resolución que a toda.
 #  18. el halo de las estrellas saturadas en la capa sin estrellas: se resta el de la saturada
 #      y la nebulosa de al lado se queda; sin saturadas no se toca nada.
+#  19. quitar el gradiente: las muestras del fondo son de cielo de verdad. Una nebulosa grande
+#      y débil no entra en el modelo (se conserva), el gradiente y el resplandor del borde de
+#      la foto sí (se quitan) y una sombra de polvo también, con rejilla gruesa y fina.
 
 import os
 import sys
@@ -809,6 +812,55 @@ def prueba_halos_saturadas():
     comprobar(n0 == 0 and igual is objeto, "sin estrellas saturadas la capa se devuelve tal cual")
 
 
+def prueba_gradiente():
+    print("19. Quitar el gradiente sin llevarse una nebulosa grande y débil")
+    import cv2
+    lado = 1280
+    rng = np.random.default_rng(13)
+    yy, xx = np.mgrid[0:lado, 0:lado].astype(np.float32)
+    u, v = xx / lado - 0.5, yy / lado - 0.5
+    gradiente = 30.0 * u + 18.0 * v + 14.0 * u * u                         # contaminación lumínica: suave, de lado a lado
+    borde = 15.0 * np.exp(-yy / 30.0)                                      # resplandor pegado al borde de arriba
+    nx, ny, ns = 700.0, 600.0, 150.0                                       # nebulosa: 20 ADU, 350 px de anchura
+    r = np.hypot(xx - nx, yy - ny)
+    nebulosa = 20.0 * np.exp(-r ** 2 / (2 * ns ** 2))
+    px, py = 250.0, 1000.0                                                 # sombra de polvo: -6 ADU, 90 px
+    sombra = -6.0 * np.exp(-((xx - px) ** 2 + (yy - py) ** 2) / (2 * 38.0 ** 2))
+    cielo = np.array([1800.0, 3400.0, 2200.0], np.float32)
+    color = np.array([1.0, 0.3, 0.25], np.float32)
+    limpia = cielo + nebulosa[..., None] * color
+    foto = (limpia + (gradiente + borde + sombra)[..., None] + rng.normal(0, 8.0, (lado, lado, 3))).astype(np.float32)
+
+    def suave(img, s=12):
+        return cv2.GaussianBlur(img[..., 0], (0, 0), s)
+    lejos = (r > 480) & (yy > 200) & (np.hypot(xx - px, yy - py) > 200)
+    for rejilla in (16, 32):
+        sin, objeto = procesado.quitar_gradiente(foto, rejilla=rejilla, devolver_objeto=True)
+        R = suave(sin)
+        fondo = float(np.median(R[lejos]))
+        centro = float(R[int(ny), int(nx)]) - fondo
+        ala = float(np.median(R[(r > 140) & (r < 160)])) - fondo           # a una sigma del centro: 12,1 ADU
+        comprobar(centro > 0.85 * 20.0 and ala > 0.8 * 12.1,
+                  f"rejilla {rejilla}: la nebulosa se conserva (centro {centro:.1f} de 20 ADU, a 150 px {ala:.1f} de 12,1)")
+        desigual = float(np.percentile(R[lejos], 98) - np.percentile(R[lejos], 2))
+        comprobar(desigual < 4.0, f"rejilla {rejilla}: el gradiente se quita (el cielo de lejos varía {desigual:.1f} ADU; entraba con 40)")
+        celda = lado // rejilla
+        lejos_arriba = objeto[0, :(300 // celda)]              # el borde de arriba, lejos de la nebulosa
+        cy, cx = int(ny) // celda, int(nx) // celda            # la celda del centro puede no tener mediana (núcleo brillante)
+        comprobar(objeto is not None and objeto[cy - 1:cy + 2, cx - 1:cx + 2].sum() >= 6 and not objeto[-2:, -2:].any() and not lejos_arriba.any(),
+                  f"rejilla {rejilla}: el centro de la nebulosa cuenta como objeto y ni la esquina ni el resplandor del borde ({int(objeto.sum())} celdas)")
+    sin = procesado.quitar_gradiente(foto, rejilla=32)
+    R = suave(sin)
+    fondo = float(np.median(R[lejos]))
+    arriba = float(np.median(R[4:20, 100:400])) - fondo                    # lejos de la nebulosa; entraba con ~10 ADU
+    comprobar(abs(arriba) < 5.0, f"rejilla 32: el resplandor del borde de arriba se quita en su mayor parte (queda {arriba:+.1f} ADU de 10; cae en 30 px y las celdas son de 40)")
+    hueco = float(R[int(py), int(px)]) - fondo
+    comprobar(hueco > -3.0, f"rejilla 32: la sombra de polvo se rellena (de -6 a {hueco:+.1f} ADU)")
+    plana = (cielo + gradiente[..., None] + rng.normal(0, 8.0, (lado, lado, 3))).astype(np.float32)
+    __, objeto = procesado.quitar_gradiente(plana, rejilla=16, devolver_objeto=True)
+    comprobar(int(objeto.sum()) <= 0.06 * objeto.size, f"sin objeto, casi ninguna celda cuenta como objeto ({int(objeto.sum())} de {objeto.size})")
+
+
 if __name__ == "__main__":
     prueba_pantalla()
     base, capa, aj = prueba_procesado()
@@ -829,6 +881,7 @@ if __name__ == "__main__":
     prueba_color_selectivo(base, capa, aj)
     prueba_realce()
     prueba_halos_saturadas()
+    prueba_gradiente()
     print()
     if FALLOS:
         print(f"❌ {len(FALLOS)} fallo(s):")

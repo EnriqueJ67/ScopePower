@@ -646,21 +646,101 @@ def _rellenar_huecos(malla):
     return malla
 
 
-def quitar_gradiente(rgb, rejilla=12):
+GRADIENTE_K_OBJETO = 2.5        # sigmas (medidos por debajo) sobre la superficie global desde los que una celda es objeto
+GRADIENTE_K_SOMBRA = 5.0        # sigmas por debajo desde los que una celda (sombra de polvo) no entra en la superficie global
+GRADIENTE_SIGMA_MIN = 0.15      # el sigma de las celdas no baja de esta fracción del ruido de un píxel de la imagen reducida
+GRADIENTE_MARGEN = 0.10         # fracción del lado, junto al borde de la foto, que cuenta como margen
+
+
+def _superficie_2(malla_c, usar, base):
+    """Superficie de 2º grado ajustada por mínimos cuadrados a las celdas `usar` de la malla (n, n)."""
+    coef = np.linalg.lstsq(base[usar], malla_c[usar], rcond=None)[0]
+    return base @ coef
+
+
+def _objeto_gradiente(malla, valida, ruido):
+    """
+    Las celdas de la malla (n, n, 3) de quitar_gradiente que son objeto y no cielo.
+    valida: las celdas con mediana; ruido: el de un píxel de la imagen reducida.
+    Devuelve (objeto, cielo, base): dos mapas (n, n) bool y la base de la superficie
+    de 2º grado, (n, n, 6). `cielo` son las celdas con las que se ajustó la superficie.
+    """
+    rejilla = malla.shape[0]
+    c = (np.arange(rejilla, dtype=np.float64) + 0.5) / rejilla * 2.0 - 1.0
+    xx, yy = np.meshgrid(c, c)
+    base = np.stack([np.ones_like(xx), xx, yy, xx * xx, xx * yy, yy * yy], axis=-1)
+    Lm = np.where(valida, malla.mean(axis=2), 0.0).astype(np.float64)
+    cielo = valida.copy()
+    encima = np.zeros_like(valida)
+    for __ in range(8):
+        resid = Lm - _superficie_2(Lm, cielo, base)          # + = más brillante que el cielo
+        negativos = np.abs(resid[cielo & (resid < 0)])
+        sigma = (np.median(negativos) * 1.4826 if negativos.size >= 5
+                 else np.median(np.abs(resid[cielo])) * 1.4826)
+        # La mediana de una celda es tan fina (256 píxeles) que, con un cielo muy liso, cualquier
+        # sesgo de décimas de ADU pasaría por objeto: nada por debajo de una fracción del ruido lo es
+        sigma = max(float(sigma), GRADIENTE_SIGMA_MIN * ruido) + 1e-6
+        encima = valida & (resid > GRADIENTE_K_OBJETO * sigma)
+        # Lo que queda muy por debajo (una sombra de polvo, un borde oscuro) tampoco entra en el
+        # ajuste, o tira de la superficie hacia abajo y sus vecinas parecen objeto; sí es muestra
+        nuevo = valida & ~encima & (resid >= -GRADIENTE_K_SOMBRA * sigma)
+        if nuevo.sum() < 10 or np.array_equal(nuevo, cielo):
+            break
+        cielo = nuevo
+    objeto = encima
+    # En el margen de la foto, una celda solo es objeto si el objeto sigue hacia dentro (la
+    # primera celda fuera del margen, en su fila o su columna, también lo es): lo que sobresale
+    # solo pegado al borde es el resplandor del borde del apilado o una farola, y eso es fondo
+    m = max(1, int(round(GRADIENTE_MARGEN * rejilla)))
+    if rejilla > 2 * m + 1:
+        dentro = objeto.copy()
+        objeto[:m, :] &= dentro[m, :][None, :]
+        objeto[-m:, :] &= dentro[-m - 1, :][None, :]
+        objeto[:, :m] &= dentro[:, m][:, None]
+        objeto[:, -m:] &= dentro[:, -m - 1][:, None]
+    # Una celda suelta que pasa el umbral por poco es azar (con 2,5 sigmas, una de cada 160), no
+    # objeto; si lo dobla, sí lo es (una planetaria o una galaxia pequeña caben en una celda)
+    vecinas = cv2.filter2D(objeto.astype(np.float32), -1, np.ones((3, 3), np.float32), borderType=cv2.BORDER_CONSTANT)
+    objeto &= (vecinas >= 2) | (resid > 2.0 * GRADIENTE_K_OBJETO * sigma)
+    # El borde del objeto, que ya no llega al umbral, tampoco es muestra de fondo: una celda más
+    objeto = cv2.dilate(objeto.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & valida
+    return objeto, cielo, base
+
+
+def quitar_gradiente(rgb, rejilla=12, devolver_objeto=False):
     """
     rgb: (H, W, 3) float lineal. Devuelve la imagen con el gradiente de fondo
-    restado (se conserva el nivel medio del fondo para no dejar negativos).
+    restado (se conserva el nivel medio del fondo para no dejar negativos). Con
+    devolver_objeto, (imagen, mapa (rejilla, rejilla) bool de las celdas tomadas por
+    objeto, o None si no se pudo hacer el modelo).
 
     Modelo de fondo: la mediana de cada celda de una rejilla (sin estrellas ni
     bordes negros) suavizada e interpolada, no un polinomio: un polinomio de 2º
     grado no puede seguir un cielo plano por arriba que baja por abajo (viñeteo
-    o gradiente asimétrico) y "rebota" dejando una franja clara en un borde, y
-    ajusta el bulto de una nebulosa grande y se la lleva. En los bordes la malla
-    se extrapola linealmente para que la rampa llegue entera hasta el píxel 0.
-    Las celdas con objeto se detectan como envolvente inferior (residuo positivo
-    frente al modelo, con la dispersión medida solo en los residuos negativos)
-    y se rellenan con sus vecinas, así el halo de una galaxia grande no entra
-    en el fondo.
+    o gradiente asimétrico) y "rebota" dejando una franja clara en un borde. En
+    los bordes la malla se extrapola linealmente para que la rampa llegue entera
+    hasta el píxel 0.
+
+    Las muestras del modelo tienen que ser de cielo de verdad. Hasta el 2-dic-2026
+    una celda se descartaba por objeto solo si sobresalía de su propio entorno (la
+    malla suavizada a una celda), y una nebulosa débil mayor que un par de celdas
+    no sobresale de sí misma: entraba en el fondo y se restaba, más cuanto más fina
+    la rejilla. En la Nebulosa del Mago del 26-nov el modelo llevaba dentro la
+    nebulosa con rejillas de 32, 16 y hasta 8 celdas, y la foto salía mejor sin
+    quitar el gradiente. Ahora el objeto se busca contra una superficie GLOBAL del
+    cielo, de 2º grado y ajustada por debajo (envolvente inferior: en cada vuelta se
+    quitan las celdas que quedan más de GRADIENTE_K_OBJETO sigmas por encima, con el
+    sigma medido solo en las que quedan por debajo): contra el cielo de toda la foto
+    una nebulosa sobresale por grande y débil que sea. Esas celdas, y una más
+    alrededor, no son muestras; el modelo ahí sale de las de alrededor. La
+    superficie de 2º grado solo sirve para eso y para cruzar el hueco del objeto: el
+    modelo sigue siendo la malla suavizada. Lo que sobresale solo pegado al borde
+    de la foto (el resplandor del borde del apilado, una farola) no cuenta como objeto.
+    Un falso objeto en un cielo liso sale barato (el modelo ahí lo ponen sus vecinas);
+    un objeto tomado por cielo, caro: por eso el umbral es bajo.
+    Medido con la del Mago sin estrellas, bruma de su derecha (rojo en ADU a 80,
+    160 y 240 px): rejilla de 32, de 8,0/5,0/1,8 a 13,7/11,1/7,9; de 16, de
+    12,1/9,2/5,8 a 15,7/13,1/9,7; el cielo de lejos, igual de plano.
     """
     rgb = np.asarray(rgb, dtype=np.float32)
     h, w = rgb.shape[:2]
@@ -670,7 +750,7 @@ def quitar_gradiente(rgb, rejilla=12):
     lum = peq.mean(axis=2)
     med = float(np.median(lum))
     ch = peq.shape[0] // rejilla
-    # Excluir estrellas y objeto, y también los bordes negros que deja el alineado. El
+    # Excluir estrellas, y también los bordes negros que deja el alineado. El
     # umbral va sobre el fondo LOCAL (la luminancia menos su media a dos celdas), no
     # sobre la mediana de toda la foto: con un gradiente marcado y poco ruido (la capa
     # sin estrellas de StarNet, mosaico del 1-nov-2026: +16 ADU arriba con un umbral de
@@ -687,10 +767,16 @@ def quitar_gradiente(rgb, rejilla=12):
             celda = peq[j * ch:(j + 1) * ch, i * ch:(i + 1) * ch]
             mask = fondo_ok[j * ch:(j + 1) * ch, i * ch:(i + 1) * ch]
             if mask.sum() < 0.3 * mask.size:
-                continue                       # celda dominada por el objeto
+                continue                       # celda dominada por estrellas o por un núcleo brillante
             malla[j, i] = np.median(celda[mask], axis=0)
-    if np.count_nonzero(~np.isnan(malla[..., 0])) < 10:
-        return rgb
+    valida = ~np.isnan(malla[..., 0])
+    if np.count_nonzero(valida) < 10:
+        return (rgb, None) if devolver_objeto else rgb
+
+    objeto, cielo, base = _objeto_gradiente(malla, valida, mad)
+    muestras = valida & ~objeto
+    if muestras.sum() < 10:
+        muestras, objeto = cielo, valida & ~cielo
 
     def extrapolar(m):
         """Un anillo de celdas extrapoladas linealmente alrededor de la malla (n+2, n+2, 3)."""
@@ -703,30 +789,20 @@ def quitar_gradiente(rgb, rejilla=12):
         p[-1, 0], p[-1, -1] = 2 * p[-2, 0] - p[-3, 0], 2 * p[-2, -1] - p[-3, -1]
         return p
 
-    def modelo_de(m):
-        """
-        La malla (con los huecos rellenados) suavizada con una gaussiana de una celda. El
-        suavizado se hace con un anillo de celdas extrapoladas linealmente y borde reflejado:
-        con el borde replicado la rampa se aplanaba en las dos celdas exteriores y en el
-        mosaico del 1-nov-2026 quedaba una franja clara de 5 ADU en el 20 % superior (medida
-        en el FITS lineal), que sin estrellas se veía. No es un polinomio: uno de 2º grado
-        ajusta también el bulto de una nebulosa grande y se la lleva (medido con nebulosas
-        sintéticas: de 60 ADU perdía 37; este modelo, 2).
-        """
-        return cv2.GaussianBlur(extrapolar(_rellenar_huecos(m)), (0, 0), 1.0, borderType=cv2.BORDER_REFLECT_101)[1:-1, 1:-1]
-
-    usar = ~np.isnan(malla[..., 0])
-    modelo = None
-    for __ in range(6):
-        modelo = modelo_de(np.where(usar[..., None], malla, np.nan))
-        resid = (malla - modelo).mean(axis=2)                          # + = más brillante que el modelo
-        negativos = np.abs(resid[usar & (resid < 0)])
-        sigma = (np.median(negativos) * 1.4826 if negativos.size >= 5
-                 else np.nanmedian(np.abs(resid[usar])) * 1.4826) + 1e-6
-        nuevo = usar & ~np.isnan(resid) & (resid <= 2.0 * sigma)
-        if nuevo.sum() < 10 or np.array_equal(nuevo, usar):
-            break
-        usar = nuevo
+    # El modelo, por canal: la superficie global más lo que las muestras se apartan de ella
+    # (los huecos del objeto, con lo que se apartan sus vecinas), todo suavizado a una celda.
+    # El suavizado se hace con un anillo de celdas extrapoladas linealmente y borde reflejado:
+    # con el borde replicado la rampa se aplanaba en las dos celdas exteriores y en el
+    # mosaico del 1-nov-2026 quedaba una franja clara de 5 ADU en el 20 % superior (medida
+    # en el FITS lineal), que sin estrellas se veía.
+    resto = np.full((rejilla, rejilla, 3), np.nan, dtype=np.float32)
+    global_ = np.empty((rejilla, rejilla, 3), dtype=np.float32)
+    for k in range(3):
+        mc = np.where(valida, malla[..., k], 0.0).astype(np.float64)
+        global_[..., k] = _superficie_2(mc, muestras, base)
+        resto[..., k] = np.where(muestras, mc - global_[..., k], np.nan)
+    modelo = global_ + _rellenar_huecos(resto)
+    modelo = cv2.GaussianBlur(extrapolar(modelo), (0, 0), 1.0, borderType=cv2.BORDER_REFLECT_101)[1:-1, 1:-1]
 
     # Superficie a resolución completa: se reescala la malla CON el anillo extrapolado y se
     # recorta, así fuera de los centros de las celdas exteriores la rampa sigue (cv2.resize
@@ -736,7 +812,8 @@ def quitar_gradiente(rgb, rejilla=12):
     oy, ox = int(round(h / rejilla)), int(round(w / rejilla))
     superficie = np.ascontiguousarray(superficie[oy:oy + h, ox:ox + w])
     nivel = superficie.reshape(-1, 3).mean(axis=0)   # nivel medio que se conserva
-    return rgb - superficie + nivel
+    salida = rgb - superficie + nivel
+    return (salida, objeto) if devolver_objeto else salida
 
 
 def aplanar_fondo(rgb, escala=0.16):
@@ -2431,7 +2508,10 @@ def reducir_estrellas(capa, tamano, cat=None, halo=HALO_ESTRELLAS):
 # 8,0/7,3 · 5,0/4,5 · 1,8/2,8 · 4,2/1,3 (más de la mitad perdida: la nebulosa
 # salía cortada de golpe); con la de 16, 12,1/12,9 · 9,2/10,5 · 5,8/8,3 · 7,5/5,7. El
 # cielo de lejos queda con 0,56 ADU de desigualdad a gran escala en vez de 0,30; el
-# salto está entre 24 y 32.
+# salto está entre 24 y 32. Desde que quitar_gradiente toma las muestras solo del cielo
+# de verdad (ver su comentario) la rejilla ya no decide cuánta nebulosa se pierde: con la
+# de 16 esa bruma queda en 15,7/16,5 · 13,1/14,5 · 9,7/12,5 · 11,3/10,0 y con la de 32 en
+# 13,7/13,6 · 11,1/11,2 · 7,9/8,8 · 9,6/6,2. Se queda en 16 hasta probarlo con más fotos.
 REJILLA_SIN_ESTRELLAS = 16
 SIGMA_SUAVIZADO_SIN_ESTRELLAS = 128.0
 CIELO_SIGMAS = 3.0            # sigmas del fondo a partir de las que un píxel no cuenta para medir el cielo
