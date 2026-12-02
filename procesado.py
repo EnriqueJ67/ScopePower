@@ -2887,9 +2887,9 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
 
     avisar("gradiente")
     if ajustes.get("gradiente", True):
-        # Sin estrellas, una rejilla algo más fina (ver REJILLA_SIN_ESTRELLAS). Se probó a
-        # mantener la de 32 sin tomar muestras del fondo en el objeto y a su alrededor
-        # (2-dic-2026, la del Mago): quedaba un disco con la forma de la zona protegida
+        # Sin estrellas, una rejilla algo más fina (ver REJILLA_SIN_ESTRELLAS). El objeto no da
+        # muestras al modelo (ver quitar_gradiente). Protegerlo además con un halo fijo de
+        # 160 px alrededor (2-dic-2026, la del Mago) dejaba un disco con la forma de ese halo
         rgb = quitar_gradiente(rgb, rejilla=REJILLA_SIN_ESTRELLAS if sin_estrellas else 12)
     # Sin estrellas no se aplana: la rejilla fina ya se lleva las sombras de polvo y el
     # aplanado (pensado para una foto con estrellas) dejaba manchas al guardar (Pacman, 24-oct-2026)
