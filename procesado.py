@@ -2702,6 +2702,8 @@ def reducir_estrellas(capa, tamano, cat=None, halo=HALO_ESTRELLAS):
 # de 16 esa bruma queda en 15,7/16,5 · 13,1/14,5 · 9,7/12,5 · 11,3/10,0 y con la de 32 en
 # 13,7/13,6 · 11,1/11,2 · 7,9/8,8 · 9,6/6,2. Se queda en 16 hasta probarlo con más fotos.
 REJILLA_SIN_ESTRELLAS = 16
+REJILLA_CON_ESTRELLAS = 12    # con las estrellas en la foto (la de siempre)
+REJILLAS_GRADIENTE = (4, 64)  # mínimo y máximo que admite el ajuste avanzado «rejilla_gradiente» del editor
 SIGMA_SUAVIZADO_SIN_ESTRELLAS = 128.0
 SIGMA_COLOR_SIN_ESTRELLAS = 64.0   # px (a resolución completa) de la gaussiana que alisa el color del cielo sin estrellas
 CIELO_SIGMAS = 3.0            # sigmas del fondo a partir de las que un píxel no cuenta para medir el cielo
@@ -3045,6 +3047,41 @@ def procesar_capas(objeto_lineal, capa_U, n_fotos=1, ajustes=None, escala=1.0, p
 SUBFASES = (("gradiente", 0.05), ("ruido", 0.35), ("nitidez", 0.10), ("estirando", 0.20), ("contraste", 0.12), ("color", 0.18))
 
 
+def rejilla_gradiente(ajustes, sin_estrellas=False):
+    """
+    Celdas por lado del modelo del gradiente: la del ajuste avanzado «rejilla_gradiente»
+    del editor (REJILLAS_GRADIENTE) o, sin él o con 0, la de serie: REJILLA_SIN_ESTRELLAS
+    con las estrellas aparte y REJILLA_CON_ESTRELLAS con ellas en la foto.
+    """
+    try:
+        pedida = int(float((ajustes or {}).get("rejilla_gradiente") or 0))
+    except (TypeError, ValueError):
+        pedida = 0
+    if pedida >= REJILLAS_GRADIENTE[0]:
+        return min(pedida, REJILLAS_GRADIENTE[1])
+    return REJILLA_SIN_ESTRELLAS if sin_estrellas else REJILLA_CON_ESTRELLAS
+
+
+def _fondo_restado(rgb, sin_gradiente, celdas_objeto, escala):
+    """
+    Lo que enseña «Ver el fondo que se resta» del editor en vez de la foto: el modelo del
+    gradiente (rgb - sin_gradiente) con sus diferencias ampliadas 3 veces y una línea clara
+    alrededor de las celdas que se toman por objeto (las que no dan muestras al modelo). Si
+    ahí se ve la nebulosa, el modelo se la está llevando. Lleva encima el grano fino de la
+    foto: sin grano el estirado, que pone el negro según el ruido, lo dejaría todo blanco o negro.
+    """
+    modelo = rgb - sin_gradiente
+    modelo = (modelo - np.median(modelo[::4, ::4].reshape(-1, 3), axis=0).reshape(1, 1, 3)) * 3.0
+    grano = sin_gradiente - cv2.GaussianBlur(sin_gradiente, (0, 0), max(2.0, 12.0 * escala))
+    fondo = (modelo + np.median(sin_gradiente[::4, ::4].reshape(-1, 3), axis=0).reshape(1, 1, 3) + grano).astype(np.float32)
+    if celdas_objeto is not None and celdas_objeto.any():
+        zona = cv2.resize(celdas_objeto.astype(np.uint8), (fondo.shape[1], fondo.shape[0]), interpolation=cv2.INTER_NEAREST)
+        grosor = max(3, int(round(8 * escala)))
+        linea = cv2.morphologyEx(zona, cv2.MORPH_GRADIENT, np.ones((grosor, grosor), np.uint8)).astype(bool)
+        fondo[linea] += 10.0 * float(grano.std())
+    return fondo
+
+
 def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrellas=False):
     """
     Del cubo lineal a la imagen estirada con el contraste local, en float [0, 1]:
@@ -3080,7 +3117,12 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
         # Sin estrellas, una rejilla algo más fina (ver REJILLA_SIN_ESTRELLAS). El objeto no da
         # muestras al modelo (ver quitar_gradiente). Protegerlo además con un halo fijo de
         # 160 px alrededor (2-dic-2026, la del Mago) dejaba un disco con la forma de ese halo
-        rgb = quitar_gradiente(rgb, rejilla=REJILLA_SIN_ESTRELLAS if sin_estrellas else 12)
+        rejilla = rejilla_gradiente(ajustes, sin_estrellas)
+        if _bool(ajustes.get("ver_fondo_gradiente"), False):
+            sin_gradiente, celdas_objeto = quitar_gradiente(rgb, rejilla=rejilla, devolver_objeto=True)
+            rgb = _fondo_restado(rgb, sin_gradiente, celdas_objeto, escala)
+        else:
+            rgb = quitar_gradiente(rgb, rejilla=rejilla)
     # Sin estrellas no se aplana: la rejilla fina ya se lleva las sombras de polvo y el
     # aplanado (pensado para una foto con estrellas) dejaba manchas al guardar (Pacman, 24-oct-2026)
     if ajustes.get("aplanar", False) and not sin_estrellas:

@@ -42,6 +42,9 @@
 #  19. quitar el gradiente: las muestras del fondo son de cielo de verdad. Una nebulosa grande
 #      y débil no entra en el modelo (se conserva), el gradiente y el resplandor del borde de
 #      la foto sí (se quitan) y una sombra de polvo también, con rejilla gruesa y fina.
+#  22. la rejilla del gradiente como ajuste avanzado del editor: automática según lleve o no
+#      las estrellas aparte, la que se pida si se pide, y «ver el fondo que se resta» solo
+#      cambia la vista previa, nunca la foto que se guarda.
 
 import os
 import sys
@@ -979,6 +982,71 @@ def prueba_punto_neutro():
     comprobar(procesado.cielo_oscuro(np.zeros((20, 20, 3), np.float32)) is None, "una imagen diminuta no da zonas (se usa la mediana)")
 
 
+def prueba_rejilla_avanzada():
+    print("22. La rejilla del gradiente como ajuste avanzado del editor")
+    import cv2
+    import editor_fotos
+    rg = procesado.rejilla_gradiente
+    comprobar(rg({}, False) == procesado.REJILLA_CON_ESTRELLAS == 12 and rg({}, True) == procesado.REJILLA_SIN_ESTRELLAS == 16
+              and rg({"rejilla_gradiente": 0}, True) == 16 and rg(None, False) == 12,
+              "automática: 12 celdas con las estrellas en la foto y 16 con las estrellas aparte")
+    comprobar(rg({"rejilla_gradiente": 8}, True) == 8 and rg({"rejilla_gradiente": "24"}, False) == 24,
+              "la que se pide manda, con y sin las estrellas aparte")
+    comprobar(rg({"rejilla_gradiente": 500}, False) == 64 and rg({"rejilla_gradiente": 2}, True) == 16 and rg({"rejilla_gradiente": "x"}, False) == 12,
+              "fuera de rango: tope de 64, y por debajo de 4 o con basura, la automática")
+    aj = editor_fotos.ajustes_desde({"rejilla_gradiente": "8", "ver_fondo_gradiente": "true"})
+    aj0 = editor_fotos.ajustes_desde({})
+    comprobar(aj["rejilla_gradiente"] == 8 and aj["ver_fondo_gradiente"] is True and aj0["rejilla_gradiente"] == 0 and aj0["ver_fondo_gradiente"] is False,
+              "el editor entiende los dos ajustes y de serie son automática y apagado")
+    j, j0 = editor_fotos._ajustes_para_json(aj), editor_fotos._ajustes_para_json(aj0)
+    comprobar(j.get("rejilla_gradiente") == 8 and "rejilla_gradiente" not in j0 and "ver_fondo_gradiente" not in j,
+              "con la foto se guarda la rejilla elegida (la automática no) y nunca «ver el fondo»")
+
+    # La rejilla que llega a quitar_gradiente, espiando la llamada
+    original, objeto, U, __ = cielo_sintetico(320, 320)
+    vistas = []
+    de_verdad = procesado.quitar_gradiente
+
+    def espia(rgb, rejilla=12, devolver_objeto=False):
+        vistas.append(rejilla)
+        return de_verdad(rgb, rejilla=rejilla, devolver_objeto=devolver_objeto)
+    procesado.quitar_gradiente = espia
+    try:
+        base_aj = dict(procesado.ESTILOS["seestar"], gradiente=True)
+        normal = procesado.procesar(original, 20, base_aj, escala=0.5, solo_base=True)[0]
+        procesado.procesar_capas(objeto, U, 20, base_aj, escala=0.5, solo_base=True)
+        procesado.procesar(original, 20, dict(base_aj, rejilla_gradiente=8), escala=0.5, solo_base=True)
+        fondo = procesado.procesar(original, 20, dict(base_aj, ver_fondo_gradiente=True), escala=0.5, solo_base=True)[0]
+    finally:
+        procesado.quitar_gradiente = de_verdad
+    comprobar(vistas == [12, 16, 8, 12], f"al procesar se usa la automática o la pedida ({vistas})")
+    comprobar(fondo.shape == normal.shape and float(np.abs(fondo - normal).mean()) > 0.01, "«ver el fondo» enseña otra imagen en la vista previa")
+
+    # Al guardar, «ver el fondo» no cuenta: la foto sale igual con la casilla marcada
+    carpetas = editor_fotos.CARPETA_FOTOS, editor_fotos.CARPETA_ORIGINALES
+    with tempfile.TemporaryDirectory() as tmp:
+        editor_fotos.CARPETA_FOTOS, editor_fotos.CARPETA_ORIGINALES = tmp, os.path.join(tmp, "originales")
+        try:
+            nombre = "Rejilla_20261202_210000.jpg"
+            hdr = fits.Header()
+            hdr["NSTACK"], hdr["EXPTOT"] = 20, 1200.0
+            fits.writeto(os.path.join(tmp, "Rejilla_20261202_210000.fits"), original, hdr)
+            cv2.imwrite(os.path.join(tmp, nombre), np.full((320, 320, 3), 90, np.uint8))
+            ajustes = {"estilo": "seestar", "gradiente": True, "firma": False}
+            sin, __ = editor_fotos.procesar_foto(nombre, ajustes, completa=True)
+            con, meta = editor_fotos.procesar_foto(nombre, dict(ajustes, ver_fondo_gradiente=True, rejilla_gradiente=8), completa=True)
+            otra, __ = editor_fotos.procesar_foto(nombre, dict(ajustes, rejilla_gradiente=8), completa=True)
+            comprobar(np.array_equal(con, otra) and meta["ajustes"].get("rejilla_gradiente") == 8 and "ver_fondo_gradiente" not in meta["ajustes"],
+                      "la foto guardada es la misma con «ver el fondo» marcado, y lleva anotada su rejilla")
+            comprobar(not np.array_equal(sin, otra), "y cambiar la rejilla sí cambia la foto guardada")
+            vista_sin = editor_fotos.procesar_foto(nombre, ajustes, solo_base=True)[0]
+            vista_con = editor_fotos.procesar_foto(nombre, dict(ajustes, ver_fondo_gradiente=True), solo_base=True)[0]
+            comprobar(not np.array_equal(vista_sin, vista_con), "en la vista previa del editor sí se ve el fondo restado")
+        finally:
+            editor_fotos.CARPETA_FOTOS, editor_fotos.CARPETA_ORIGINALES = carpetas
+            editor_fotos._cache_cubo.update({"ruta": None, "cubo": None})
+
+
 if __name__ == "__main__":
     prueba_pantalla()
     base, capa, aj = prueba_procesado()
@@ -1002,6 +1070,7 @@ if __name__ == "__main__":
     prueba_gradiente()
     prueba_color_bruma()
     prueba_punto_neutro()
+    prueba_rejilla_avanzada()
     print()
     if FALLOS:
         print(f"❌ {len(FALLOS)} fallo(s):")

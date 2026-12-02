@@ -227,6 +227,8 @@ def info_foto(nombre):
         "editada": bool(meta.get("editada")),
         "ajustes": completos,
         "estilos": procesado.ESTILOS,
+        # Rejilla del gradiente de serie, con las estrellas aparte y con ellas en la foto
+        "rejilla_serie": {"aparte": procesado.REJILLA_SIN_ESTRELLAS, "juntas": procesado.REJILLA_CON_ESTRELLAS},
         "fits": hdr,
     }
 
@@ -258,6 +260,15 @@ def ajustes_desde(datos):
             v = datos[k]
             aj[k] = (str(v).lower() == "true") if not isinstance(v, bool) else v
     aj.setdefault("halo_saturadas", True)       # una foto o un preset de antes del control: se quita
+    # Avanzado: celdas por lado del modelo del gradiente (0 = la de serie, procesado.rejilla_gradiente)
+    try:
+        rejilla = int(float(datos.get("rejilla_gradiente", 0) or 0))
+    except (TypeError, ValueError):
+        rejilla = 0
+    aj["rejilla_gradiente"] = min(rejilla, procesado.REJILLAS_GRADIENTE[1]) if rejilla >= procesado.REJILLAS_GRADIENTE[0] else 0
+    # y ver el fondo que se resta en vez de la foto: solo para la vista previa, no se guarda
+    v = datos.get("ver_fondo_gradiente", False)
+    aj["ver_fondo_gradiente"] = (str(v).lower() == "true") if not isinstance(v, bool) else v
     estirado = str(datos.get("estirado", "multiescala")).lower()
     aj["estirado"] = estirado if estirado in ESTIRADOS else "multiescala"
     try:
@@ -337,6 +348,8 @@ def _ajustes_para_json(aj):
         guardar["curvas_estrellas"] = aj["curvas_estrellas"]
     if aj.get("colores"):
         guardar["colores"] = aj["colores"]
+    if aj.get("rejilla_gradiente"):
+        guardar["rejilla_gradiente"] = int(aj["rejilla_gradiente"])
     return guardar
 
 
@@ -562,6 +575,8 @@ def procesar_foto(nombre, opciones, completa=False, progreso=None, solo_base=Fal
     if not os.path.isfile(ruta_fits):
         raise ErrorEditor(_("Esta foto no tiene FITS guardado; no se puede reprocesar"))
     aj = ajustes_desde(opciones)
+    if not solo_base:
+        aj["ver_fondo_gradiente"] = False       # solo se mira en la vista previa: la foto que se guarda es la foto
     objeto = " ".join(str(opciones.get("objeto", "")).split())[:60] or partes_nombre(nombre)[0].replace("_", " ")
     # Cometa: la pareja de apilados permite procesar el otro o la composición de los dos
     pareja = pareja_cometa(nombre)

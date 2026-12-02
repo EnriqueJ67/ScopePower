@@ -1176,6 +1176,11 @@ msgstr ""
 msgid "Automática (según la montura)"
 msgstr ""
 
+#. js
+#: templates/editar_foto.html
+msgid "Automática ({n} × {n})"
+msgstr ""
+
 #: templates/luna_3d.html
 msgid "Automático: {objeto}"
 msgstr ""
@@ -3323,6 +3328,10 @@ msgstr ""
 msgid "El flat corrige el viñeteo y las sombras de polvo del sensor. Se hace fotografiando una superficie uniformemente iluminada. La exposición se ajusta sola."
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "El gradiente se quita con un modelo del fondo del cielo hecho con una rejilla de celdas. «Automática» pone la que mejor ha ido en las pruebas: más fina con las estrellas aparte, más gruesa con ellas en la foto. Más celdas dejan más plano el cielo de alrededor del objeto, porque el modelo sigue cosas más pequeñas (sombras de polvo, restos del viñeteo); menos celdas lo dejan más suave. La zona que se toma por objeto es la misma con cualquier rejilla: ahí el modelo sale del cielo de alrededor."
+msgstr ""
+
 #: ScopePower.py
 msgid "El guiado es para el Sol o la Luna, con «Sol, Luna y paisaje» en Cámara."
 msgstr ""
@@ -4049,6 +4058,10 @@ msgstr ""
 
 #: templates/editar_foto.html
 msgid "Enseña en color lo que entra en el rango y en gris lo demás; solo en pantalla, no se guarda"
+msgstr ""
+
+#: templates/editar_foto.html
+msgid "Enseña lo que el modelo del gradiente quita, ampliado 3 veces, con una línea clara alrededor de lo que se toma por objeto. Si ahí se ve la nebulosa, el modelo se la está llevando: prueba con otra rejilla. Para verlo sin estrellas, baja «Tamaño de las estrellas» a 0. Solo es para mirar: la foto se guarda siempre normal."
 msgstr ""
 
 #. js
@@ -9384,6 +9397,10 @@ msgstr ""
 msgid "Rejilla de {f} × {c}: cubre {w}° × {h}°"
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Rejilla del gradiente"
+msgstr ""
+
 #: templates/seguimiento.html
 msgid "Relee la resolución más reciente que quede en disco"
 msgstr ""
@@ -11202,6 +11219,10 @@ msgstr ""
 
 #: static/js/guia.js
 msgid "Ver"
+msgstr ""
+
+#: templates/editar_foto.html
+msgid "Ver el fondo que se resta en vez de la foto"
 msgstr ""
 
 #: static/js/mosaico.js
@@ -14481,6 +14502,11 @@ msgstr[1] ""
 
 #: static/js/plan.js
 msgid "{n} ya estaban"
+msgstr ""
+
+#. js
+#: templates/editar_foto.html
+msgid "{n} × {n} celdas de unos {px} px"
 msgstr ""
 
 #. js

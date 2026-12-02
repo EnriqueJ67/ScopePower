@@ -1178,6 +1178,11 @@ msgstr "Auto-GOTO off."
 msgid "Automática (según la montura)"
 msgstr "Automatic (by mount)"
 
+#. js
+#: templates/editar_foto.html
+msgid "Automática ({n} × {n})"
+msgstr "Automatic ({n} × {n})"
+
 #: templates/luna_3d.html
 msgid "Automático: {objeto}"
 msgstr "Automatic: {objeto}"
@@ -3325,6 +3330,10 @@ msgstr "The solar filter is not confirmed: go back to the first step"
 msgid "El flat corrige el viñeteo y las sombras de polvo del sensor. Se hace fotografiando una superficie uniformemente iluminada. La exposición se ajusta sola."
 msgstr "The flat corrects vignetting and dust shadows on the sensor. It is made by photographing an evenly lit surface. The exposure adjusts itself."
 
+#: templates/editar_foto.html
+msgid "El gradiente se quita con un modelo del fondo del cielo hecho con una rejilla de celdas. «Automática» pone la que mejor ha ido en las pruebas: más fina con las estrellas aparte, más gruesa con ellas en la foto. Más celdas dejan más plano el cielo de alrededor del objeto, porque el modelo sigue cosas más pequeñas (sombras de polvo, restos del viñeteo); menos celdas lo dejan más suave. La zona que se toma por objeto es la misma con cualquier rejilla: ahí el modelo sale del cielo de alrededor."
+msgstr "The gradient is removed with a model of the sky background built on a grid of cells. “Automatic” uses the one that worked best in testing: finer with the stars separated, coarser with the stars in the photo. More cells leave the sky around the object flatter, because the model follows smaller things (dust shadows, leftover vignetting); fewer cells leave it smoother. The area taken as the object is the same with any grid: there the model comes from the surrounding sky."
+
 #: ScopePower.py
 msgid "El guiado es para el Sol o la Luna, con «Sol, Luna y paisaje» en Cámara."
 msgstr "Guiding is for the Sun or the Moon, with «Sun, Moon & landscape» on in Camera."
@@ -4052,6 +4061,10 @@ msgstr "Public link"
 #: templates/editar_foto.html
 msgid "Enseña en color lo que entra en el rango y en gris lo demás; solo en pantalla, no se guarda"
 msgstr "Shows in colour what falls inside the range and everything else in grey; on screen only, it is not saved"
+
+#: templates/editar_foto.html
+msgid "Enseña lo que el modelo del gradiente quita, ampliado 3 veces, con una línea clara alrededor de lo que se toma por objeto. Si ahí se ve la nebulosa, el modelo se la está llevando: prueba con otra rejilla. Para verlo sin estrellas, baja «Tamaño de las estrellas» a 0. Solo es para mirar: la foto se guarda siempre normal."
+msgstr "Shows what the gradient model removes, amplified 3 times, with a light line around what is taken as the object. If you can see the nebula there, the model is taking it away: try another grid. To see it without stars, lower “Star size” to 0. It is only for looking: the photo is always saved as normal."
 
 #. js
 #: templates/configuracion.html
@@ -9386,6 +9399,10 @@ msgstr "ScopePower restart"
 msgid "Rejilla de {f} × {c}: cubre {w}° × {h}°"
 msgstr "{f} × {c} grid: covers {w}° × {h}°"
 
+#: templates/editar_foto.html
+msgid "Rejilla del gradiente"
+msgstr "Gradient grid"
+
 #: templates/seguimiento.html
 msgid "Relee la resolución más reciente que quede en disco"
 msgstr "Rereads the most recent solve left on disk"
@@ -11205,6 +11222,10 @@ msgstr "Venus"
 #: static/js/guia.js
 msgid "Ver"
 msgstr "View"
+
+#: templates/editar_foto.html
+msgid "Ver el fondo que se resta en vez de la foto"
+msgstr "Show the background being subtracted instead of the photo"
 
 #: static/js/mosaico.js
 msgid "Ver el mosaico en el visor"
@@ -14484,6 +14505,11 @@ msgstr[1] "{n} videos recorded."
 #: static/js/plan.js
 msgid "{n} ya estaban"
 msgstr "{n} were already there"
+
+#. js
+#: templates/editar_foto.html
+msgid "{n} × {n} celdas de unos {px} px"
+msgstr "{n} × {n} cells of about {px} px"
 
 #. js
 #: templates/imagen.html
