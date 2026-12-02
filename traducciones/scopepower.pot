@@ -5123,6 +5123,10 @@ msgstr ""
 msgid "Foto {n} · {hora}"
 msgstr ""
 
+#: static/js/puesta_estacion.js
+msgid "Foto {n} · {hora} · exposición {s} s"
+msgstr ""
+
 #: foto_dia.py
 msgid "Foto {n}/{total} · {t}"
 msgstr ""

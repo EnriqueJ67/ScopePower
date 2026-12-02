@@ -58,7 +58,13 @@ ALTURA_MINIMA = 15.0       # por debajo, la refracción y los árboles estropean
 DEC_MAXIMA = 85.0          # más cerca del polo el giro en AR apenas mueve el campo
 FACTOR_FAILSAFE = 2.0      # tiempo máximo de un giro = distancia / velocidad × 2 + 5 s
 REINTENTOS_RESOLVER = 3    # por foto, en la medición
-FALLOS_AVISO, FALLOS_PARAR = 5, 10   # fotos sin resolver seguidas en el ajuste
+FALLOS_AVISO, FALLOS_PARAR = 5, 10   # fotos sin resolver seguidas en el ajuste, ya con la exposición más larga
+# En el ajuste se tocan los tornillos y se mira el resultado: cada foto empieza en la exposición más
+# corta que resuelve. Si una no resuelve, sube un escalón (hasta la de la medición); tras unas cuantas
+# resueltas seguidas prueba a bajar otra vez, y si al bajar falla espera el doble antes de reintentarlo.
+ESCALONES_EXPOSICION = (0.5, 1.0, 2.0, 3.0, 5.0, 10.0, 20.0, 30.0)
+BAJAR_TRAS_EXITOS = 4
+BAJAR_TRAS_EXITOS_MAX = 32
 MIN_SEPARACION_PUNTOS = 2.0          # grados entre fotos consecutivas de la medición
 ESTE_OESTE_AVISO = 5.0               # grados: el campo al este/oeste exactos condiciona mal el ajuste
 SILENCIO_VOZ_S = 8.0
@@ -243,6 +249,60 @@ def altaz_de_radec(ra_deg, dec_deg, t_unix, lugar):
     return float(h.alt.deg), float(h.az.deg)
 
 
+def escalera_exposiciones(minima, maxima):
+    """Exposiciones del ajuste, de la más corta a la más larga: los escalones entre `minima` y
+    `maxima` (sin incluir) y siempre `maxima`. Con minima >= maxima, solo `maxima` (como antes)."""
+    maxima = float(maxima)
+    minima = float(minima) if minima else maxima
+    if minima >= maxima:
+        return [maxima]
+    return sorted({minima, maxima} | {e for e in ESCALONES_EXPOSICION if minima < e < maxima})
+
+
+class ExposicionAdaptativa:
+    """Elige la exposición de cada foto del ajuste: la más corta que vaya resolviendo."""
+
+    def __init__(self, escalera):
+        self.escalera = list(escalera)
+        self.i = 0
+        self.exitos = 0
+        self.bajar_tras = BAJAR_TRAS_EXITOS
+        self.recien_bajada = False
+
+    @property
+    def actual(self):
+        return self.escalera[self.i]
+
+    @property
+    def en_el_tope(self):
+        return self.i == len(self.escalera) - 1
+
+    def resuelta(self):
+        """Foto resuelta: tras `bajar_tras` seguidas en un escalón, prueba el de abajo."""
+        if self.recien_bajada:
+            self.bajar_tras = BAJAR_TRAS_EXITOS    # el escalón de abajo funciona: vuelta a la paciencia normal
+            self.recien_bajada = False
+        self.exitos += 1
+        if self.i > 0 and self.exitos >= self.bajar_tras:
+            self.i -= 1
+            self.exitos = 0
+            self.recien_bajada = True
+            return True
+        return False
+
+    def fallida(self):
+        """Foto sin resolver: sube un escalón (devuelve False si ya estaba en el tope)."""
+        self.exitos = 0
+        if self.recien_bajada:
+            # Bajar no ha servido: volver arriba y esperar el doble antes de intentarlo otra vez
+            self.bajar_tras = min(self.bajar_tras * 2, BAJAR_TRAS_EXITOS_MAX)
+            self.recien_bajada = False
+        if self.en_el_tope:
+            return False
+        self.i += 1
+        return True
+
+
 def hora_siderea_deg(t_unix, longitud_deg):
     return float(Time(t_unix, format="unix").sidereal_time("apparent", longitude=longitud_deg * u.deg).deg)
 
@@ -258,11 +318,13 @@ def leer_config():
     d = cfg["Dispositivos"] if "Dispositivos" in cfg else {}
     o = cfg["Observatorio"] if "Observatorio" in cfg else {}
     exp = str(p.get("exposicion", "")).strip()
+    exp_min = str(p.get("exposicion_ajuste_minima", "0.5")).strip()
     return {
         "distancia_grados": float(p.get("distancia_grados", 20)),
         "velocidad_eje": float(p.get("velocidad_eje", 2)),
         "tolerancia_arcmin": float(p.get("tolerancia_arcmin", 2)),
         "exposicion": float(exp) if exp else float(c.get("exposicion_centrado", 5.0)),
+        "exposicion_ajuste_minima": float(exp_min) if exp_min else 0.0,
         "hacia_el_este": str(p.get("hacia_el_este", "true")).lower() == "true",
         "voz": str(p.get("voz", "true")).lower() == "true",
         "asentamiento_s": asentamiento_montura("PuestaEnEstacion"),
@@ -397,7 +459,7 @@ class TrabajoPuestaEstacion:
         """
         Arranca el asistente en un hilo propio.
           resolver(ruta_fits) -> (ra_deg, dec_deg) | None          (por defecto ASTAP)
-          capturar(descripcion, ra_pista_h, dec_pista_deg) -> (ruta_fits, t_mitad_unix, frame)
+          capturar(descripcion, ra_pista_h, dec_pista_deg, exposicion_s) -> (ruta_fits, t_mitad_unix, frame)
                                                                    (por defecto la cámara real)
           voz: módulo con decir(texto) (opcional); modo_montura: "ecuatorial" | "ecuatorial_alemana"
         """
@@ -421,7 +483,8 @@ class TrabajoPuestaEstacion:
             target=self._ejecutar, name="puesta_estacion", daemon=True,
             args=(camara, montura, conf,
                   resolver or (lambda ruta: resolver_con_astap(ruta, conf["ruta_astap"])),
-                  capturar or (lambda descripcion, ra_h, dec: self._capturar_real(camara, conf, descripcion, ra_h, dec)),
+                  capturar or (lambda descripcion, ra_h, dec, exposicion:
+                               self._capturar_real(camara, conf, descripcion, ra_h, dec, exposicion)),
                   voz, modo_montura))
         hilo.start()
         return hilo
@@ -587,8 +650,10 @@ class TrabajoPuestaEstacion:
         return montura.ejecutar(_en_hilo, timeout=timeout_hilo + 60)
 
     # ── Fotos ───────────────────────────────────────────────────────────
-    def _foto_resuelta(self, montura, conf, resolver, capturar, descripcion, reintentos, idx=None):
-        """Foto + plate solving: (ra_deg, dec_deg, t_unix) J2000 del centro, o None si no se resolvió."""
+    def _foto_resuelta(self, montura, conf, resolver, capturar, descripcion, reintentos, idx=None, exposicion=None):
+        """Foto + plate solving: (ra_deg, dec_deg, t_unix) J2000 del centro, o None si no se resolvió.
+        Sin `exposicion`, la de la configuración."""
+        exposicion = conf["exposicion"] if exposicion is None else exposicion
         for intento in range(1, reintentos + 1):
             self._comprobar()
             if self.antes_de_foto is not None:
@@ -612,7 +677,7 @@ class TrabajoPuestaEstacion:
             if idx is not None:
                 self._marcar(idx, estado="exponiendo", intentos=intento)
             self._subfase("exponiendo")
-            ruta, t_mid, _frame = capturar(descripcion, ra_m, dec_m)
+            ruta, t_mid, _frame = capturar(descripcion, ra_m, dec_m, exposicion)
             self._comprobar()
             if idx is not None:
                 self._marcar(idx, estado="resolviendo")
@@ -620,17 +685,17 @@ class TrabajoPuestaEstacion:
             solucion = resolver(ruta)
             if solucion is not None:
                 return float(solucion[0]), float(solucion[1]), float(t_mid)
-            log.info("Puesta en estación: %s sin resolver (intento %d/%d)", descripcion, intento, reintentos)
+            log.info("Puesta en estación: %s sin resolver con %s s (intento %d/%d)", descripcion, exposicion, intento, reintentos)
         return None
 
-    def _capturar_real(self, camara, conf, descripcion, ra_h, dec_deg):
+    def _capturar_real(self, camara, conf, descripcion, ra_h, dec_deg, exposicion):
         t0 = time.time()
         (frame, px, py), sensor = camara.ejecutar(
-            lambda cam: (capturar_frame_con_pixel(cam, conf["exposicion"], conf["binning"],
+            lambda cam: (capturar_frame_con_pixel(cam, exposicion, conf["binning"],
                                                   descripcion=descripcion, ganancia=ganancia_configurada()),
                          getattr(cam, "SensorType", 0)),
-            timeout=conf["exposicion"] + 90)
-        t_mid = t0 + conf["exposicion"] / 2.0
+            timeout=exposicion + 90)
+        t_mid = t0 + exposicion / 2.0
         hdu = fits.PrimaryHDU(np.asarray(frame, dtype=np.uint16))
         hdu.header["BZERO"], hdu.header["BSCALE"] = 32768, 1
         # Sin FOCALLEN/XPIXSZ ASTAP usa el campo de sus ajustes y no resuelve nada
@@ -767,14 +832,22 @@ class TrabajoPuestaEstacion:
         ultima_voz = (None, None, 0.0)
         proponer_repetir = medicion["total0"] > REPETIR_SI_INICIAL_ARCMIN
         repetir_sugerido = False
+        expo = ExposicionAdaptativa(escalera_exposiciones(conf.get("exposicion_ajuste_minima"), conf["exposicion"]))
+        log.info("Puesta en estación: exposiciones del ajuste %s s", ", ".join(fmt_num(e, 1) for e in expo.escalera))
         while True:
             if self._terminar.is_set() or self._repetir.is_set():
                 return
             self._comprobar()
-            solucion = self._foto_resuelta(montura, conf, resolver, capturar, _("Ajuste {n}", n=n + 1), 1)
+            exposicion = expo.actual
+            solucion = self._foto_resuelta(montura, conf, resolver, capturar, _("Ajuste {n}", n=n + 1), 1,
+                                           exposicion=exposicion)
             if self._terminar.is_set() or self._repetir.is_set():
                 return
             if solucion is None:
+                if expo.fallida():
+                    # Aún quedan escalones: no cuenta como fallo, la próxima foto expone más
+                    log.info("Puesta en estación: sube la exposición del ajuste a %s s", fmt_num(expo.actual, 1))
+                    continue
                 fallos += 1
                 with self._lock:
                     if self.ajuste:
@@ -786,6 +859,8 @@ class TrabajoPuestaEstacion:
                 continue
             fallos = 0
             self._quitar_aviso("fallos")
+            if expo.resuelta():
+                log.info("Puesta en estación: prueba a bajar la exposición del ajuste a %s s", fmt_num(expo.actual, 1))
             n += 1
             ra, dec, t = solucion
             v_ref = referencia_seguida(medicion["p3"], medicion["eje"], t - medicion["t3"])
@@ -814,11 +889,12 @@ class TrabajoPuestaEstacion:
                       "total_arcmin": round(total, 2), "dentro_tolerancia": dentro, "fiable": est["fiable"],
                       "cond": round(est["cond"], 1), "residuo_arcsec": round(est["residuo_arcsec"], 1),
                       "fallos_seguidos": 0, "cerca_este_oeste": este_oeste, "repetir_sugerido": repetir_sugerido,
+                      "exposicion_s": exposicion,
                       "hora": time.strftime("%H:%M:%S")}
             with self._lock:
                 self.ajuste = ajuste
-            log.info("Puesta en estación: ajuste %d → altura %+.2f' acimut %+.2f' total %.2f' (residuo %.1f\", cond %.1f, fiable %s)%s",
-                     n, err_alt, err_az, total, est["residuo_arcsec"], est["cond"], est["fiable"],
+            log.info("Puesta en estación: ajuste %d (%s s) → altura %+.2f' acimut %+.2f' total %.2f' (residuo %.1f\", cond %.1f, fiable %s)%s",
+                     n, exposicion, err_alt, err_az, total, est["residuo_arcsec"], est["cond"], est["fiable"],
                      " · se propone repetir la medición" if recien_sugerido else "")
             if conf["voz"] and voz is not None:
                 if recien_sugerido:
@@ -885,4 +961,21 @@ if __name__ == "__main__":
     assert separacion_arcsec(v_girada, v_despues) < 5.0, separacion_arcsec(v_girada, v_despues)
     assert velocidad_admitida([(0.0, 4.0)], 2) == 2 and velocidad_admitida([(0.0, 1.0)], 2) == 1.0 and velocidad_admitida([], 3) == 3
     assert distancia_ra(350, 10) == 20 and distancia_ra(10, 30) == 20
+
+    # Escalera de exposiciones del ajuste y cómo se mueve por ella
+    assert escalera_exposiciones(0.5, 5) == [0.5, 1.0, 2.0, 3.0, 5.0]
+    assert escalera_exposiciones(0.5, 4) == [0.5, 1.0, 2.0, 3.0, 4.0]
+    assert escalera_exposiciones(0.7, 12) == [0.7, 1.0, 2.0, 3.0, 5.0, 10.0, 12.0]
+    assert escalera_exposiciones(5, 5) == [5.0] and escalera_exposiciones(0, 5) == [5.0] and escalera_exposiciones(None, 3) == [3.0]
+    a = ExposicionAdaptativa(escalera_exposiciones(0.5, 5))
+    assert a.actual == 0.5 and a.fallida() and a.actual == 1.0 and a.fallida() and a.actual == 2.0
+    for _i in range(BAJAR_TRAS_EXITOS - 1):
+        assert not a.resuelta()
+    assert a.resuelta() and a.actual == 1.0, "tras varias resueltas prueba a bajar"
+    assert a.fallida() and a.actual == 2.0 and a.bajar_tras == 2 * BAJAR_TRAS_EXITOS, "bajar falló: espera el doble"
+    for _i in range(2 * BAJAR_TRAS_EXITOS):
+        a.resuelta()
+    assert a.actual == 1.0 and not a.resuelta() and a.bajar_tras == BAJAR_TRAS_EXITOS, "el escalón de abajo resuelve"
+    b = ExposicionAdaptativa([0.5, 5.0])
+    assert b.fallida() and b.en_el_tope and not b.fallida(), "en el tope los fallos cuentan"
     print("✅ puesta_estacion: álgebra correcta")
