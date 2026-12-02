@@ -57,7 +57,7 @@ The screenshots show the Spanish interface. More in [docs/capturas](docs/captura
 - **Focus aids**: Bahtinov mask with a virtual crosshair and the offset in pixels, mask-free focusing from
   the colours of the star, and focusing on the Sun and the Moon from the limb width, with voice prompts.
 - **Stars apart** (optional, with StarNet2): object and stars are processed separately in the editor.
-- **Polar alignment** for equatorial mounts (not yet tested with a real mount).
+- **Polar alignment** for equatorial mounts, three-point (field-tested: from 11° to under 1′ in 10 minutes).
 - **Public gallery**: the photos you mark are published, downsized, on scopepower.es with nothing to install
   (or on your own hosting, `hosting/LEEME.md`) so you can show them from your phone with the mini PC switched
   off, with their annotations and the planetarium with their footprints on the sky; no FITS, no videos, no
