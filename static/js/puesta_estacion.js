@@ -223,7 +223,11 @@
             ? (repetir ? _("Dentro de la tolerancia según la estimación ({t}′): repite la medición para confirmarlo", { t: fmtNum(tol, 1) })
                 : _("Dentro de la tolerancia ({t}′): la montura está en estación", { t: fmtNum(tol, 1) }))
             : _("Error total {v}′ · objetivo {t}′", { v: fmtNum(total, 1), t: fmtNum(tol, 1) });
-        let estado = e.ajuste ? _("Foto {n} · {hora}", { n: e.ajuste.n, hora: e.ajuste.hora }) : _("Esperando la primera foto del ajuste...");
+        // La exposición del ajuste se adapta (empieza corta y sube si no resuelve): se enseña la de la última foto
+        let estado = !e.ajuste ? _("Esperando la primera foto del ajuste...")
+            : e.ajuste.exposicion_s != null
+                ? _("Foto {n} · {hora} · exposición {s} s", { n: e.ajuste.n, hora: e.ajuste.hora, s: fmtNum(e.ajuste.exposicion_s, 1) })
+                : _("Foto {n} · {hora}", { n: e.ajuste.n, hora: e.ajuste.hora });
         if (e.subfase === "exponiendo") estado += " · " + _("exponiendo") + (e.captura && e.captura.en_curso ? " " + _("(quedan {s} s)", { s: Math.ceil(e.captura.restante) }) : "");
         else if (e.subfase === "resolviendo") estado += " · " + _("resolviendo");
         if (e.ajuste && e.ajuste.fallos_seguidos) estado += " · " + _("{n} sin resolver", { n: e.ajuste.fallos_seguidos });

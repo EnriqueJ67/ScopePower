@@ -435,6 +435,7 @@ window.I18N_CATALOGO = {
 "Foto o vídeo del Sol, siempre con el filtro solar puesto":"Photo or video of the Sun, always with the solar filter on",
 "Foto por ASCOM y por el SDK de la misma escena...":"Shooting the same scene via ASCOM and via the SDK...",
 "Foto {n} · {hora}":"Photo {n} · {hora}",
+"Foto {n} · {hora} · exposición {s} s":"Shot {n} · {hora} · exposure {s} s",
 "Foto {n}: exponiendo":"Shot {n}: exposing",
 "Foto: {objetivo}":"Photo: {objetivo}",
 "Fotos":"Shots",

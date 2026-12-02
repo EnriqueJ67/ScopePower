@@ -13,7 +13,8 @@
 # Casos: álgebra pura; medición de tres puntos (recupera +15′ / −10′); ajuste en bucle
 # (cada estimación acierta el error real y, corrigiendo el 60 % cada vez, entra en
 # tolerancia); cancelación en mitad de un giro (ejes parados, seguimiento activo);
-# inicio con el tubo en el polo (se aparta solo); hemisferio sur.
+# inicio con el tubo en el polo (se aparta solo); hemisferio sur; exposición del ajuste
+# adaptativa (empieza en 0,5 s, sube si no resuelve y vuelve a bajar).
 #
 # Precisión: tres puntos a 20° de AR y Dec 60° forman un arco con una «flecha» de
 # solo ~2°; un ruido de σ en el centro de la foto se amplifica a σ/0,035 en el eje
@@ -172,22 +173,31 @@ def conf_prueba(lat=40.0, lon=-3.7):
 class Banco:
     """Resolver y captura falsos; en el ajuste cada foto espera el permiso de la prueba (sin carreras)."""
 
-    def __init__(self, montura, trabajo, ruido_arcsec=RUIDO_ARCSEC, semilla=1):
+    def __init__(self, montura, trabajo, ruido_arcsec=RUIDO_ARCSEC, semilla=1, exposicion_para_resolver=0.0, frenar_ajuste=True):
         self.montura, self.trabajo = montura, trabajo
+        self.frenar_ajuste = frenar_ajuste
+        self.exposicion_para_resolver = exposicion_para_resolver   # con menos exposición «no hay estrellas»
+        self.exposiciones = []          # (fase, exposición) de cada foto
+        self._ultima = None
         self.rng = np.random.default_rng(semilla)
         self.ruido = ruido_arcsec
         self.permiso = threading.Event()
         self.permiso.set()
         self.fotos = 0
 
-    def capturar(self, descripcion, ra_h, dec_deg):
-        if self.trabajo.estado()["fase"] == "ajustando":
+    def capturar(self, descripcion, ra_h, dec_deg, exposicion):
+        fase = self.trabajo.estado()["fase"]
+        if fase == "ajustando" and self.frenar_ajuste:
             self.permiso.wait(10)
             self.permiso.clear()
         self.fotos += 1
+        self.exposiciones.append((fase, exposicion))
+        self._ultima = exposicion
         return "", time.time(), None
 
     def resolver(self, ruta):
+        if self._ultima is not None and self._ultima < self.exposicion_para_resolver:
+            return None
         ra, dec = self.montura.apuntado_real(time.time())
         n = self.rng.normal(0.0, self.ruido / 3600.0, 2)
         return (ra + n[0] / max(math.cos(math.radians(dec)), 0.05)) % 360.0, dec + n[1]
@@ -370,6 +380,39 @@ def caso_cancelacion():
     return bien
 
 
+def caso_exposicion_adaptativa():
+    """
+    El ajuste empieza con la exposición más corta y sube un escalón por foto sin resolver sin que eso
+    cuente como fallo; tras BAJAR_TRAS_EXITOS resueltas prueba a bajar, y si falla espera el doble.
+    La medición sigue con la exposición configurada.
+    """
+    ok = True
+    for necesita, nombre in ((0.0, "resuelve con 0,5 s"), (2.0, "solo resuelve desde 2 s")):
+        montura = montar()
+        trabajo = pe.TrabajoPuestaEstacion()
+        banco = Banco(montura, trabajo, exposicion_para_resolver=necesita, frenar_ajuste=False)
+        conf = dict(conf_prueba(), exposicion=5.0, exposicion_ajuste_minima=0.5)
+        trabajo.iniciar(montura, montura, conf=conf, resolver=banco.resolver, capturar=banco.capturar)
+        trabajo_ok = esperar(lambda: (trabajo.estado()["ajuste"] or {}).get("n", 0) >= 14 or trabajo.estado()["terminado"], 60)
+        e = trabajo.estado()
+        trabajo.terminar()
+        esperar(lambda: trabajo.estado()["terminado"], 20)
+        medicion = [x for f, x in banco.exposiciones if f != "ajustando"]
+        ajuste = [x for f, x in banco.exposiciones if f == "ajustando"]
+        if necesita == 0.0:
+            bien = trabajo_ok and not e["terminado"] and set(ajuste[:14]) == {0.5} and e["ajuste"]["exposicion_s"] == 0.5
+        else:
+            # 0,5 y 1 fallan, 2 resuelve; tras 4 a 2 s prueba 1 s (falla) y ya espera 8 antes de volver a probar
+            esperado = [0.5, 1.0] + [2.0] * 4 + [1.0] + [2.0] * 8 + [1.0] + [2.0]
+            bien = (trabajo_ok and not e["terminado"] and ajuste[:len(esperado)] == esperado
+                    and e["ajuste"]["fallos_seguidos"] == 0 and "fallos" not in [a["codigo"] for a in e["avisos"]])
+        bien = bien and medicion and set(medicion) == {5.0}
+        ok &= bool(bien)
+        print(f"  {'✅' if bien else '❌'} exposición adaptativa, {nombre}: medición {sorted(set(medicion))} s, "
+              f"ajuste {ajuste[:18]}")
+    return ok
+
+
 def caso_inicio_en_el_polo():
     montura = montar(dec0=89.0)
     trabajo = pe.TrabajoPuestaEstacion()
@@ -407,6 +450,7 @@ def main():
         caso_medicion_y_ajuste(verboso=args.verboso),
         caso_cancelacion(),
         caso_inicio_en_el_polo(),
+        caso_exposicion_adaptativa(),
         caso_error_grande(verboso=args.verboso),
         caso_medicion_y_ajuste(lat=-33.9, lon=151.2, err_alt=15.0, err_az=10.0, dec0=-60.0, nombre="sur", verboso=args.verboso),
     ]
