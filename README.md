@@ -65,7 +65,7 @@ Más capturas en [docs/capturas](docs/capturas).
 - **Ayudas al enfoque**: máscara de Bahtinov con cruceta virtual y desvío en píxeles, enfoque sin máscara por
   los colores de la estrella y enfoque del Sol y la Luna por la anchura del limbo, con avisos por voz.
 - **Estrellas aparte** (opcional, con StarNet2): objeto y estrellas se procesan por separado en el editor.
-- **Puesta en estación** para monturas ecuatoriales (sin probar todavía con una montura real).
+- **Puesta en estación** para monturas ecuatoriales, de tres puntos (probada en campo: de 11° a menos de 1′ en 10 minutos).
 - **Galería pública**: las fotos que marques se publican, reducidas, en scopepower.es sin instalar nada
   (o en tu propio hosting, `hosting/LEEME.md`) para enseñarlas desde el móvil con el mini PC apagado, con
   sus anotaciones y el planetario con sus huellas en el cielo; ni FITS, ni vídeos, ni la posición exacta

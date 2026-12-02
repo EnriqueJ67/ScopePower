@@ -3,6 +3,17 @@
 Formato: una entrada por versión, con lo nuevo, lo cambiado y lo arreglado. Las fechas son del
 día de la release. El número de versión vive en `version.py`.
 
+## 1.8.0 · 2026-12-02
+
+Puesta en estación más ágil: las fotos del ajuste de los tornillos son mucho más cortas.
+
+- Nuevo: mientras se ajustan los tornillos de altura y acimut, las fotos ya no exponen siempre 5 s. Empiezan
+  en 0,5 s, así que el efecto de cada giro se ve casi al momento. Si una foto no resuelve, la siguiente sube
+  un escalón (0,5 → 1 → 2 → 3 → 5 s) hasta la exposición de la medición, sin que eso cuente como fallo; tras
+  unas cuantas resueltas seguidas prueba a bajar otra vez. La línea de estado del ajuste dice con cuánto se
+  expuso cada foto. Las tres fotos de la medición siguen con la exposición de siempre. Se cambia con
+  `exposicion_ajuste_minima` en `[PuestaEnEstacion]` (vacía = como antes).
+
 ## 1.7.5 · 2026-11-28
 
 Revisión de la 1.7.4: el Sol con la montura en ecuatorial y el vídeo del timelapse.
