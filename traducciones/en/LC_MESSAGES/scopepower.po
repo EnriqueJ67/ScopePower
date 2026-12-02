@@ -665,6 +665,10 @@ msgstr "When a stack is saved, StarNet2 separates the object and the stars and e
 msgid "Al llegar a un objeto con GoTo, el móvil lee su descripción (sin Internet, solo los del catálogo)"
 msgstr "When a GoTo reaches an object, the phone reads its description (without Internet, catalogue objects only)"
 
+#: templates/editar_foto.html
+msgid "Al separar las estrellas, el resplandor de las más brillantes (las saturadas) se queda en la capa del objeto y sale como una bola de color, casi siempre azul, alrededor de la estrella. Con la casilla marcada se le resta a cada una. Desmárcala si alrededor de las estrellas brillantes hay nebulosa de verdad, como en las Pléyades."
+msgstr "When the stars are separated, the glow of the brightest ones (the saturated ones) stays in the object layer and shows up as a ball of colour, usually blue, around the star. With the box ticked it is subtracted from each of them. Untick it if there is real nebulosity around the bright stars, as in the Pleiades."
+
 #. js
 #: templates/apilado.html
 msgid "Alargamiento"
@@ -9116,6 +9120,10 @@ msgstr "Remove from tonight"
 #: templates/apilado.html templates/editar_foto.html
 msgid "Quitar dominante verde (SCNR)"
 msgstr "Remove green cast (SCNR)"
+
+#: templates/editar_foto.html
+msgid "Quitar el halo de las estrellas saturadas"
+msgstr "Remove the halo of saturated stars"
 
 #. js
 #: templates/imagen.html

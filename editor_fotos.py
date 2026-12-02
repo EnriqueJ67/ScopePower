@@ -84,7 +84,7 @@ CALIDAD_GUARDADO = 92
 # Claves de procesado que acepta el editor (las del panel del apilado + estirado + scnr)
 CLAVES_FLOAT = ("fondo_objetivo", "compresion", "ruido", "nitidez", "contraste", "saturacion", "saturacion_estrellas", "scnr", "brillo", "temperatura",
                 "tamano_estrellas", "intensidad_estrellas", "compresion_estrellas", "halo_estrellas", "realce")
-CLAVES_BOOL = ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme", "estrellas_aparte")
+CLAVES_BOOL = ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme", "estrellas_aparte", "halo_saturadas")
 ESTIRADOS = ("multiescala", "stf")
 ZOOMS = (0, 25, 50, 75)
 
@@ -98,7 +98,8 @@ _cache_norte = {}      # (ruta_fits, mtime) -> (giro, espejo) que dejan el norte
 _lock_compuesto = threading.Lock()
 _cache_compuesto = {"clave": None, "cubo": None}
 _lock_capas = threading.Lock()
-_cache_capas = {"ruta": None, "mtime": None, "capas": None}     # (objeto, estrellas) de estrellas_aparte.cargar_capas
+_cache_capas = {"ruta": None, "mtime": None, "capas": None,     # (objeto, estrellas) de estrellas_aparte.cargar_capas
+                "sin_halos": None}      # el objeto sin el halo de las estrellas saturadas (se hace la primera vez que se pide)
 
 
 class ErrorEditor(Exception):
@@ -256,6 +257,7 @@ def ajustes_desde(datos):
         if k in datos:
             v = datos[k]
             aj[k] = (str(v).lower() == "true") if not isinstance(v, bool) else v
+    aj.setdefault("halo_saturadas", True)       # una foto o un preset de antes del control: se quita
     estirado = str(datos.get("estirado", "multiescala")).lower()
     aj["estirado"] = estirado if estirado in ESTIRADOS else "multiescala"
     try:
@@ -456,11 +458,13 @@ def cargar_cubo_compuesto(pareja, radio, progreso=None):
         return _cache_compuesto["cubo"], n, exposicion, _cache_compuesto["zona"], balance
 
 
-def cargar_capas(ruta_fits):
+def cargar_capas(ruta_fits, sin_halos=False):
     """
     (objeto, estrellas) de estrellas_aparte.cargar_capas para el FITS, o None si
     aún no están separadas. La última pareja se queda en memoria (160 MB en
     3008×3008): cambiar un deslizador no debe releerla del disco.
+    sin_halos: el objeto sin el halo que las estrellas saturadas dejan en la capa
+    sin estrellas (procesado.quitar_halos_saturadas); también se guarda.
     Las capas salen del FITS tal como está en el disco, así que llevan sus mismos
     picos de un solo canal y bordes: se tapan aquí igual que en cargar_cubo.
     """
@@ -477,8 +481,18 @@ def cargar_capas(ruta_fits):
                     capas = tuple(cosmetica.aplicar_apilado(capa, defectos) for capa in capas)
                 except Exception:
                     log.exception("No se pudieron limpiar las capas de %s", os.path.basename(ruta_fits))
-            c.update({"ruta": ruta_fits, "mtime": mtime, "capas": capas})
-        return c["capas"]
+            c.update({"ruta": ruta_fits, "mtime": mtime, "capas": capas, "sin_halos": None})
+        if not sin_halos or c["capas"] is None:
+            return c["capas"]
+        if c["sin_halos"] is None:
+            try:
+                c["sin_halos"], n = procesado.quitar_halos_saturadas(c["capas"][0], c["capas"][1])
+                if n:
+                    log.info("%s: halo de %d estrellas saturadas restado de la capa sin estrellas", os.path.basename(ruta_fits), n)
+            except Exception:
+                log.exception("No se pudieron quitar los halos de las estrellas saturadas de %s", os.path.basename(ruta_fits))
+                c["sin_halos"] = c["capas"][0]
+        return c["sin_halos"], c["capas"][1]
 
 
 def separar_estrellas(nombre):
@@ -572,7 +586,7 @@ def procesar_foto(nombre, opciones, completa=False, progreso=None, solo_base=Fal
     capas = None
     apilado_propio = "" if pareja is None else ("cometa" if pareja["es_nucleo"] else "estrellas")
     if aj["estrellas_aparte"] and aj["composicion"] == apilado_propio:
-        capas = cargar_capas(ruta_fits)
+        capas = cargar_capas(ruta_fits, sin_halos=bool(aj.get("halo_saturadas", True)))
         if capas is None:
             raise ErrorEditor(_("Las estrellas de esta foto aún no están separadas"))
     else:

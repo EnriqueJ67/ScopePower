@@ -90,7 +90,7 @@ def leer_config():
         v = p.get(clave, "")
         if str(v).strip() != "":
             ajustes[clave] = float(v)
-    for clave in ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme"):
+    for clave in ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme", "halo_saturadas"):
         if str(p.get(clave, "")).strip() != "":
             ajustes[clave] = str(p.get(clave)).lower() == "true"
     if str(p.get("escala_aplanado", "")).strip() != "":
@@ -258,7 +258,7 @@ def _poner_procesado(cfg, cambios):
         if k in ("estilo", "ruido", "contraste", "saturacion", "saturacion_estrellas", "scnr", "scnr_estrellas", "color_estrellas_uniforme",
                  "gradiente", "aplanar", "escala_aplanado",
                  "fondo_objetivo", "agresividad", "compresion", "recuperacion", "escala", "curva",
-                 "brillo", "temperatura", "realce"):
+                 "brillo", "temperatura", "realce", "halo_saturadas"):
             cfg["Procesado"][k] = str(v).lower() if isinstance(v, bool) else str(v)
         elif k == "curvas":
             # Puede venir como dict (de la web) o como el JSON ya hecho (de un preset); vacío = sin curvas
@@ -2485,6 +2485,89 @@ def estirar_capa_estrellas(U, curvas, balance=None, intensidad=0.0, compresion=0
 # la foto normal, en un campo denso (M 17) se mezclaba el color de estrellas
 # vecinas: la variedad de color bajaba un 17 %; con 1,5 px, un 6 %.
 SIGMA_COLOR_CAPA = 1.5
+
+
+# ── Halo de las estrellas saturadas en la capa sin estrellas ──
+#
+# StarNet se lleva el núcleo de una estrella brillante y deja en la capa «sin
+# estrellas» su halo, que con un refractor y cámara de color es luz azul fuera de
+# foco. En la Nebulosa del Mago del 26-nov, alrededor de una estrella saturada: 10
+# ADU de azul entre 35 y 90 px del centro y todavía 2,5 a 150 px, con el doble de
+# azul que una estrella blanca; la capa de estrellas acaba a 35 px. Ahí queda como
+# si fuera objeto: se estira, conserva su color y el realce lo sube, y sale una
+# bola azul del tamaño de la nebulosa. Un programa que no separa las estrellas lo
+# deja como el resplandor de la estrella, que es lo que es.
+#
+# Un halo es redondo y cae hacia fuera; una nebulosa no. A cada estrella saturada
+# (las que la capa de estrellas tiene a tope) se le mide en la capa sin estrellas
+# el perfil radial, la mediana por anillos de cada canal sobre el cielo de
+# alrededor, se obliga a que baje hacia fuera y se resta. La mediana no ve lo que
+# solo ocupa parte del anillo, así que la nebulosa de al lado se queda. Lo que sí
+# se llevaría es una nebulosa de reflexión redonda alrededor de la propia estrella
+# (las Pléyades): para esos casos se apaga con halo_saturadas = false.
+
+HALO_SATURADA = 0.9         # fracción de la capa de estrellas desde la que un píxel está saturado
+HALO_MIN_PX = 6             # píxeles saturados juntos para contar como estrella saturada
+HALO_RADIO_PX = 320         # px a resolución completa: hasta dónde se mide y se resta el halo
+HALO_PASO_PX = 4            # anchura de cada anillo
+HALO_RADIO_MIN_PX = 6       # por dentro de este radio el perfil es el del primer anillo
+HALO_MAX_ESTRELLAS = 40     # como mucho, las más saturadas
+
+
+def estrellas_saturadas(capa_U):
+    """
+    [(x, y, píxeles saturados), ...] de las estrellas saturadas de la capa de estrellas
+    (3, H, W) o (H, W, 3), fracción 0..1; las más saturadas primero.
+    """
+    U = np.asarray(capa_U)
+    tope = U.max(axis=0) if (U.ndim == 3 and U.shape[0] == 3 and U.shape[-1] != 3) else U.max(axis=2)
+    n, __, datos, centros = cv2.connectedComponentsWithStats((tope >= HALO_SATURADA).astype(np.uint8), connectivity=8)
+    lista = [(float(centros[i][0]), float(centros[i][1]), int(datos[i, 4])) for i in range(1, n) if datos[i, 4] >= HALO_MIN_PX]
+    lista.sort(key=lambda e: -e[2])
+    return lista[:HALO_MAX_ESTRELLAS]
+
+
+def quitar_halos_saturadas(objeto, capa_U, escala=1.0):
+    """
+    Resta de la capa sin estrellas `objeto` (3, H, W), lineal, el halo de cada estrella
+    saturada de `capa_U` (ver arriba). Devuelve (objeto nuevo, número de halos
+    restados); el mismo `objeto` si no hay ninguna. escala: la de las capas.
+    """
+    estrellas = estrellas_saturadas(capa_U)
+    if not estrellas:
+        return objeto, 0
+    salida = np.array(objeto, dtype=np.float32, copy=True)
+    h, w = salida.shape[1:]
+    r_max = max(24.0, HALO_RADIO_PX * float(escala))
+    paso = max(2.0, HALO_PASO_PX * float(escala))
+    r_min = max(3.0, HALO_RADIO_MIN_PX * float(escala))
+    bordes = np.arange(r_min, r_max + paso, paso, dtype=np.float32)
+    radios = 0.5 * (bordes[:-1] + bordes[1:])
+    for x, y, __ in estrellas:
+        x0, x1 = int(max(0, x - r_max)), int(min(w, x + r_max + 1))
+        y0, y1 = int(max(0, y - r_max)), int(min(h, y + r_max + 1))
+        yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+        r = np.hypot(xx - x, yy - y)
+        anillo = np.clip(((r - r_min) / paso).astype(np.int32), -1, len(radios))       # -1 dentro, len fuera
+        orden = np.argsort(anillo, axis=None, kind="stable")
+        cortes = np.searchsorted(anillo.ravel()[orden], np.arange(len(radios) + 1))
+        fuera = (r >= 0.85 * r_max) & (r <= r_max)
+        if int(fuera.sum()) < 50:
+            continue
+        for c in range(3):
+            v = salida[c, y0:y1, x0:x1]             # una vista: se escribe en `salida`
+            cielo = float(np.median(v[fuera]))
+            plano = v.ravel()[orden]
+            perfil = np.zeros(len(radios), np.float32)
+            for k in range(len(radios)):
+                a, b = cortes[k], cortes[k + 1]
+                if b - a >= 8:
+                    perfil[k] = float(np.median(plano[a:b])) - cielo
+            perfil = cv2.GaussianBlur(perfil.reshape(1, -1), (0, 0), 1.5, borderType=cv2.BORDER_REPLICATE).ravel()
+            perfil = np.minimum.accumulate(np.clip(perfil, 0.0, None))         # no negativo y bajando hacia fuera
+            modelo = np.interp(r.ravel(), radios, perfil, left=float(perfil[0]), right=0.0).reshape(r.shape)
+            v -= modelo.astype(np.float32)
+    return salida, len(estrellas)
 
 
 # ── Realce de lo débil (solo el objeto, con las estrellas aparte) ──

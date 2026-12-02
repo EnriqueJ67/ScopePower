@@ -663,6 +663,10 @@ msgstr ""
 msgid "Al llegar a un objeto con GoTo, el móvil lee su descripción (sin Internet, solo los del catálogo)"
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Al separar las estrellas, el resplandor de las más brillantes (las saturadas) se queda en la capa del objeto y sale como una bola de color, casi siempre azul, alrededor de la estrella. Con la casilla marcada se le resta a cada una. Desmárcala si alrededor de las estrellas brillantes hay nebulosa de verdad, como en las Pléyades."
+msgstr ""
+
 #. js
 #: templates/apilado.html
 msgid "Alargamiento"
@@ -9113,6 +9117,10 @@ msgstr ""
 
 #: templates/apilado.html templates/editar_foto.html
 msgid "Quitar dominante verde (SCNR)"
+msgstr ""
+
+#: templates/editar_foto.html
+msgid "Quitar el halo de las estrellas saturadas"
 msgstr ""
 
 #. js

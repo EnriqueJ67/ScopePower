@@ -281,6 +281,11 @@
                 <small class="ayuda" data-fija>{{ _("{producto} no está instalado. Es un programa aparte de Mikita Misiura con su propia licencia (gratis): se descarga de starnetastro.com (Command-line Tools) y, si no queda en su carpeta de siempre, se indica dónde en ruta_starnet de config.ini. Necesita además el Visual C++ de Microsoft (vc_redist.x64.exe), que muchos PC ya tienen.", producto=info.starnet.producto) }}</small>
                 {% endif %}
                 <div id="controles-estrellas">
+                    <!-- El halo que las estrellas saturadas dejan en la capa sin estrellas (procesado.quitar_halos_saturadas) -->
+                    <div class="campo mt-2">
+                        <label class="fila-check"><input type="checkbox" id="c-halo_saturadas"> {{ _("Quitar el halo de las estrellas saturadas") }}</label>
+                        <small class="ayuda">{{ _("Al separar las estrellas, el resplandor de las más brillantes (las saturadas) se queda en la capa del objeto y sale como una bola de color, casi siempre azul, alrededor de la estrella. Con la casilla marcada se le resta a cada una. Desmárcala si alrededor de las estrellas brillantes hay nebulosa de verdad, como en las Pléyades.") }}</small>
+                    </div>
                     <div class="campo mt-2">
                         <div class="rango-titulo"><span>{{ _("Tamaño de las estrellas") }} <span class="rayo" title="{{ _('Se aplica al instante en este dispositivo') }}">⚡</span></span><span id="v-tamano_estrellas"></span></div>
                         <input type="range" id="c-tamano_estrellas" data-clave="tamano_estrellas" min="0" max="100" step="5">
@@ -492,6 +497,7 @@
         document.getElementById("c-aplanar").checked = !!a.aplanar;
         document.getElementById("c-scnr_estrellas").checked = a.scnr_estrellas !== false;   // fotos y presets anteriores: activado
         document.getElementById("c-color_estrellas_uniforme").checked = a.color_estrellas_uniforme !== false;
+        document.getElementById("c-halo_saturadas").checked = a.halo_saturadas !== false;      // foto o preset de antes del control: se quita
         if (a.estrellas_aparte !== undefined || inicial) {
             document.getElementById("c-estrellas_aparte").checked = !!a.estrellas_aparte && STARNET.disponible;
             if (a.tamano_estrellas === undefined || a.tamano_estrellas === null) { document.getElementById("c-tamano_estrellas").value = 100; document.getElementById("v-tamano_estrellas").textContent = "100"; }
@@ -922,6 +928,7 @@
             aplanar: document.getElementById("c-aplanar").checked,
             scnr_estrellas: document.getElementById("c-scnr_estrellas").checked,
             color_estrellas_uniforme: document.getElementById("c-color_estrellas_uniforme").checked,
+            halo_saturadas: document.getElementById("c-halo_saturadas").checked,
             estrellas_aparte: estrellasAparte(),
             zoom: parseInt(document.getElementById("c-zoom").value) || 0,
             giro: leerGiro(),
@@ -1135,7 +1142,7 @@
         if (CLAVES_RAPIDAS.includes(k)) c.addEventListener("input", retocar);
         else c.addEventListener("change", programarVistaPrevia);
     }
-    for (const id of ["c-gradiente", "c-aplanar", "c-color_estrellas_uniforme", "c-zoom", "c-giro-fino", "c-espejo", "c-curva"]) document.getElementById(id).addEventListener("change", programarVistaPrevia);
+    for (const id of ["c-gradiente", "c-aplanar", "c-color_estrellas_uniforme", "c-halo_saturadas", "c-zoom", "c-giro-fino", "c-espejo", "c-curva"]) document.getElementById(id).addEventListener("change", programarVistaPrevia);
     for (const id of ["c-scnr_estrellas", "c-firma"]) document.getElementById(id).addEventListener("change", retocar);
     document.getElementById("c-tamano_estrellas").addEventListener("input", () => document.getElementById("v-tamano_estrellas").textContent = document.getElementById("c-tamano_estrellas").value);
     document.getElementById("c-giro-fino").addEventListener("input", pintarValorGiro);

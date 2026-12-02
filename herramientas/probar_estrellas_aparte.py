@@ -37,6 +37,8 @@
 #      escalón) y no el moteado del cielo ni el borde,
 #      a 0 no cambia nada, a 1 sube lo débil más que lo brillante sin tocar el cielo, y el
 #      ruido que fija el punto negro del estirado se mide igual a media resolución que a toda.
+#  18. el halo de las estrellas saturadas en la capa sin estrellas: se resta el de la saturada
+#      y la nebulosa de al lado se queda; sin saturadas no se toca nada.
 
 import os
 import sys
@@ -767,6 +769,46 @@ def prueba_realce():
               f"el sigma del estirado es el de media resolución en los dos casos ({s_toda:.6f}; a toda resolución sería {procesado.sigma_fondo(rgb):.6f})")
 
 
+def prueba_halos_saturadas():
+    print("18. Halo de las estrellas saturadas en la capa sin estrellas")
+    h = w = 900
+    rng = np.random.default_rng(11)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    ex, ey = 430.0, 470.0                                          # la estrella saturada
+    r = np.hypot(xx - ex, yy - ey)
+    halo = 12.0 * np.exp(-r / 70.0)                                # el halo: redondo, cae hacia fuera y es azul
+    nx, ny = 600.0, 380.0                                          # una nebulosa al lado, dentro del radio del halo
+    nebulosa = 40.0 * np.exp(-((xx - nx) ** 2 + (yy - ny) ** 2) / (2 * 45.0 ** 2))
+    cielo = np.array([1800.0, 3400.0, 2200.0], np.float32)
+    objeto = np.stack([cielo[0] + 0.3 * halo + nebulosa, cielo[1] + 0.9 * halo + 0.2 * nebulosa, cielo[2] + 1.0 * halo + 0.15 * nebulosa])
+    objeto = (objeto + rng.normal(0, 4.0, objeto.shape)).astype(np.float32)
+    U = np.zeros((3, h, w), np.float32)
+    U += np.clip(1.5 * np.exp(-r ** 2 / (2 * 3.0 ** 2)), 0, 1)                          # núcleo a tope: saturada
+    U += 0.5 * np.exp(-((xx - 200) ** 2 + (yy - 700) ** 2) / (2 * 2.0 ** 2))            # una estrella normal
+    U = np.clip(U, 0, 1)
+    sat = procesado.estrellas_saturadas(U)
+    comprobar(len(sat) == 1 and abs(sat[0][0] - ex) < 1 and abs(sat[0][1] - ey) < 1, f"una estrella saturada, en su sitio ({[(round(a), round(b), n) for a, b, n in sat]})")
+    copia = objeto.copy()
+    limpio, n = procesado.quitar_halos_saturadas(objeto, U)
+    comprobar(n == 1 and limpio is not objeto and np.array_equal(objeto, copia), "se resta un halo y la capa de entrada no cambia")
+    lejos_neb = np.hypot(xx - nx, yy - ny) > 150
+
+    def queda(img, a, b, canal):
+        z = (r >= a) & (r < b) & lejos_neb
+        return float(np.median(img[canal][z])) - float(cielo[canal])
+    antes = [queda(objeto, a, b, 2) for a, b in ((20, 40), (60, 90), (120, 160))]
+    despues = [queda(limpio, a, b, 2) for a, b in ((20, 40), (60, 90), (120, 160))]
+    comprobar(all(abs(d) < 0.15 * a + 0.4 for a, d in zip(antes, despues)),
+              f"el halo azul desaparece: de {[round(v, 1) for v in antes]} a {[round(v, 1) for v in despues]} ADU a 30, 75 y 140 px")
+    zona_neb = np.hypot(xx - nx, yy - ny) < 25
+    pico0, pico1 = float(np.median(objeto[0][zona_neb])) - cielo[0], float(np.median(limpio[0][zona_neb])) - cielo[0]
+    comprobar(pico1 > 0.9 * pico0, f"y la nebulosa de al lado se queda ({pico0:.1f} → {pico1:.1f} ADU de rojo)")
+    comprobar(float(np.abs(limpio - objeto)[:, r > procesado.HALO_RADIO_PX + 2].max()) == 0.0, "más allá del radio del halo no cambia nada")
+    sin_saturadas = np.clip(U, 0, 0.6)
+    igual, n0 = procesado.quitar_halos_saturadas(objeto, sin_saturadas)
+    comprobar(n0 == 0 and igual is objeto, "sin estrellas saturadas la capa se devuelve tal cual")
+
+
 if __name__ == "__main__":
     prueba_pantalla()
     base, capa, aj = prueba_procesado()
@@ -786,6 +828,7 @@ if __name__ == "__main__":
     prueba_cola()
     prueba_color_selectivo(base, capa, aj)
     prueba_realce()
+    prueba_halos_saturadas()
     print()
     if FALLOS:
         print(f"❌ {len(FALLOS)} fallo(s):")
