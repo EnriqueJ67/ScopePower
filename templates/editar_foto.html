@@ -269,8 +269,8 @@
                             <option value="0"></option>
                             {% for n in (6, 8, 10, 12, 16, 24, 32) %}<option value="{{ n }}">{{ n }} × {{ n }}</option>{% endfor %}
                         </select>
-                        <small class="ayuda" data-fija id="nota-rejilla"></small>
                         <small class="ayuda">{{ _("El gradiente se quita con un modelo del fondo del cielo hecho con una rejilla de celdas. «Automática» pone la que mejor ha ido en las pruebas: más fina con las estrellas aparte, más gruesa con ellas en la foto. Más celdas dejan más plano el cielo de alrededor del objeto, porque el modelo sigue cosas más pequeñas (sombras de polvo, restos del viñeteo); menos celdas lo dejan más suave. La zona que se toma por objeto es la misma con cualquier rejilla: ahí el modelo sale del cielo de alrededor.") }}</small>
+                        <small class="ayuda" data-fija id="nota-rejilla"></small>
                     </div>
                     <div class="campo mt-2">
                         <label class="fila-check"><input type="checkbox" id="c-ver_fondo_gradiente"> {{ _("Ver el fondo que se resta en vez de la foto") }}</label>
