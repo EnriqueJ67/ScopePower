@@ -33,7 +33,8 @@
 #  16. el color selectivo (el cuentagotas del editor): sin colores la foto sale idéntica, el
 #      color tocado gana saturación y los demás no, el cielo no se tiñe, el rango cae sin
 #      escalones y el servidor coincide con el navegador, con y sin las estrellas aparte.
-#  17. el realce del objeto: el peso marca la nebulosa y no el moteado del cielo ni el borde,
+#  17. el realce del objeto: el peso marca la nebulosa (bajando poco a poco hacia fuera, sin
+#      escalón) y no el moteado del cielo ni el borde,
 #      a 0 no cambia nada, a 1 sube lo débil más que lo brillante sin tocar el cielo, y el
 #      ruido que fija el punto negro del estirado se mide igual a media resolución que a toda.
 
@@ -161,7 +162,7 @@ def prueba_paridad(base, capa, aj):
     def realzar(img, cantidad):          # retoque.js: entre el brillo y el SCNR
         cielo = previas(fondo.reshape(1, 1, 3), fondo, 0.3, 0.2)
         d = img - cielo
-        D = np.clip(d.max(axis=2), 0, None) / 0.25
+        D = np.clip(d.max(axis=2), 0, None) / 0.10
         g = 1 + cantidad * 3 * peso / (1 + D * D)
         return np.clip(cielo + d * g[..., None], 0, 1)
     o = saturar(scnr(realzar(previas(b8, fondo, 0.3, 0.2), 0.6), 0.8), 1.7)
@@ -729,10 +730,14 @@ def prueba_realce():
     r = np.sqrt(r2)
     cielo = r > 420                                                # el halo ya no llega (30·exp(-3,9) = 0,6 ADU)
     comprobar(peso.dtype == np.float32 and peso.shape == (h, w) and 0 <= peso.min() and peso.max() <= 1, "el peso es un mapa de 0 a 1 del tamaño de la base")
-    print("     peso por radio (px: peso):", ", ".join(f"{a}: {peso[(r >= a) & (r < a + 20)].mean():.2f}" for a in range(0, 320, 40)))
-    comprobar(peso[r < 150].mean() > 0.9, f"la nebulosa entra entera ({peso[r < 150].mean():.2f} de media hasta 150 px del centro)")
+    anillos = [float(peso[(r >= a) & (r < a + 20)].mean()) for a in range(0, 320, 20)]
+    print("     peso por radio (cada 40 px):", ", ".join(f"{v:.2f}" for v in anillos[::2]))
+    comprobar(peso[r < 100].mean() > 0.8, f"la nebulosa entra ({peso[r < 100].mean():.2f} de media hasta 100 px del centro)")
+    saltos = [a - b for a, b in zip(anillos, anillos[1:])]
+    comprobar(min(saltos) > -0.02 and max(saltos) < 0.2,
+              f"y el peso baja poco a poco hacia fuera, sin escalón (como mucho {max(saltos):.2f} entre anillos de 20 px)")
     comprobar((peso[cielo] > 0.5).mean() < 0.01, f"el moteado del cielo no ({100 * (peso[cielo] > 0.5).mean():.2f} % del cielo con peso > 0,5)")
-    comprobar(peso[:2, :].max() == 0 and peso[:, :2].max() == 0, "junto al borde de la foto el peso es 0")
+    comprobar(max(peso[0].max(), peso[-1].max(), peso[:, 0].max(), peso[:, -1].max()) == 0, "en el borde de la foto el peso es 0")
 
     sin = procesado.ajustes_rapidos_capas(base, capa, dict(aj, tamano_estrellas=100), fondo=fondo)
     cero = procesado.ajustes_rapidos_capas(base, capa, dict(aj, tamano_estrellas=100, realce=0.0), fondo=fondo, peso=peso)

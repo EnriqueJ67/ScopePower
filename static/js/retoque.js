@@ -22,7 +22,7 @@
 //
 // El REALCE DEL OBJETO (procesado.realzar, la misma cuenta; solo con las estrellas aparte)
 // va entre los pasos 2 y 3: cada canal se aleja del cielo (el fondo, pasado por el brillo)
-// por 1 + realce · 3 · peso / (1 + (D / 0,25)²), con D lo que el canal mayor tiene sobre
+// por 1 + realce · 3 · peso / (1 + (D / 0,10)²), con D lo que el canal mayor tiene sobre
 // el cielo y `peso` (0..1) el mapa de dónde hay objeto que manda el servidor
 // (procesado.peso_objeto, paquete.realce). Sube lo débil y deja lo brillante y el cielo.
 //
@@ -386,7 +386,7 @@
                 if (kRealce > 0 && pesoR[i] > 0) {      // realce del objeto (procesado.realzar)
                     const dr = r - sR, dg = g - sG, db = b - sB;
                     let D = dr > dg ? (dr > db ? dr : db) : (dg > db ? dg : db);
-                    D = D > 0 ? D / 0.25 : 0;                                  // procesado.REALCE_BRILLO
+                    D = D > 0 ? D / 0.10 : 0;                                  // procesado.REALCE_BRILLO
                     const gan = 1 + kRealce * (pesoR[i] / 255) / (1 + D * D);
                     r = sR + dr * gan; g = sG + dg * gan; b = sB + db * gan;
                     r = r < 0 ? 0 : r > 1 ? 1 : r; g = g < 0 ? 0 : g > 1 ? 1 : g; b = b < 0 ? 0 : b > 1 ? 1 : b;
@@ -474,7 +474,7 @@
                     if (kRealce > 0 && pesoR[i] > 0) {
                         const dr = r - sR, dg = g - sG, db = b - sB;
                         let D = dr > dg ? (dr > db ? dr : db) : (dg > db ? dg : db);
-                        D = D > 0 ? D / 0.25 : 0;
+                        D = D > 0 ? D / 0.10 : 0;
                         const gan = 1 + kRealce * (pesoR[i] / 255) / (1 + D * D);
                         r = Math.min(1, Math.max(0, sR + dr * gan)); g = Math.min(1, Math.max(0, sG + dg * gan)); b = Math.min(1, Math.max(0, sB + db * gan));
                     }

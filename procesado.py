@@ -1189,7 +1189,8 @@ def suavizar_fondo_sin_estrellas(rgb, fuerza, escala_imagen=1.0, sigma_px=128.0,
         nivel = np.median(rgb[::4, ::4][en_cielo], axis=0) if int(en_cielo.sum()) > 100 else np.median(rgb[::4, ::4].reshape(-1, 3), axis=0)
         objeto = peso_objeto((rgb - nivel.reshape(1, 1, 3)).max(axis=2), escala_imagen)
         suave = gran_escala(cociente)
-        cociente += (suave - cociente) * (peso * (1.0 - objeto))[..., None]
+        # (1 - objeto)²: con medio peso de objeto ya se conservan tres cuartas partes del color
+        cociente += (suave - cociente) * (peso * (1.0 - objeto) ** 2)[..., None]
     # Huecos de la luminancia, a dos escalas: la grande (sombras de polvo, viñeteo) y
     # una intermedia (el moteado de 30-100 px que el contraste local, CLAHE, convierte
     # en celdas oscuras al guardar a resolución completa)
@@ -2498,14 +2499,23 @@ SIGMA_COLOR_CAPA = 1.5
 # La ganancia es la misma en los tres canales, así el color no cambia, y se va
 # apagando en lo brillante: el núcleo de M 42 no necesita ayuda. El navegador hace
 # la misma cuenta con el peso que le manda el servidor (static/js/retoque.js).
+#
+# Nada de esto tiene un umbral. La primera versión (2-dic-2026) daba el peso entero
+# a partir de 6 sigmas y nada por debajo de 2,5, y la misma ganancia a lo débil que
+# a lo medio: forzando el realce la nebulosa salía de golpe de un cielo oscuro,
+# como recortada, cuando en una foto estirada con una sola curva sale del fondo
+# poco a poco. Ahora el peso crece despacio con la señal (la mitad a REALCE_Z0
+# sigmas, sin llegar nunca a un tope brusco) y la ganancia cae pronto con el
+# brillo: es una curva que levanta lo que apenas sobresale del cielo y deja lo
+# demás, que es lo que hace un estirado más fuerte, pero sin las estrellas.
 
 REALCE_GANANCIA = 3.0       # con el realce a 1, lo débil se multiplica por 1 + esto (menos de 8: la curva no se invierte)
 REALCE_SIGMA_PX = 20.0      # px a resolución completa: la escala a la que se decide si hay objeto
-REALCE_Z0, REALCE_Z1 = 2.5, 6.0     # el peso sube de 0 a 1 entre estos sigmas del cielo (a esa escala)
-REALCE_VECINDAD_PX = 50.0   # px a resolución completa: radio en el que se mira cuánto objeto hay alrededor
-REALCE_LLENO = (0.45, 0.85)  # fracción de la vecindad con objeto entre la que el peso pasa de 0 a 1
+REALCE_Z0 = 4.0             # sigmas del cielo (a esa escala) en los que el peso vale la mitad
+REALCE_VECINDAD_PX = 60.0   # px a resolución completa: radio en el que se mira cuánto objeto hay alrededor
+REALCE_VECINDAD = 0.12      # peso medio de la vecindad con el que una zona cuenta la mitad
 REALCE_BORDE = 0.02         # fracción del lado, junto al borde de la foto, en la que el peso baja a 0
-REALCE_BRILLO = 0.25        # exceso sobre el cielo (0..1) en el que la ganancia se queda en la mitad
+REALCE_BRILLO = 0.10        # exceso sobre el cielo (0..1) en el que la ganancia se queda en la mitad
 
 
 def peso_objeto(exceso, escala=1.0):
@@ -2515,16 +2525,16 @@ def peso_objeto(exceso, escala=1.0):
     la media: una nebulosa de emisión solo sube en el rojo), en lineal o ya estirado;
     escala: la de la imagen (0.5 a media resolución).
 
-    Dos condiciones. Que lo que sobresale del cielo, suavizado a REALCE_SIGMA_PX, se
-    salga del ruido de esa escala: una nebulosa débil no se distingue píxel a píxel
-    (la parte exterior de la del Mago vale lo que el ruido de un píxel) pero a 20 px
-    sí. Y que esté rodeado de más objeto: el cielo sin estrellas tiene un moteado de
-    manchas de 20 a 60 px que también se sale del ruido (su cola por arriba es larga)
-    y, realzado, queda como islas grises por toda la foto (Nebulosa del Mago: con
-    solo la primera condición y medido en la imagen ya estirada, el 17 % del cielo;
-    con las dos y en lineal, el 0,3 %). Una mancha suelta tiene cielo alrededor y una
-    nebulosa no. Junto al borde de la foto el peso baja a 0: ahí acaba el apilado y
-    siempre sobresale algo.
+    Dos cosas, las dos graduales. Cuánto se sale del ruido lo que sobresale del
+    cielo, suavizado a REALCE_SIGMA_PX: una nebulosa débil no se distingue píxel a
+    píxel (la parte exterior de la del Mago vale lo que el ruido de un píxel) pero a
+    20 px sí; el peso es z² / (z² + REALCE_Z0²), que crece despacio y sin escalón. Y
+    cuánto objeto hay alrededor: el cielo sin estrellas tiene un moteado de manchas de
+    20 a 60 px que también se sale del ruido (su cola por arriba es larga) y, realzado,
+    queda como islas grises por toda la foto (Nebulosa del Mago: sin mirar alrededor
+    y medido en la imagen ya estirada, el 17 % del cielo). Una mancha suelta tiene
+    cielo alrededor y una nebulosa no. Junto al borde de la foto el peso baja a 0:
+    ahí acaba el apilado y siempre sobresale algo.
     """
     exceso = np.asarray(exceso, dtype=np.float32)
     suave = cv2.GaussianBlur(exceso, (0, 0), max(1.5, REALCE_SIGMA_PX * float(escala)))
@@ -2534,12 +2544,10 @@ def peso_objeto(exceso, escala=1.0):
     sigma = 1.4826 * float(np.median(centro - bajos)) if bajos.size > 100 else 0.0
     if sigma <= 0:
         return np.zeros(exceso.shape, np.float32)
-    z = (suave - centro) / sigma
-    t = np.clip((z - REALCE_Z0) / (REALCE_Z1 - REALCE_Z0), 0.0, 1.0)
-    peso = t * t * (3.0 - 2.0 * t)
-    lleno = cv2.GaussianBlur((z > REALCE_Z0).astype(np.float32), (0, 0), max(2.0, REALCE_VECINDAD_PX * float(escala)))
-    t = np.clip((lleno - REALCE_LLENO[0]) / (REALCE_LLENO[1] - REALCE_LLENO[0]), 0.0, 1.0)
-    peso *= t * t * (3.0 - 2.0 * t)
+    z = np.clip((suave - centro) / sigma, 0.0, None)
+    peso = z * z / (z * z + REALCE_Z0 * REALCE_Z0)
+    alrededor = cv2.GaussianBlur(peso, (0, 0), max(2.0, REALCE_VECINDAD_PX * float(escala)))
+    peso = peso * alrededor / (alrededor + REALCE_VECINDAD)
     h, w = peso.shape
     n = int(REALCE_BORDE * max(h, w))
     if n >= 2 and min(h, w) > 4 * n:
@@ -2708,6 +2716,11 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
 
     avisar("gradiente")
     if ajustes.get("gradiente", True):
+        # Sin estrellas, la rejilla fina (la que quita las sombras de polvo). Se probó a no tomar
+        # muestras del fondo en el objeto y a su alrededor, para no llevarse la parte débil de una
+        # nebulosa (2-dic-2026, la del Mago): alrededor quedaba un disco azulado con la forma de
+        # la zona protegida, y en la foto final la rejilla (12, 16, 20 o 32) no cambia la
+        # nebulosa que se ve
         rgb = quitar_gradiente(rgb, rejilla=REJILLA_SIN_ESTRELLAS if sin_estrellas else 12)
     # Sin estrellas no se aplana: la rejilla fina ya se lleva las sombras de polvo y el
     # aplanado (pensado para una foto con estrellas) dejaba manchas al guardar (Pacman, 24-oct-2026)
