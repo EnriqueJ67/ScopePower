@@ -3,6 +3,17 @@
 Formato: una entrada por versión, con lo nuevo, lo cambiado y lo arreglado. Las fechas son del
 día de la release. El número de versión vive en `version.py`.
 
+## 1.8.1 · 2026-12-02
+
+Revisión de seguridad de la 1.8.0: Pillow, la librería de imágenes, pasa a la versión 13.0.0.
+
+- Cambiado: Pillow 12.3.0 → 13.0.0, que arregla 43 fallos de seguridad conocidos (5 críticos) al abrir
+  ficheros de imagen preparados a propósito (TIFF, PDF, GIF, FlashPix, EPS…). En ScopePower el riesgo era
+  bajo, porque solo abre las fotos que hace la propia app y la web no deja subir imágenes, pero así ninguna
+  instalación arrastra esos fallos. Las fotos, la firma y las anotaciones salen exactamente igual que antes.
+- Al actualizar desde «Actualizar» se instala la nueva versión de Pillow con pip: hace falta conexión a
+  Internet esa vez (unos 7 MB).
+
 ## 1.8.0 · 2026-12-02
 
 Puesta en estación más ágil: las fotos del ajuste de los tornillos son mucho más cortas.
