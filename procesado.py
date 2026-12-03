@@ -651,6 +651,16 @@ GRADIENTE_SIGMA_MIN = 0.15      # el sigma de las celdas no baja de esta fracci�
 GRADIENTE_MARGEN = 0.10         # fracción del lado, junto al borde de la foto, que cuenta como margen
 GRADIENTE_K_BRILLANTE = 10.0    # sigmas del ruido de un píxel sobre el fondo local desde los que un píxel es núcleo brillante
 GRADIENTE_REJILLAS_OBJETO = (8, 12, 16)     # celdas por lado con las que se busca el objeto, sea cual sea la rejilla del modelo
+# Escala mínima, en fracción del lado, de lo que el modelo sigue por encima de la superficie global:
+# con rejillas finas lo que las muestras se apartan de ella se suaviza hasta este tamaño. Hasta el
+# 3-dic se suavizaba a una celda, y en un campo lleno de nebulosa débil la parte que no llega a
+# tomarse por objeto entraba en el modelo: en la Norteamérica y el Pelícano del 19-nov (mosaico
+# 2 × 2 con contaminación lumínica en cuenco, 100 ADU más en los bordes que en el centro) el
+# Pelícano salía más oscuro que el lago oscuro de al lado, como si fuera gradiente. Con 1/8 del
+# lado vuelve a verse y los bordes quedan igual de limpios. Solo con la rejilla automática: quien
+# elige a mano una rejilla fina (ajuste avanzado del editor) quiere que siga lo pequeño, como el
+# resplandor de un borde o una sombra de polvo. Las rejillas de 8 o menos no cambian
+GRADIENTE_ESCALA_RESTO = 0.125
 
 
 def _malla_gradiente(rgb, n):
@@ -786,7 +796,7 @@ def _zona_objeto(rgb, mallas):
     return zona
 
 
-def quitar_gradiente(rgb, rejilla=12, devolver_objeto=False):
+def quitar_gradiente(rgb, rejilla=12, devolver_objeto=False, escala_resto=0.0):
     """
     rgb: (H, W, 3) float lineal. Devuelve la imagen con el gradiente de fondo
     restado (se conserva el nivel medio del fondo para no dejar negativos). Con
@@ -867,7 +877,13 @@ def quitar_gradiente(rgb, rejilla=12, devolver_objeto=False):
         mc = np.where(valida, malla[..., k], 0.0).astype(np.float64)
         global_[..., k] = _superficie_2(mc, muestras, base)
         resto[..., k] = np.where(muestras, mc - global_[..., k], np.nan)
-    modelo = global_ + _rellenar_huecos(resto)
+    resto = _rellenar_huecos(resto)
+    # Después se suaviza todo a una celda; aquí se añade lo que falta hasta escala_resto (fracción
+    # del lado; GRADIENTE_ESCALA_RESTO con la rejilla automática, 0 = solo esa celda)
+    extra = float(np.sqrt(max(0.0, (float(escala_resto or 0.0) * rejilla) ** 2 - 1.0)))
+    if extra > 0.3:
+        resto = cv2.GaussianBlur(resto, (0, 0), extra, borderType=cv2.BORDER_REFLECT_101)
+    modelo = global_ + resto
     modelo = cv2.GaussianBlur(extrapolar(modelo), (0, 0), 1.0, borderType=cv2.BORDER_REFLECT_101)[1:-1, 1:-1]
 
     # Superficie a resolución completa: se reescala la malla CON el anillo extrapolado y se
@@ -3086,6 +3102,15 @@ def rejilla_gradiente(ajustes, sin_estrellas=False):
     return REJILLA_SIN_ESTRELLAS if sin_estrellas else REJILLA_CON_ESTRELLAS
 
 
+def escala_resto_gradiente(ajustes):
+    """GRADIENTE_ESCALA_RESTO con la rejilla automática; 0 si se eligió una a mano."""
+    try:
+        pedida = int(float((ajustes or {}).get("rejilla_gradiente") or 0))
+    except (TypeError, ValueError):
+        pedida = 0
+    return 0.0 if pedida >= REJILLAS_GRADIENTE[0] else GRADIENTE_ESCALA_RESTO
+
+
 def _fondo_restado(rgb, sin_gradiente, celdas_objeto, escala):
     """
     Lo que enseña «Ver el fondo que se resta» del editor en vez de la foto: el modelo del
@@ -3142,11 +3167,12 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
         # muestras al modelo (ver quitar_gradiente). Protegerlo además con un halo fijo de
         # 160 px alrededor (2-dic-2026, la del Mago) dejaba un disco con la forma de ese halo
         rejilla = rejilla_gradiente(ajustes, sin_estrellas)
+        resto = escala_resto_gradiente(ajustes)
         if _bool(ajustes.get("ver_fondo_gradiente"), False):
-            sin_gradiente, celdas_objeto = quitar_gradiente(rgb, rejilla=rejilla, devolver_objeto=True)
+            sin_gradiente, celdas_objeto = quitar_gradiente(rgb, rejilla=rejilla, devolver_objeto=True, escala_resto=resto)
             rgb = _fondo_restado(rgb, sin_gradiente, celdas_objeto, escala)
         else:
-            rgb = quitar_gradiente(rgb, rejilla=rejilla)
+            rgb = quitar_gradiente(rgb, rejilla=rejilla, escala_resto=resto)
     # Sin estrellas no se aplana: la rejilla fina ya se lleva las sombras de polvo y el
     # aplanado (pensado para una foto con estrellas) dejaba manchas al guardar (Pacman, 24-oct-2026)
     if ajustes.get("aplanar", False) and not sin_estrellas:

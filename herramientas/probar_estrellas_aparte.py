@@ -1024,12 +1024,13 @@ def prueba_rejilla_avanzada():
 
     # La rejilla que llega a quitar_gradiente, espiando la llamada
     original, objeto, U, __ = cielo_sintetico(320, 320)
-    vistas = []
+    vistas, restos = [], []
     de_verdad = procesado.quitar_gradiente
 
-    def espia(rgb, rejilla=12, devolver_objeto=False):
+    def espia(rgb, rejilla=12, devolver_objeto=False, escala_resto=0.0):
         vistas.append(rejilla)
-        return de_verdad(rgb, rejilla=rejilla, devolver_objeto=devolver_objeto)
+        restos.append(escala_resto)
+        return de_verdad(rgb, rejilla=rejilla, devolver_objeto=devolver_objeto, escala_resto=escala_resto)
     procesado.quitar_gradiente = espia
     try:
         base_aj = dict(procesado.ESTILOS["seestar"], gradiente=True)
@@ -1040,6 +1041,8 @@ def prueba_rejilla_avanzada():
     finally:
         procesado.quitar_gradiente = de_verdad
     comprobar(vistas == [12, 16, 8, 12], f"al procesar se usa la automática o la pedida ({vistas})")
+    e = procesado.GRADIENTE_ESCALA_RESTO
+    comprobar(restos == [e, e, 0.0, e], f"la automática sigue solo lo grande (1/8 del lado); la pedida, a una celda ({restos})")
     comprobar(fondo.shape == normal.shape and float(np.abs(fondo - normal).mean()) > 0.01, "«ver el fondo» enseña otra imagen en la vista previa")
 
     # Al guardar, «ver el fondo» no cuenta: la foto sale igual con la casilla marcada
