@@ -45,11 +45,14 @@
 #  22. la rejilla del gradiente como ajuste avanzado del editor: automática según lleve o no
 #      las estrellas aparte, la que se pida si se pide, y «ver el fondo que se resta» solo
 #      cambia la vista previa, nunca la foto que se guarda.
+#  24. el campo lleno de nebulosa: se reconoce, el cielo del realce pasa a las nubes oscuras y
+#      la nebulosa difusa sube; un cielo normal con su objeto sale igual que antes.
 
 import os
 import sys
 import tempfile
 
+import cv2
 import numpy as np
 from astropy.io import fits
 
@@ -1002,6 +1005,36 @@ def prueba_pie_suave():
     procesado.PIE_FRACCION = 1.0
 
 
+def prueba_campo_lleno():
+    print("24. Campo lleno de nebulosa: el cielo del realce son las nubes oscuras")
+    rng = np.random.default_rng(7)
+    h = w = 600
+    yy, xx = np.mgrid[0:h, 0:w]
+    ruido = 10.0      # el de un píxel antes de limpiar; lo que llega al peso ya está limpio (1)
+    normal = rng.normal(0, 1.0, (h, w)) + 30.0 * np.exp(-((xx - 300) ** 2 + (yy - 300) ** 2) / (2 * 60.0 ** 2))
+    normal = normal.astype(np.float32)
+    a, b = procesado.peso_objeto(normal, 1.0), procesado.peso_objeto(normal, 1.0, ruido=ruido)
+    comprobar(np.allclose(a, b, atol=1e-6), "un cielo normal con un objeto no cambia")
+    # Nebulosa difusa (+5, medio ruido) en todo el campo menos en franjas oscuras (un 30 %)
+    oscuro = (np.sin(xx / 45.0) + 0.6 * np.sin(yy / 70.0)) > 0.9
+    lleno = (np.where(oscuro, 0.0, 5.0) + rng.normal(0, 1.0, (h, w))).astype(np.float32)
+    lleno = cv2.GaussianBlur(lleno, (0, 0), 3)
+    t = procesado.campo_lleno(cv2.GaussianBlur(lleno, (0, 0), 20)[::3, ::3], float(np.median(lleno)), ruido)[0]
+    sin = procesado.peso_objeto(lleno, 1.0)
+    con = procesado.peso_objeto(lleno, 1.0, ruido=ruido)
+    c = slice(60, -60)
+    dif, osc = ~oscuro[c, c], oscuro[c, c]
+    comprobar(t > 0.99, f"se reconoce el campo lleno ({t:.2f})")
+    comprobar(float(con[c, c][dif].mean()) > 0.2 and float(sin[c, c][dif].mean()) < 0.1,
+              f"la nebulosa difusa pasa a ser objeto ({float(sin[c, c][dif].mean()):.2f} -> {float(con[c, c][dif].mean()):.2f})")
+    comprobar(float(np.median(con[c, c][osc])) < 0.05, "las nubes oscuras siguen siendo cielo")
+    # El pivote del realce y de la temperatura: con el peso, las nubes oscuras
+    f = np.dstack([np.where(oscuro, 0.08, 0.12)] * 3).astype(np.float32) + rng.normal(0, 0.003, (h, w, 3)).astype(np.float32)
+    viejo, nuevo = procesado.fondo_cielo(f), procesado.fondo_cielo(f, con)
+    comprobar(abs(float(viejo[0]) - 0.12) < 0.01 and abs(float(nuevo[0]) - 0.08) < 0.01,
+              f"el cielo pasa de la mediana ({float(viejo[0]):.3f}) a lo oscuro ({float(nuevo[0]):.3f})")
+
+
 def prueba_rejilla_avanzada():
     print("22. La rejilla del gradiente como ajuste avanzado del editor")
     import cv2
@@ -1095,6 +1128,7 @@ if __name__ == "__main__":
     prueba_punto_neutro()
     prueba_rejilla_avanzada()
     prueba_pie_suave()
+    prueba_campo_lleno()
     print()
     if FALLOS:
         print(f"❌ {len(FALLOS)} fallo(s):")

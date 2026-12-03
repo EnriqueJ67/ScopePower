@@ -2379,13 +2379,28 @@ def aplicar_curvas(rgbf, curvas):
     return f
 
 
-def fondo_cielo(rgbf):
+FONDO_PESO_CIELO = 0.02    # peso del realce por debajo del cual un píxel es cielo para fondo_cielo
+
+
+def fondo_cielo(rgbf, peso=None):
     """
     Nivel del fondo de cielo por canal (mediana R, G, B de los píxeles de cielo),
     el punto alrededor del que gira la temperatura de color. El editor lo manda
-    al navegador para que use el mismo valor que el servidor.
+    al navegador para que use el mismo valor que el servidor. peso: el del realce
+    (peso_objeto), si lo hay: el cielo es solo donde vale casi 0. En un campo lleno
+    de nebulosa eso son las nubes oscuras y no la mediana, que es nebulosa difusa y,
+    tomada por cielo, el realce no la subía (Norteamérica del 19-nov-2026).
     """
     L = rgbf.mean(axis=2)
+    if peso is not None and np.shape(peso) == L.shape:
+        sel = np.asarray(peso) < FONDO_PESO_CIELO
+        if sel.sum() > 1000:
+            Ls = L[sel]
+            m = float(np.median(Ls))
+            mad = float(np.median(np.abs(Ls - m))) * 1.4826 + 1e-4
+            cielo = sel & (L < m + 2.0 * mad)
+            if cielo.sum() > 1000:
+                return np.median(rgbf[cielo], axis=0).astype(np.float32)
     m = float(np.median(L))
     mad = float(np.median(np.abs(L - m))) * 1.4826 + 1e-4
     cielo = L < m + 2.0 * mad
@@ -2919,14 +2934,47 @@ REALCE_VECINDAD_PX = 60.0   # px a resolución completa: radio en el que se mira
 REALCE_VECINDAD = 0.12      # peso medio de la vecindad con el que una zona cuenta la mitad
 REALCE_BORDE = 0.02         # fracción del lado, junto al borde de la foto, en la que el peso baja a 0
 REALCE_BRILLO = 0.10        # exceso sobre el cielo (0..1) en el que la ganancia se queda en la mitad
+# Campo lleno de nebulosa (3-dic-2026, Norteamérica y Pelícano del 19-nov y Trompa de Elefante
+# del 13-nov). Ahí la mediana no es cielo sino nebulosa difusa, y el realce, que la tomaba por
+# cielo, solo subía lo que sobresalía de ella: el Pelícano apenas se veía al lado de PixAstro.
+# Se reconoce porque el fondo suavizado se abre por debajo de la mediana mucho más que en un
+# cielo normal: de la mediana al percentil REALCE_LLENO_PCT hay 0,30 y 0,53 veces el ruido de
+# un píxel en esas dos y 0,13 y 0,12 en la del Mago y la del Alma. Entre REALCE_LLENO_DESDE y
+# REALCE_LLENO_HASTA el cielo pasa poco a poco de la mediana a ese percentil (las nubes oscuras),
+# y su sigma, que ya no se puede medir por debajo, a REALCE_SIGMA_LLENO veces el ruido (lo que
+# mide en un cielo normal a la escala del realce). La idea de tomar lo más oscuro de cada zona
+# como cielo viene de ADBE (Seti Astro); usarla para quitar el gradiente se comía el halo del Mago
+REALCE_LLENO_PCT = 10.0
+REALCE_LLENO_DESDE = 0.16
+REALCE_LLENO_HASTA = 0.24
+REALCE_SIGMA_LLENO = 0.12
+REALCE_MARGEN_LLENO = 0.05  # fracción del lado junto al borde que no cuenta para ese percentil (el borde del apilado)
 
 
-def peso_objeto(exceso, escala=1.0):
+def campo_lleno(muestra, centro, ruido):
+    """
+    Cuánto está la foto llena de nebulosa, de 0 (cielo normal) a 1, y el cielo de las
+    nubes oscuras (percentil REALCE_LLENO_PCT). muestra: el exceso suavizado de
+    peso_objeto (submuestreado); centro: su mediana; ruido: el de un píxel del fondo
+    antes de limpiarlo, en las mismas unidades. Ver REALCE_LLENO_PCT.
+    """
+    h, w = muestra.shape
+    n = int(REALCE_MARGEN_LLENO * min(h, w))
+    dentro = muestra[n:h - n, n:w - n] if min(h, w) > 4 * n + 8 else muestra
+    oscuro = float(np.percentile(dentro, REALCE_LLENO_PCT))
+    r = (centro - oscuro) / max(float(ruido), 1e-9)
+    t = float(np.clip((r - REALCE_LLENO_DESDE) / (REALCE_LLENO_HASTA - REALCE_LLENO_DESDE), 0.0, 1.0))
+    return t, oscuro, r
+
+
+def peso_objeto(exceso, escala=1.0, ruido=None):
     """
     Dónde hay objeto en una imagen sin estrellas: float32 (h, w) de 0 (cielo) a 1
     (objeto). exceso: (h, w), lo que el canal mayor tiene sobre el cielo (el mayor, no
     la media: una nebulosa de emisión solo sube en el rojo), en lineal o ya estirado;
-    escala: la de la imagen (0.5 a media resolución).
+    escala: la de la imagen (0.5 a media resolución). ruido: el de un píxel del fondo
+    antes de reducirlo, en las unidades de exceso; con él se reconoce un campo lleno
+    de nebulosa (campo_lleno) y el cielo pasa a ser lo más oscuro, no la mediana.
 
     Dos cosas, las dos graduales. Cuánto se sale del ruido lo que sobresale del
     cielo, suavizado a REALCE_SIGMA_PX: una nebulosa débil no se distingue píxel a
@@ -2945,6 +2993,12 @@ def peso_objeto(exceso, escala=1.0):
     centro = float(np.median(muestra))
     bajos = muestra[muestra < centro]           # el ruido, medido solo por debajo: por arriba está el objeto
     sigma = 1.4826 * float(np.median(centro - bajos)) if bajos.size > 100 else 0.0
+    if ruido:
+        t, oscuro, r = campo_lleno(muestra, centro, ruido)
+        log.debug("realce: campo lleno de nebulosa %.2f (%.2f ruidos de la mediana a lo oscuro)", t, r)
+        if t > 0:
+            centro += t * (oscuro - centro)
+            sigma += t * (REALCE_SIGMA_LLENO * float(ruido) - sigma)
     if sigma <= 0:
         return np.zeros(exceso.shape, np.float32)
     z = np.clip((suave - centro) / sigma, 0.0, None)
@@ -3018,11 +3072,12 @@ def ajustes_rapidos_capas(f, capa, ajustes, fondo=None, peso=None, escala=1.0):
     catálogo); pantalla de las dos y, al final, las curvas de la foto.
     """
     realce = float(np.clip(_float(ajustes.get("realce"), 0.0), 0, 1))
-    if realce >= 1e-3:
-        if fondo is None:
-            fondo = fondo_cielo(f)
-        if peso is None:
-            peso = peso_realce(f, fondo, escala)
+    if fondo is None:
+        # Con el peso del realce, el cielo es donde no hay objeto (fondo_cielo); el editor
+        # manda al navegador este mismo nivel
+        fondo = fondo_cielo(f, peso)
+    if realce >= 1e-3 and peso is None:
+        peso = peso_realce(f, fondo, escala)
     f = temperatura_color(f, ajustes.get("temperatura", 0.0), fondo=fondo)
     f = brillo_general(f, ajustes.get("brillo", 0.0))
     if realce >= 1e-3:
@@ -3205,7 +3260,9 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
                                        sigma_px=SIGMA_SUAVIZADO_SIN_ESTRELLAS, con_estrellas=not sin_estrellas)
     peso = None
     if sin_estrellas:
-        peso = peso_objeto((rgb - np.median(rgb[::4, ::4].reshape(-1, 3), axis=0).reshape(1, 1, 3)).max(axis=2), escala)
+        # El ruido de antes de limpiar, en ADU, para reconocer un campo lleno de nebulosa
+        peso = peso_objeto((rgb - np.median(rgb[::4, ::4].reshape(-1, 3), axis=0).reshape(1, 1, 3)).max(axis=2), escala,
+                           ruido=None if stf else float(sigma) * 65535.0)
 
     # Nitidez (deconvolución) en lineal, con el ruido ya reducido y antes de
     # estirar; 0 (lo normal) no hace nada. Sin estrellas no hay con qué medir la PSF.

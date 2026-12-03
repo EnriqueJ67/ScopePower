@@ -712,7 +712,8 @@ def vista_previa(nombre, opciones):
         raise ErrorEditor(_("Hay otra vista previa en marcha; espera a que termine"))
     try:
         base, estrellas, pequenas, meta, capa = procesar_foto(nombre, opciones, completa=False, solo_base=True)
-        fondo = procesado.fondo_cielo(base)
+        # Con las estrellas aparte, `pequenas` es el peso del realce: el cielo es donde no hay objeto
+        fondo = procesado.fondo_cielo(base, pequenas if capa is not None else None)
         base = _reducir(base, ANCHO_PREVIEW)
         alto, ancho = base.shape[:2]
         jpg_capa = catalogo = png_realce = b""
