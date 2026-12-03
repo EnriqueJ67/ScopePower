@@ -898,6 +898,65 @@ def quitar_gradiente(rgb, rejilla=12, devolver_objeto=False, escala_resto=0.0):
     return (salida, objeto) if devolver_objeto else salida
 
 
+# Segundo modelo del gradiente, para comparar (ajuste avanzado «modelo_gradiente» del editor): como
+# el ABE (AutomaticBackgroundExtractor) de PixInsight. En la Norteamérica y el Pelícano del 19-nov
+# nuestro modelo, que sigue lo de tamaño medio, se llevaba la Hα difusa que llena el campo (10-20 ADU
+# más alto que el de ABE fuera de la Norteamérica, sobre todo en rojo) y lo que quedaba tiraba a azul:
+# con el realce, manchas moradas. El fondo que resta ABE es EXACTAMENTE un polinomio de grado 4 por
+# canal (su fondo guardado se reproduce sin error con grado 4; con grado 3 fallan 15-20 ADU), que no
+# puede seguir nada menor que un cuarto de la foto. Ajustado a las medianas de una rejilla de 64 × 64
+# celdas sin estrellas, quitando solo lo muy desviado, sale a 3-4 ADU del de ABE (rms); con un rechazo
+# más fuerte (0,8 sigmas, como el «Deviation» de aquella prueba medido sobre las celdas) a 14-25.
+MODELOS_GRADIENTE = ("rejilla", "polinomio")
+GRADIENTE_POLI_GRADO = 4
+GRADIENTE_POLI_REJILLA = 64
+GRADIENTE_POLI_K = (3.0, 5.4)       # sigmas (MAD de las celdas) por encima y por debajo de la mediana que se aceptan
+
+
+def modelo_gradiente(ajustes):
+    """«rejilla» (quitar_gradiente, el de serie) o «polinomio» (quitar_gradiente_polinomio)."""
+    m = str((ajustes or {}).get("modelo_gradiente") or "rejilla").lower()
+    return m if m in MODELOS_GRADIENTE else "rejilla"
+
+
+def quitar_gradiente_polinomio(rgb, devolver_objeto=False):
+    """
+    Quita el gradiente con un polinomio de grado GRADIENTE_POLI_GRADO por canal, como el ABE de
+    PixInsight (ver MODELOS_GRADIENTE): medianas sin estrellas de una rejilla de
+    GRADIENTE_POLI_REJILLA celdas por lado, sin las que se desvían mucho de la mediana
+    (GRADIENTE_POLI_K), y mínimos cuadrados. No protege el objeto: lo que no puede seguir un
+    polinomio así se queda en la foto. Se conserva el nivel medio del fondo. Con devolver_objeto,
+    (imagen, None), como quitar_gradiente.
+    """
+    rgb = np.asarray(rgb, dtype=np.float32)
+    h, w = rgb.shape[:2]
+    n, g = GRADIENTE_POLI_REJILLA, GRADIENTE_POLI_GRADO
+    malla, valida, __, __ = _malla_gradiente(rgb, n)
+    terminos = [(i, j) for i in range(g + 1) for j in range(g + 1 - i)]
+    if np.count_nonzero(valida) < 3 * len(terminos):
+        return (rgb, None) if devolver_objeto else rgb
+    L = malla.mean(axis=2)
+    m = float(np.median(L[valida]))
+    s = 1.4826 * float(np.median(np.abs(L[valida] - m))) + 1e-6
+    usar = valida & (L <= m + GRADIENTE_POLI_K[0] * s) & (L >= m - GRADIENTE_POLI_K[1] * s)
+    if np.count_nonzero(usar) < 3 * len(terminos):
+        usar = valida
+    c = (np.arange(n, dtype=np.float64) + 0.5) / n * 2.0 - 1.0
+    U, V = np.meshgrid(c, c)
+    base = np.stack([U ** i * V ** j for i, j in terminos], axis=-1)[usar]
+    coef = np.linalg.lstsq(base, malla[usar].astype(np.float64), rcond=None)[0]     # (términos, 3)
+    # A resolución completa término a término (u^i · v^j es un producto exterior): sin la matriz
+    # de todos los términos para cada píxel, que con 15 términos ocuparía varios GB
+    u = ((np.arange(w, dtype=np.float64) + 0.5) / w * 2.0 - 1.0)
+    v = ((np.arange(h, dtype=np.float64) + 0.5) / h * 2.0 - 1.0)
+    modelo = np.zeros((h, w, 3), dtype=np.float32)
+    for t, (i, j) in enumerate(terminos):
+        modelo += np.outer(v ** j, u ** i).astype(np.float32)[..., None] * coef[t].astype(np.float32)
+    nivel = modelo.reshape(-1, 3).mean(axis=0)
+    salida = rgb - modelo + nivel
+    return (salida, None) if devolver_objeto else salida
+
+
 def aplanar_fondo(rgb, escala=0.16):
     """
     Aplanado local del fondo (espacio lineal): elimina las sombras de polvo del
@@ -3223,11 +3282,16 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
         # 160 px alrededor (2-dic-2026, la del Mago) dejaba un disco con la forma de ese halo
         rejilla = rejilla_gradiente(ajustes, sin_estrellas)
         resto = escala_resto_gradiente(ajustes)
+        if modelo_gradiente(ajustes) == "polinomio":
+            # Como el ABE de PixInsight (MODELOS_GRADIENTE): la rejilla no cuenta
+            quitar = lambda img, objeto=False: quitar_gradiente_polinomio(img, devolver_objeto=objeto)
+        else:
+            quitar = lambda img, objeto=False: quitar_gradiente(img, rejilla=rejilla, devolver_objeto=objeto, escala_resto=resto)
         if _bool(ajustes.get("ver_fondo_gradiente"), False):
-            sin_gradiente, celdas_objeto = quitar_gradiente(rgb, rejilla=rejilla, devolver_objeto=True, escala_resto=resto)
+            sin_gradiente, celdas_objeto = quitar(rgb, True)
             rgb = _fondo_restado(rgb, sin_gradiente, celdas_objeto, escala)
         else:
-            rgb = quitar_gradiente(rgb, rejilla=rejilla, escala_resto=resto)
+            rgb = quitar(rgb)
     # Sin estrellas no se aplana: la rejilla fina ya se lleva las sombras de polvo y el
     # aplanado (pensado para una foto con estrellas) dejaba manchas al guardar (Pacman, 24-oct-2026)
     if ajustes.get("aplanar", False) and not sin_estrellas:

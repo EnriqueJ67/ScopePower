@@ -266,6 +266,8 @@ def ajustes_desde(datos):
     except (TypeError, ValueError):
         rejilla = 0
     aj["rejilla_gradiente"] = min(rejilla, procesado.REJILLAS_GRADIENTE[1]) if rejilla >= procesado.REJILLAS_GRADIENTE[0] else 0
+    # y el modelo: el de serie (rejilla) o un polinomio como el ABE de PixInsight, para comparar
+    aj["modelo_gradiente"] = procesado.modelo_gradiente(datos)
     # y ver el fondo que se resta en vez de la foto: solo para la vista previa, no se guarda
     v = datos.get("ver_fondo_gradiente", False)
     aj["ver_fondo_gradiente"] = (str(v).lower() == "true") if not isinstance(v, bool) else v
@@ -350,6 +352,8 @@ def _ajustes_para_json(aj):
         guardar["colores"] = aj["colores"]
     if aj.get("rejilla_gradiente"):
         guardar["rejilla_gradiente"] = int(aj["rejilla_gradiente"])
+    if aj.get("modelo_gradiente", "rejilla") != "rejilla":
+        guardar["modelo_gradiente"] = aj["modelo_gradiente"]
     return guardar
 
 

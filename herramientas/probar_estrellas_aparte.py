@@ -47,6 +47,8 @@
 #      cambia la vista previa, nunca la foto que se guarda.
 #  24. el campo lleno de nebulosa: se reconoce, el cielo del realce pasa a las nubes oscuras y
 #      la nebulosa difusa sube; un cielo normal con su objeto sale igual que antes.
+#  25. el modelo del gradiente «polinomio» (como el ABE de PixInsight): quita un gradiente de grado 4,
+#      deja una nebulosa difusa grande que la rejilla se lleva en parte, y el editor lo lee y lo guarda.
 
 import os
 import sys
@@ -1035,6 +1037,48 @@ def prueba_campo_lleno():
               f"el cielo pasa de la mediana ({float(viejo[0]):.3f}) a lo oscuro ({float(nuevo[0]):.3f})")
 
 
+def prueba_modelo_polinomio():
+    print("25. Modelo del gradiente «polinomio» (como el ABE de PixInsight)")
+    import editor_fotos
+    rng = np.random.default_rng(3)
+    h = w = 640
+    yy, xx = np.mgrid[0:h, 0:w]
+    u, v = xx / w * 2 - 1, yy / h * 2 - 1
+    cuenco = 2000.0 + 60.0 * (u ** 2 + v ** 2) + 25.0 * u ** 3 * v - 30.0 * v ** 4
+    color = np.array([1.0, 1.6, 1.1], dtype=np.float32)                 # la contaminación, verdosa como en crudo
+    # Nebulosa difusa de tamaño medio (un sexto del campo): la rejilla se come parte; el polinomio, menos.
+    # Una que llene medio campo no la deja entera ningún polinomio de grado 4.
+    nebulosa = 12.0 * np.exp(-(((xx - 380) / 100.0) ** 2 + ((yy - 300) / 80.0) ** 2))
+    img = (cuenco[..., None] * color + nebulosa[..., None] * np.array([1.0, 0.4, 0.4])
+           + rng.normal(0, 3.0, (h, w, 3))).astype(np.float32)
+    poli = procesado.quitar_gradiente_polinomio(img)
+    lejos = (np.hypot((xx - 380) / 100.0, (yy - 300) / 80.0) > 2.2)[40:-40, 40:-40]
+    fondo = cv2.GaussianBlur(poli, (0, 0), 6)[40:-40, 40:-40][..., 1]
+    comprobar(float(np.percentile(fondo[lejos], 99) - np.percentile(fondo[lejos], 1)) < 6.0,
+              f"quita el cuenco (de {float(np.ptp(cuenco * 1.6)):.0f} ADU a {float(np.percentile(fondo[lejos], 99) - np.percentile(fondo[lejos], 1)):.1f})")
+    def pico(sal):
+        s = cv2.GaussianBlur(sal[..., 0], (0, 0), 8)
+        return float(s[300, 380] - np.median(s[40:-40, 40:-40][lejos]))
+    rej = procesado.quitar_gradiente(img, rejilla=16, escala_resto=procesado.GRADIENTE_ESCALA_RESTO)
+    comprobar(pico(poli) > 6.0 and pico(poli) > pico(rej) + 1.5,
+              f"conserva la nebulosa difusa ({pico(poli):.1f} ADU de 12; rejilla {pico(rej):.1f})")
+    comprobar(procesado.modelo_gradiente({}) == "rejilla" and procesado.modelo_gradiente({"modelo_gradiente": "POLINOMIO"}) == "polinomio"
+              and procesado.modelo_gradiente({"modelo_gradiente": "otro"}) == "rejilla", "de serie, la rejilla")
+    aj, aj0 = editor_fotos.ajustes_desde({"modelo_gradiente": "polinomio"}), editor_fotos.ajustes_desde({})
+    j, j0 = editor_fotos._ajustes_para_json(aj), editor_fotos._ajustes_para_json(aj0)
+    comprobar(j.get("modelo_gradiente") == "polinomio" and "modelo_gradiente" not in j0, "el editor lo guarda con la foto solo si no es el de serie")
+    llamadas = []
+    orig = procesado.quitar_gradiente_polinomio
+    procesado.quitar_gradiente_polinomio = lambda rgb, devolver_objeto=False: (llamadas.append(1), orig(rgb, devolver_objeto))[1]
+    try:
+        cubo = np.ascontiguousarray(img[:256, :256])
+        procesado.procesar(cubo, ajustes=dict(procesado.leer_config(), modelo_gradiente="polinomio"), escala=1.0, balance=None)
+        procesado.procesar(cubo, ajustes=dict(procesado.leer_config(), modelo_gradiente="polinomio", ver_fondo_gradiente=True), escala=1.0, balance=None)
+    finally:
+        procesado.quitar_gradiente_polinomio = orig
+    comprobar(len(llamadas) == 2, "el procesado lo usa al pedirlo, también para «ver el fondo»")
+
+
 def prueba_rejilla_avanzada():
     print("22. La rejilla del gradiente como ajuste avanzado del editor")
     import cv2
@@ -1129,6 +1173,7 @@ if __name__ == "__main__":
     prueba_rejilla_avanzada()
     prueba_pie_suave()
     prueba_campo_lleno()
+    prueba_modelo_polinomio()
     print()
     if FALLOS:
         print(f"❌ {len(FALLOS)} fallo(s):")

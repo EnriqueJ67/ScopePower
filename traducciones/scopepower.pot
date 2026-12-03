@@ -6947,6 +6947,10 @@ msgstr ""
 msgid "Modelo de apuntado por plate solving"
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Modelo del gradiente"
+msgstr ""
+
 #: foto_continua.py templates/imagen.html
 msgid "Modo continuo"
 msgstr ""
@@ -8685,6 +8689,10 @@ msgstr ""
 msgid "Plutón"
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Polinomio de grado 4 (como ABE de PixInsight)"
+msgstr ""
+
 #: pausa_darks.py
 msgid "Pon la tapa del telescopio y pulsa «Tapa puesta»"
 msgstr ""
@@ -9391,6 +9399,10 @@ msgstr ""
 
 #: ScopePower.py
 msgid "Reinicio de ScopePower"
+msgstr ""
+
+#: templates/editar_foto.html
+msgid "Rejilla (ScopePower)"
 msgstr ""
 
 #: guia.py
@@ -14801,6 +14813,10 @@ msgstr ""
 
 #: templates/_asistente.html
 msgid "«Configurar el driver en el PC» abre el selector de ASCOM <b>en la pantalla del PC</b>: con su botón <i>Properties</i> se elige el puerto COM, la dirección IP o el modelo. Úsalo solo si estás delante del PC; el asistente espera hasta que cierres esa ventana."
+msgstr ""
+
+#: templates/editar_foto.html
+msgid "«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave, como la del ABE de PixInsight: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. Está para comparar las dos en campos llenos de nebulosa."
 msgstr ""
 
 #: editor_fotos.py

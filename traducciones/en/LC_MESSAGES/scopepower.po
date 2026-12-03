@@ -6949,6 +6949,10 @@ msgstr "Looking at the sky..."
 msgid "Modelo de apuntado por plate solving"
 msgstr "Pointing model by plate solving"
 
+#: templates/editar_foto.html
+msgid "Modelo del gradiente"
+msgstr "Gradient model"
+
 #: foto_continua.py templates/imagen.html
 msgid "Modo continuo"
 msgstr "Continuous mode"
@@ -8687,6 +8691,10 @@ msgstr "Pluto"
 msgid "Plutón"
 msgstr "Pluto"
 
+#: templates/editar_foto.html
+msgid "Polinomio de grado 4 (como ABE de PixInsight)"
+msgstr "Degree-4 polynomial (like PixInsight's ABE)"
+
 #: pausa_darks.py
 msgid "Pon la tapa del telescopio y pulsa «Tapa puesta»"
 msgstr "Put the cap on the telescope and press “Cap on”"
@@ -9394,6 +9402,10 @@ msgstr "Reset results (everything to pending)"
 #: ScopePower.py
 msgid "Reinicio de ScopePower"
 msgstr "ScopePower restart"
+
+#: templates/editar_foto.html
+msgid "Rejilla (ScopePower)"
+msgstr "Grid (ScopePower)"
 
 #: guia.py
 msgid "Rejilla de {f} × {c}: cubre {w}° × {h}°"
@@ -14804,6 +14816,10 @@ msgstr "Possible meteor!"
 #: templates/_asistente.html
 msgid "«Configurar el driver en el PC» abre el selector de ASCOM <b>en la pantalla del PC</b>: con su botón <i>Properties</i> se elige el puerto COM, la dirección IP o el modelo. Úsalo solo si estás delante del PC; el asistente espera hasta que cierres esa ventana."
 msgstr "“Set up the driver on the PC” opens the ASCOM chooser <b>on the PC screen</b>: its <i>Properties</i> button lets you pick the COM port, IP address or model. Use it only if you're in front of the PC; the wizard waits until you close that window."
+
+#: templates/editar_foto.html
+msgid "«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave, como la del ABE de PixInsight: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. Está para comparar las dos en campos llenos de nebulosa."
+msgstr "«Grid» also follows mid-sized changes in the background and protects what it recognizes as the object. «Polynomial» is a very smooth surface, like the one from PixInsight's ABE: it only removes the large gradient and leaves in the photo all the nebula that fills the field, including what the grid takes as background. It is there to compare the two in fields full of nebula."
 
 #: editor_fotos.py
 msgid "«{objeto}» no está en el catálogo y la foto no tiene coordenadas; toca la foto para elegir el centro"
