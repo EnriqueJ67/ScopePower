@@ -1619,6 +1619,17 @@ def asinh_norm(x, a):
     return (np.arcsinh(x / a) / np.arcsinh(1.0 / a)).astype(np.float32)
 
 
+# Dónde empieza el pie suave de la curva, en fracción del camino entre las sombras y el cielo.
+# Con 1.0 empieza justo en el cielo: lo que está por encima (la nebulosa) no cambia nada, y lo
+# que está por debajo se comprime hacia el negro sin llegar nunca a él. Las nebulosas oscuras de
+# la Trompa de Elefante (13-nov), unos 3 ADU por debajo del cielo con un ruido de 0,9, salían en
+# negro puro, sin forma, y ni subiendo el brillo se veía nada dentro; con 1.0 quedan en 13-15 de
+# 255 con su forma, frente a 3-10 antes, con la mediana del cielo y el percentil 99 iguales.
+# Con 0.5 apenas cambiaba nada. Bajar el punto negro hasta lo más oscuro de la foto también les
+# daba forma, pero apagaba la nebulosa (percentil 99 de 46 a 41)
+PIE_FRACCION = 1.0
+
+
 class CurvaFondo:
     """
     Curva S que lleva el fondo de cielo (mediana m) a `fondo_objetivo`, con las
@@ -1660,16 +1671,29 @@ class CurvaFondo:
                 else:
                     hi = mid
             self.param = float(np.exp(0.5 * (lo + hi)))
+        # Pie suave (PIE_FRACCION): por debajo del cielo la curva no corta en seco a negro, se
+        # acerca a él poco a poco (x -> t*exp(x/t - 1), mismo valor y misma pendiente en t). Lo
+        # que cae bajo las sombras conserva su forma en vez de quedar en negro puro; el cielo y
+        # lo que hay por encima no cambian
+        self.pie = float(x_med * PIE_FRACCION) if PIE_FRACCION > 0 else 0.0
+
+    def _con_pie(self, x):
+        t = self.pie
+        if t <= 0:
+            return x
+        return np.where(x < t, t * np.exp(np.minimum(x, t) / t - 1.0), x).astype(np.float32)
 
     def __call__(self, v):
-        x = (np.asarray(v, dtype=np.float32) - self.c0) / (self.blanco - self.c0)
+        x = self._con_pie((np.asarray(v, dtype=np.float32) - self.c0) / (self.blanco - self.c0))
         if self.tipo == "gamma":
             return np.power(np.clip(x, 0, 1), self.param).astype(np.float32)
         return mtf(x, self.param) if self.tipo == "mtf" else asinh_norm(x, self.param)
 
     def derivada(self, v):
         """Pendiente dS/dv (ganancia local de la curva) en el valor lineal v."""
-        x = np.clip((np.asarray(v, dtype=np.float32) - self.c0) / (self.blanco - self.c0), 1e-9, 1)
+        x0 = (np.asarray(v, dtype=np.float32) - self.c0) / (self.blanco - self.c0)
+        pie = np.ones_like(x0) if self.pie <= 0 else np.exp(np.minimum(x0, self.pie) / self.pie - 1.0)
+        x = np.clip(self._con_pie(x0), 1e-9, 1)
         if self.tipo == "gamma":
             d = self.param * np.power(x, self.param - 1.0)
         elif self.tipo == "mtf":
@@ -1678,7 +1702,7 @@ class CurvaFondo:
         else:
             a = self.param
             d = 1.0 / (np.arcsinh(1.0 / a) * np.sqrt(x * x + a * a))
-        return (d / (self.blanco - self.c0)).astype(np.float32)
+        return (d * pie / (self.blanco - self.c0)).astype(np.float32)
 
 
 def estadistica_fondo(L):

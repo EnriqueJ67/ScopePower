@@ -982,6 +982,26 @@ def prueba_punto_neutro():
     comprobar(procesado.cielo_oscuro(np.zeros((20, 20, 3), np.float32)) is None, "una imagen diminuta no da zonas (se usa la mediana)")
 
 
+def prueba_pie_suave():
+    print("23. Lo que está bajo las sombras no queda en negro puro (nebulosas oscuras)")
+    m, sigma = 0.0011, 0.000015
+    v = np.array([m - 8 * sigma, m - 4 * sigma, m - 2 * sigma, m - sigma, m, m + sigma, m + 20 * sigma, 0.2], dtype=np.float32)
+    for tipo in ("gamma", "asinh", "mtf"):
+        procesado.PIE_FRACCION = 0.0
+        sin_pie = procesado.CurvaFondo(m, sigma, 0.12, 0.8, tipo, blanco=0.05)
+        procesado.PIE_FRACCION = 1.0
+        con_pie = procesado.CurvaFondo(m, sigma, 0.12, 0.8, tipo, blanco=0.05)
+        a, b = sin_pie(v), con_pie(v)
+        comprobar(abs(float(b[4]) - 0.12) < 1e-3 and np.allclose(a[4:], b[4:], atol=1e-5),
+                  f"{tipo}: el cielo sigue en su sitio y lo de encima no cambia")
+        comprobar(float(a[1]) <= 1e-6 and float(b[0]) > 0 and bool(np.all(np.diff(b) > 0)),
+                  f"{tipo}: bajo las sombras ya no es negro puro y lo más oscuro sigue más oscuro")
+        d = con_pie.derivada(v)
+        comprobar(bool(np.all(d > 0)) and abs(float(d[4]) / float(sin_pie.derivada(v)[4]) - 1) < 1e-3,
+                  f"{tipo}: la pendiente es positiva y en el cielo la de siempre")
+    procesado.PIE_FRACCION = 1.0
+
+
 def prueba_rejilla_avanzada():
     print("22. La rejilla del gradiente como ajuste avanzado del editor")
     import cv2
@@ -1071,6 +1091,7 @@ if __name__ == "__main__":
     prueba_color_bruma()
     prueba_punto_neutro()
     prueba_rejilla_avanzada()
+    prueba_pie_suave()
     print()
     if FALLOS:
         print(f"❌ {len(FALLOS)} fallo(s):")
