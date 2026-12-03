@@ -47,6 +47,10 @@
 // (recortados, los rojos a tope quedaban planos). Con las estrellas aparte solo cambia el objeto;
 // la capa de estrellas sigue con su propia saturación.
 //
+// El FRENO DE LA SATURACIÓN (procesado.frenar_saturacion, aj.freno_saturacion, de serie sí): la
+// saturación ya multiplicada por la general, por encima de RODILLA, se acerca a TOPE sin llegar,
+// S' = R + (T - R)·tanh((S - R) / (T - R)), y nunca baja de la de partida. Va antes del color selectivo.
+//
 // Los pasos 1, 2 y 5 son por tabla (256 entradas por canal); 3 y 4 píxel a píxel.
 // Si se cambia algo aquí hay que cambiarlo también en procesado.py, y al revés.
 //
@@ -56,6 +60,8 @@
 //   r.muestra(u, v, ajustes)      → {tono, croma} del punto (u, v) de la foto, para el cuentagotas
 (function () {
     "use strict";
+
+    const SATURACION_RODILLA = 0.45, SATURACION_TOPE = 0.80;      // procesado.SATURACION_RODILLA y SATURACION_TOPE
 
     async function decodificar(blob) {
         if (typeof createImageBitmap === "function") {
@@ -338,6 +344,7 @@
             const sat = Number(aj.saturacion); const satG = isFinite(sat) ? sat : 1;
             const satE = aj.saturacion_estrellas === undefined || aj.saturacion_estrellas === null || !isFinite(Number(aj.saturacion_estrellas)) ? satG : Number(aj.saturacion_estrellas);
             const haySat = Math.abs(satG - 1) >= 1e-3 || Math.abs(satE - 1) >= 1e-3;
+            const freno = aj.freno_saturacion !== false, huecoFreno = SATURACION_TOPE - SATURACION_RODILLA;
             // Color selectivo: los colores que cambian algo, el que se enseña y la croma desde la que hay que mirar el tono
             const todos = prepararColores(aj.colores);
             const sel = todos.filter(c => Math.abs(c.k) >= 1e-3), nSel = sel.length;
@@ -369,16 +376,21 @@
                 const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
                 if (V <= 0 || V <= mn) { rgb3[0] = r; rgb3[1] = g; rgb3[2] = b; return; }
                 const S = (V - mn) / V;
+                let S1 = gan * S;
+                if (S1 > 1) S1 = 1;       // la saturación no pasa de 1 (como el clip del servidor)
+                if (freno && S1 > SATURACION_RODILLA) {      // procesado.frenar_saturacion
+                    const frenada = SATURACION_RODILLA + huecoFreno * Math.tanh((S1 - SATURACION_RODILLA) / huecoFreno);
+                    const piso = S < S1 ? S : S1;
+                    S1 = frenada > piso ? frenada : piso;
+                }
                 if (mult !== 1) {
                     // Color selectivo, sobre la saturación ya multiplicada por la general: al subir
                     // se acerca a 1 sin recortarse (procesado.saturar)
-                    let S1 = gan * S;
-                    if (S1 > 1) S1 = 1;
                     const buscada = S1 * mult;
                     if (buscada > S1) { const hueco = 1 - S1; S1 = hueco > 1e-6 ? S1 + hueco * Math.tanh((buscada - S1) / hueco) : 1; }
                     else S1 = buscada;
-                    gan = S1 / S;
-                } else if (gan * S > 1) gan = 1 / S;       // la saturación no pasa de 1 (como el clip del servidor)
+                }
+                gan = S1 / S;
                 rgb3[0] = V - gan * (V - r); rgb3[1] = V - gan * (V - g); rgb3[2] = V - gan * (V - b);
             };
             for (let i = 0, j = 0; i < n; i++, j += 4) {

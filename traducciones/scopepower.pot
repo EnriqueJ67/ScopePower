@@ -667,6 +667,10 @@ msgstr ""
 msgid "Al separar las estrellas, el resplandor de las más brillantes (las saturadas) se queda en la capa del objeto y sale como una bola de color, casi siempre azul, alrededor de la estrella. Con la casilla marcada se le resta a cada una. Desmárcala si alrededor de las estrellas brillantes hay nebulosa de verdad, como en las Pléyades."
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Al subir la saturación, los colores que ya estaban bastante saturados se acercan poco a poco a un tope en vez de llegar a la saturación total, donde los morados y los rojos quedan chillones y sin matices. Los colores suaves suben igual. Nunca quita color a lo que ya traía la foto."
+msgstr ""
+
 #. js
 #: templates/apilado.html
 msgid "Alargamiento"
@@ -1179,6 +1183,10 @@ msgstr ""
 #. js
 #: templates/editar_foto.html
 msgid "Automática ({n} × {n})"
+msgstr ""
+
+#: templates/editar_foto.html
+msgid "Automático"
 msgstr ""
 
 #: templates/luna_3d.html
@@ -3923,6 +3931,11 @@ msgstr ""
 msgid "En la constelación del Cochero. Asociada a una cabra en la mitología romana."
 msgstr ""
 
+#. js
+#: templates/editar_foto.html
+msgid "En la última vista previa ha usado {modelo}"
+msgstr ""
+
 #: templates/editar_dia.html templates/timelapse.html
 msgid "En pasos de cámara (EV): 0 deja lo más brillante justo en el blanco; a la izquierda más oscuro, a la derecha más claro."
 msgstr ""
@@ -5249,6 +5262,10 @@ msgstr ""
 
 #: templates/publico/planetario.html
 msgid "Fotos sobre el cielo"
+msgstr ""
+
+#: templates/editar_foto.html
+msgid "Frenar los colores chillones"
 msgstr ""
 
 #. js
@@ -12294,6 +12311,11 @@ msgid "el paisaje"
 msgstr ""
 
 #. js
+#: templates/editar_foto.html
+msgid "el polinomio (campo lleno de nebulosa)"
+msgstr ""
+
+#. js
 #: static/publico/galeria_publica.js templates/galeria.html
 #, python-format
 msgid "el radio difiere de la efeméride un {m} % de media"
@@ -12812,6 +12834,11 @@ msgstr ""
 #: templates/luna_3d.html
 #, python-format
 msgid "la otra foto rellena el {p} % del disco"
+msgstr ""
+
+#. js
+#: templates/editar_foto.html
+msgid "la rejilla"
 msgstr ""
 
 #: mosaico.py
@@ -14816,7 +14843,7 @@ msgid "«Configurar el driver en el PC» abre el selector de ASCOM <b>en la pant
 msgstr ""
 
 #: templates/editar_foto.html
-msgid "«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave, como la del ABE de PixInsight: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. Está para comparar las dos en campos llenos de nebulosa."
+msgid "«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave, como la del ABE de PixInsight: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. «Automático» usa el polinomio cuando la foto es un campo lleno de nebulosa y la rejilla en las demás; solo lo distingue con las estrellas aparte, y con ellas en la foto usa la rejilla. El de serie se cambia en config.ini ([Procesado] modelo_gradiente)."
 msgstr ""
 
 #: editor_fotos.py

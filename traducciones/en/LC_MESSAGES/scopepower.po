@@ -669,6 +669,10 @@ msgstr "When a GoTo reaches an object, the phone reads its description (without 
 msgid "Al separar las estrellas, el resplandor de las más brillantes (las saturadas) se queda en la capa del objeto y sale como una bola de color, casi siempre azul, alrededor de la estrella. Con la casilla marcada se le resta a cada una. Desmárcala si alrededor de las estrellas brillantes hay nebulosa de verdad, como en las Pléyades."
 msgstr "When the stars are separated, the glow of the brightest ones (the saturated ones) stays in the object layer and shows up as a ball of colour, usually blue, around the star. With the box ticked it is subtracted from each of them. Untick it if there is real nebulosity around the bright stars, as in the Pleiades."
 
+#: templates/editar_foto.html
+msgid "Al subir la saturación, los colores que ya estaban bastante saturados se acercan poco a poco a un tope en vez de llegar a la saturación total, donde los morados y los rojos quedan chillones y sin matices. Los colores suaves suben igual. Nunca quita color a lo que ya traía la foto."
+msgstr "When raising the saturation, colours that were already fairly saturated approach a ceiling gradually instead of reaching full saturation, where purples and reds turn garish and lose their nuances. Soft colours rise just the same. It never removes colour the photo already had."
+
 #. js
 #: templates/apilado.html
 msgid "Alargamiento"
@@ -1182,6 +1186,10 @@ msgstr "Automatic (by mount)"
 #: templates/editar_foto.html
 msgid "Automática ({n} × {n})"
 msgstr "Automatic ({n} × {n})"
+
+#: templates/editar_foto.html
+msgid "Automático"
+msgstr "Automatic"
 
 #: templates/luna_3d.html
 msgid "Automático: {objeto}"
@@ -3925,6 +3933,11 @@ msgstr "In that option's text box, paste the ScopePower address (on the telescop
 msgid "En la constelación del Cochero. Asociada a una cabra en la mitología romana."
 msgstr "In the constellation Auriga. Associated with a goat in Roman mythology."
 
+#. js
+#: templates/editar_foto.html
+msgid "En la última vista previa ha usado {modelo}"
+msgstr "In the last preview it used {modelo}"
+
 #: templates/editar_dia.html templates/timelapse.html
 msgid "En pasos de cámara (EV): 0 deja lo más brillante justo en el blanco; a la izquierda más oscuro, a la derecha más claro."
 msgstr "In camera stops (EV): 0 puts the brightest part right at white; to the left darker, to the right brighter."
@@ -5252,6 +5265,10 @@ msgstr "Shots per tile"
 #: templates/publico/planetario.html
 msgid "Fotos sobre el cielo"
 msgstr "Photos on the sky"
+
+#: templates/editar_foto.html
+msgid "Frenar los colores chillones"
+msgstr "Tame garish colours"
 
 #. js
 #: templates/constelacion.html
@@ -12296,6 +12313,11 @@ msgid "el paisaje"
 msgstr "the landscape"
 
 #. js
+#: templates/editar_foto.html
+msgid "el polinomio (campo lleno de nebulosa)"
+msgstr "the polynomial (field full of nebula)"
+
+#. js
 #: static/publico/galeria_publica.js templates/galeria.html
 #, python-format
 msgid "el radio difiere de la efeméride un {m} % de media"
@@ -12815,6 +12837,11 @@ msgstr "the mount didn't finish {que} within {s} s"
 #, python-format
 msgid "la otra foto rellena el {p} % del disco"
 msgstr "the other photo fills {p} % of the disc"
+
+#. js
+#: templates/editar_foto.html
+msgid "la rejilla"
+msgstr "the grid"
 
 #: mosaico.py
 msgid "la tesela cae fuera del plano del mosaico"
@@ -14818,8 +14845,8 @@ msgid "«Configurar el driver en el PC» abre el selector de ASCOM <b>en la pant
 msgstr "“Set up the driver on the PC” opens the ASCOM chooser <b>on the PC screen</b>: its <i>Properties</i> button lets you pick the COM port, IP address or model. Use it only if you're in front of the PC; the wizard waits until you close that window."
 
 #: templates/editar_foto.html
-msgid "«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave, como la del ABE de PixInsight: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. Está para comparar las dos en campos llenos de nebulosa."
-msgstr "«Grid» also follows mid-sized changes in the background and protects what it recognizes as the object. «Polynomial» is a very smooth surface, like the one from PixInsight's ABE: it only removes the large gradient and leaves in the photo all the nebula that fills the field, including what the grid takes as background. It is there to compare the two in fields full of nebula."
+msgid "«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave, como la del ABE de PixInsight: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. «Automático» usa el polinomio cuando la foto es un campo lleno de nebulosa y la rejilla en las demás; solo lo distingue con las estrellas aparte, y con ellas en la foto usa la rejilla. El de serie se cambia en config.ini ([Procesado] modelo_gradiente)."
+msgstr "«Grid» also follows mid-sized changes in the background and protects what it recognizes as the object. «Polynomial» is a very smooth surface, like the one from PixInsight's ABE: it only removes the large gradient and leaves in the photo all the nebula that fills the field, including what the grid takes as background. «Automatic» uses the polynomial when the photo is a field full of nebula and the grid for the rest; it can only tell them apart with the stars separated, and with the stars in the photo it uses the grid. The default is changed in config.ini ([Procesado] modelo_gradiente)."
 
 #: editor_fotos.py
 msgid "«{objeto}» no está en el catálogo y la foto no tiene coordenadas; toca la foto para elegir el centro"

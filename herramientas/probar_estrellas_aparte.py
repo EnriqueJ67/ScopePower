@@ -49,6 +49,10 @@
 #      la nebulosa difusa sube; un cielo normal con su objeto sale igual que antes.
 #  25. el modelo del gradiente «polinomio» (como el ABE de PixInsight): quita un gradiente de grado 4,
 #      deja una nebulosa difusa grande que la rejilla se lleva en parte, y el editor lo lee y lo guarda.
+#  26. el modelo «automatico» (el de serie): polinomio en un campo lleno de nebulosa sin estrellas,
+#      rejilla con un objeto con cielo alrededor, con un cielo vacío y con las estrellas en la foto.
+#  27. el freno de la saturación: lo poco saturado sube igual, lo muy saturado no llega a 1, nunca
+#      baja de lo que traía la foto y se puede quitar.
 
 import os
 import sys
@@ -174,7 +178,8 @@ def prueba_paridad(base, capa, aj):
     def saturar(img, gan):
         V = img.max(axis=2); mn = img.min(axis=2)
         S = np.where(V > 0, (V - mn) / np.maximum(V, 1e-9), 0)
-        g = np.where(gan * S > 1, 1 / np.maximum(S, 1e-9), gan)[..., None]
+        S1 = frenar_js(np.minimum(gan * S, 1), S)
+        g = (S1 / np.maximum(S, 1e-9))[..., None]
         return np.where((V > 0)[..., None] & (V > mn)[..., None], V[..., None] - g * (V[..., None] - img), img)
     def realzar(img, cantidad):          # retoque.js: entre el brillo y el SCNR
         cielo = previas(fondo.reshape(1, 1, 3), fondo, 0.3, 0.2)
@@ -190,6 +195,13 @@ def prueba_paridad(base, capa, aj):
     nav = np.clip((1 - (1 - o) * (1 - e)) * 255 + 0.5, 0, 255).astype(np.uint8)
     dif = np.abs(servidor.astype(int) - nav.astype(int))
     comprobar(np.percentile(dif, 99.5) <= 2 and dif.max() <= 6, f"diferencia p99,5 = {np.percentile(dif, 99.5):.0f}, máx = {dif.max()} niveles")
+
+
+def frenar_js(S1, S):
+    """El freno de la saturación como en static/js/retoque.js (procesado.frenar_saturacion)."""
+    R, T = procesado.SATURACION_RODILLA, procesado.SATURACION_TOPE
+    frenada = np.where(S1 > R, R + (T - R) * np.tanh((S1 - R) / (T - R)), S1)
+    return np.maximum(frenada, np.minimum(S, S1))
 
 
 def prueba_encogido():
@@ -677,7 +689,7 @@ def prueba_color_selectivo(base, capa, aj):
         for c in colores:
             mult *= 1 + (c["saturacion"] - 1) * peso_js(Hn, Cn, c)
         S = np.where(V > 0, (V - mn) / np.maximum(V, 1e-9), 0)
-        S1 = np.minimum(gan * S, 1)
+        S1 = frenar_js(np.minimum(gan * S, 1), S)
         hueco = np.maximum(1 - S1, 1e-6)
         S2 = np.where(S1 * mult > S1, S1 + hueco * np.tanh((S1 * mult - S1) / hueco), S1 * mult)
         k = (np.where(mult != 1, S2, S1) / np.maximum(S, 1e-9))[..., None]
@@ -1062,11 +1074,13 @@ def prueba_modelo_polinomio():
     rej = procesado.quitar_gradiente(img, rejilla=16, escala_resto=procesado.GRADIENTE_ESCALA_RESTO)
     comprobar(pico(poli) > 6.0 and pico(poli) > pico(rej) + 1.5,
               f"conserva la nebulosa difusa ({pico(poli):.1f} ADU de 12; rejilla {pico(rej):.1f})")
-    comprobar(procesado.modelo_gradiente({}) == "rejilla" and procesado.modelo_gradiente({"modelo_gradiente": "POLINOMIO"}) == "polinomio"
-              and procesado.modelo_gradiente({"modelo_gradiente": "otro"}) == "rejilla", "de serie, la rejilla")
+    comprobar(procesado.modelo_gradiente({}) == "automatico" and procesado.modelo_gradiente({"modelo_gradiente": "POLINOMIO"}) == "polinomio"
+              and procesado.modelo_gradiente({"modelo_gradiente": "Automático"}) == "automatico"
+              and procesado.modelo_gradiente({"modelo_gradiente": "otro"}) == "automatico", "de serie, el automático")
     aj, aj0 = editor_fotos.ajustes_desde({"modelo_gradiente": "polinomio"}), editor_fotos.ajustes_desde({})
     j, j0 = editor_fotos._ajustes_para_json(aj), editor_fotos._ajustes_para_json(aj0)
-    comprobar(j.get("modelo_gradiente") == "polinomio" and "modelo_gradiente" not in j0, "el editor lo guarda con la foto solo si no es el de serie")
+    comprobar(j.get("modelo_gradiente") == "polinomio" and j0.get("modelo_gradiente") == "automatico",
+              "el editor lo guarda siempre con la foto (el de serie se puede cambiar en el config.ini)")
     llamadas = []
     orig = procesado.quitar_gradiente_polinomio
     procesado.quitar_gradiente_polinomio = lambda rgb, devolver_objeto=False: (llamadas.append(1), orig(rgb, devolver_objeto))[1]
@@ -1077,6 +1091,66 @@ def prueba_modelo_polinomio():
     finally:
         procesado.quitar_gradiente_polinomio = orig
     comprobar(len(llamadas) == 2, "el procesado lo usa al pedirlo, también para «ver el fondo»")
+
+
+def prueba_gradiente_automatico():
+    print("26. Modelo del gradiente «automatico»")
+    rng = np.random.default_rng(5)
+    h = w = 768
+    yy, xx = np.mgrid[0:h, 0:w]
+    u, v = xx / w * 2 - 1, yy / h * 2 - 1
+    cuenco = (1500.0 + 40.0 * (u ** 2 + v ** 2) + 15.0 * u)[..., None] * np.array([1.0, 1.4, 1.1], dtype=np.float32)
+    ruido = rng.normal(0, 4.0, (h, w, 3))
+    # Campo lleno: nubes de nebulosa por todo el campo (ruido rosa grande) con nubes oscuras
+    nubes = cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), 45)
+    nubes = 10.0 * (nubes - nubes.min()) / (nubes.max() - nubes.min())
+    lleno = cuenco + nubes[..., None] * np.array([1.0, 0.45, 0.4]) + ruido
+    # Objeto grande con cielo alrededor, y un cielo casi vacío con un objeto pequeño
+    # (como la del Mago: destaca del cielo de alrededor; una muy débil que casi llena el campo es
+    # ya un campo lleno y puede ir al polinomio)
+    grande = cuenco + 30.0 * np.exp(-(((xx - 384) / 120.0) ** 2 + ((yy - 384) / 100.0) ** 2))[..., None] * np.array([1.0, 0.5, 0.5]) + ruido
+    pequeno = cuenco + 30.0 * np.exp(-(((xx - 384) / 25.0) ** 2 + ((yy - 384) / 25.0) ** 2))[..., None] + ruido
+    aj = dict(procesado.leer_config(), modelo_gradiente="automatico", ruido=0.0)
+    def usado(img, sin_estrellas):
+        procesado._estirar_objeto(img.astype(np.float32), dict(aj), 1.0, None, None, sin_estrellas=sin_estrellas)
+        return procesado.modelo_gradiente_usado()
+    comprobar(usado(lleno, True) == "polinomio", "campo lleno de nebulosa sin estrellas: polinomio")
+    comprobar(usado(grande, True) == "rejilla", "objeto grande con cielo alrededor: rejilla")
+    comprobar(usado(pequeno, True) == "rejilla", "cielo casi vacío con un objeto pequeño: rejilla")
+    comprobar(usado(lleno, False) == "rejilla", "con las estrellas en la foto: rejilla, como antes")
+    procesado._estirar_objeto(lleno.astype(np.float32), dict(aj, modelo_gradiente="rejilla"), 1.0, None, None, sin_estrellas=True)
+    forzado_r = procesado.modelo_gradiente_usado()
+    procesado._estirar_objeto(pequeno.astype(np.float32), dict(aj, modelo_gradiente="polinomio"), 1.0, None, None, sin_estrellas=True)
+    comprobar(forzado_r == "rejilla" and procesado.modelo_gradiente_usado() == "polinomio", "se puede forzar uno u otro")
+    procesado._estirar_objeto(lleno.astype(np.float32), dict(aj, gradiente=False), 1.0, None, None, sin_estrellas=True)
+    comprobar(procesado.modelo_gradiente_usado() is None, "sin quitar el gradiente no dice ninguno")
+
+
+def prueba_freno_saturacion():
+    print("27. Freno de la saturación")
+    S = np.array([[0.20, 0.45, 0.60, 0.70, 0.90]], dtype=np.float32)
+    img = np.dstack([np.full_like(S, 0.8), 0.8 * (1 - S), 0.8 * (1 - S)])       # rojos de V = 0,8 y esas saturaciones
+    def sat(x):
+        return cv2.cvtColor(np.clip(x, 0, 1).astype(np.float32), cv2.COLOR_RGB2HSV)[..., 1][0]
+    con = sat(procesado.saturar(img, 2.0))
+    sin = sat(procesado.saturar(img, 2.0, freno=False))
+    comprobar(abs(con[0] - 0.40) < 0.01, f"lo poco saturado sube igual (0,20 → {con[0]:.2f})")
+    comprobar(float(con[1:4].max()) < procesado.SATURACION_TOPE + 1e-3 and float(sin[2:].min()) > 0.999,
+              f"lo que se sube mucho no llega a 1 ({np.round(con, 2).tolist()}; sin freno {np.round(sin, 2).tolist()})")
+    comprobar(bool(np.all(np.diff(con) >= -1e-4)), "y sigue en orden: lo más saturado, más")
+    poco = sat(procesado.saturar(img, 1.1))
+    comprobar(bool(np.all(poco >= S[0] - 1e-3)), f"nunca baja de lo que traía la foto (×1,1: {np.round(poco, 2).tolist()})")
+    menos = sat(procesado.saturar(img, 0.5))
+    comprobar(np.allclose(menos, S[0] * 0.5, atol=0.01), "bajar la saturación no cambia")
+    comprobar(procesado._bool(procesado.leer_config().get("freno_saturacion"), True)
+              and editor_fotos_ajustes({})["freno_saturacion"] is True
+              and editor_fotos_ajustes({"freno_saturacion": "false"})["freno_saturacion"] is False,
+              "de serie sí, y el editor lo puede quitar")
+
+
+def editor_fotos_ajustes(datos):
+    import editor_fotos
+    return editor_fotos.ajustes_desde(datos)
 
 
 def prueba_rejilla_avanzada():
@@ -1174,6 +1248,8 @@ if __name__ == "__main__":
     prueba_pie_suave()
     prueba_campo_lleno()
     prueba_modelo_polinomio()
+    prueba_gradiente_automatico()
+    prueba_freno_saturacion()
     print()
     if FALLOS:
         print(f"❌ {len(FALLOS)} fallo(s):")

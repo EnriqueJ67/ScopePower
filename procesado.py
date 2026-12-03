@@ -89,13 +89,15 @@ def leer_config():
         v = p.get(clave, "")
         if str(v).strip() != "":
             ajustes[clave] = float(v)
-    for clave in ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme", "halo_saturadas"):
+    for clave in ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme", "halo_saturadas", "freno_saturacion"):
         if str(p.get(clave, "")).strip() != "":
             ajustes[clave] = str(p.get(clave)).lower() == "true"
     if str(p.get("escala_aplanado", "")).strip() != "":
         ajustes["escala_aplanado"] = float(p.get("escala_aplanado"))
     if str(p.get("curva", "")).strip() != "":
         ajustes["curva"] = str(p.get("curva")).strip().lower()
+    if str(p.get("modelo_gradiente", "")).strip() != "":
+        ajustes["modelo_gradiente"] = modelo_gradiente({"modelo_gradiente": p.get("modelo_gradiente")})
     # Curvas por puntos de control del editor, guardadas como JSON (ver normalizar_curvas)
     if str(p.get("curvas", "")).strip() != "":
         try:
@@ -111,7 +113,7 @@ def leer_config():
 PRESETS_RUTA = "presets_procesado.json"
 CLAVES_PRESET = ("estilo", "estirado", "curva", "fondo_objetivo", "compresion", "brillo", "temperatura",
                  "ruido", "contraste", "saturacion", "saturacion_estrellas", "scnr", "scnr_estrellas", "color_estrellas_uniforme",
-                 "gradiente", "aplanar", "nitidez", "curvas", "realce")
+                 "gradiente", "aplanar", "nitidez", "curvas", "realce", "freno_saturacion")
 _lock_presets = threading.Lock()
 
 
@@ -133,7 +135,7 @@ def _filtrar_preset(ajustes):
         if k not in ajustes or ajustes[k] is None or (not isinstance(ajustes[k], dict) and str(ajustes[k]).strip() == ""):
             continue
         v = ajustes[k]
-        if k in ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme"):
+        if k in ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme", "freno_saturacion"):
             limpio[k] = (str(v).lower() == "true") if not isinstance(v, bool) else v
         elif k in ("estilo", "estirado", "curva"):
             limpio[k] = str(v).lower()
@@ -257,7 +259,7 @@ def _poner_procesado(cfg, cambios):
         if k in ("estilo", "ruido", "contraste", "saturacion", "saturacion_estrellas", "scnr", "scnr_estrellas", "color_estrellas_uniforme",
                  "gradiente", "aplanar", "escala_aplanado",
                  "fondo_objetivo", "agresividad", "compresion", "recuperacion", "escala", "curva",
-                 "brillo", "temperatura", "realce", "halo_saturadas"):
+                 "brillo", "temperatura", "realce", "halo_saturadas", "freno_saturacion"):
             cfg["Procesado"][k] = str(v).lower() if isinstance(v, bool) else str(v)
         elif k == "curvas":
             # Puede venir como dict (de la web) o como el JSON ya hecho (de un preset); vacío = sin curvas
@@ -907,16 +909,71 @@ def quitar_gradiente(rgb, rejilla=12, devolver_objeto=False, escala_resto=0.0):
 # puede seguir nada menor que un cuarto de la foto. Ajustado a las medianas de una rejilla de 64 × 64
 # celdas sin estrellas, quitando solo lo muy desviado, sale a 3-4 ADU del de ABE (rms); con un rechazo
 # más fuerte (0,8 sigmas, como el «Deviation» de aquella prueba medido sobre las celdas) a 14-25.
-MODELOS_GRADIENTE = ("rejilla", "polinomio")
+#
+# «automatico» (el de serie, también en [Procesado] modelo_gradiente) quita primero el gradiente con
+# la rejilla y usa el polinomio si las dos cosas dicen que es un campo lleno de nebulosa:
+#   - lo que queda se abre por debajo de su mediana (la medida del realce, campo_lleno: de la mediana
+#     al percentil REALCE_LLENO_PCT del fondo suavizado, en ruidos de un píxel medidos también tras
+#     quitar el gradiente, que si no lo infla; en lineal y con las estrellas quitadas por una
+#     mediana) al menos GRADIENTE_AUTO_LLENO;
+#   - y la rejilla apenas encuentra objeto, menos de GRADIENTE_AUTO_ZONA de las celdas: con la nebulosa
+#     por todas partes la toma por fondo, que es justo por lo que se la lleva.
+# Medido el 3-dic-2026, sin estrellas: Norteamérica 0,38 y 11 % de objeto, Trompa 0,76 y 0 %, Mago
+# 0,20 y 31 %, Alma 0,17 y 44 %. Un objeto pequeño en un cielo vacío también puede pasar al polinomio,
+# y le va bien; lo que no le va es un objeto grande con cielo alrededor, que tuerce la superficie, y
+# eso lo separa la zona de objeto. Solo con las estrellas aparte: con ellas en la foto la zona de
+# objeto sale en el 18-21 % en las cuatro (Mago y Norteamérica, 18 %) y no las distingue; ahí el
+# automático es la rejilla, como antes.
+MODELOS_GRADIENTE = ("automatico", "rejilla", "polinomio")
 GRADIENTE_POLI_GRADO = 4
 GRADIENTE_POLI_REJILLA = 64
 GRADIENTE_POLI_K = (3.0, 5.4)       # sigmas (MAD de las celdas) por encima y por debajo de la mediana que se aceptan
+GRADIENTE_AUTO_LLENO = 0.28
+GRADIENTE_AUTO_ZONA = 0.20
+_ULTIMO = threading.local()         # el modelo que se usó en este hilo (modelo_gradiente_usado)
 
 
 def modelo_gradiente(ajustes):
-    """«rejilla» (quitar_gradiente, el de serie) o «polinomio» (quitar_gradiente_polinomio)."""
-    m = str((ajustes or {}).get("modelo_gradiente") or "rejilla").lower()
-    return m if m in MODELOS_GRADIENTE else "rejilla"
+    """
+    «automatico» (el de serie), «rejilla» (quitar_gradiente) o «polinomio»
+    (quitar_gradiente_polinomio). Ver MODELOS_GRADIENTE.
+    """
+    m = str((ajustes or {}).get("modelo_gradiente") or "automatico").lower().replace("á", "a")
+    return m if m in MODELOS_GRADIENTE else "automatico"
+
+
+def modelo_gradiente_usado():
+    """«rejilla» o «polinomio»: el que usó el último procesado de este hilo (None si no quitó el gradiente)."""
+    return getattr(_ULTIMO, "gradiente", None)
+
+
+def lleno_de_nebulosa(rgb, escala, ruido):
+    """
+    Cuánto se abre el fondo por debajo de su mediana, en ruidos de un píxel: la medida de
+    campo_lleno, pero en lineal y sobre la imagen con estrellas (una mediana de 5 px a un cuarto
+    de resolución las quita). rgb: lineal en ADU, ya sin gradiente; ruido: el de un píxel, en
+    ADU. Ver MODELOS_GRADIENTE.
+    """
+    rgb = np.asarray(rgb, dtype=np.float32)
+    h, w = rgb.shape[:2]
+    f = 4
+    if min(h, w) < 32 * f or not ruido:
+        return 0.0
+    peq = cv2.resize(rgb, (w // f, h // f), interpolation=cv2.INTER_AREA)
+    lum = peq.mean(axis=2)
+    negro = lum <= 0.3 * float(np.median(lum))         # el borde que deja el alineado
+    if np.count_nonzero(~negro) < 100:
+        return 0.0
+    exceso = (peq - np.median(peq[~negro], axis=0)).max(axis=2).astype(np.float32)
+    suave = cv2.GaussianBlur(cv2.medianBlur(exceso, 5), (0, 0), max(1.5, REALCE_SIGMA_PX * float(escala) / f))
+    n = int(REALCE_MARGEN_LLENO * min(suave.shape))
+    dentro = np.zeros(suave.shape, dtype=bool)
+    dentro[n:suave.shape[0] - n, n:suave.shape[1] - n] = True
+    muestra = suave[dentro & ~negro]
+    if muestra.size < 100:
+        return 0.0
+    centro = float(np.median(muestra))
+    return (centro - float(np.percentile(muestra, REALCE_LLENO_PCT))) / float(ruido)
 
 
 def quitar_gradiente_polinomio(rgb, devolver_objeto=False):
@@ -2268,13 +2325,31 @@ def ganancia_colores(hsv, colores):
     return ganancia
 
 
-def saturar(rgbf, factor, estrellas=None, factor_estrellas=None, colores=None):
+# Freno de la saturación (3-dic-2026, Norteamérica y Trompa de Elefante): al subirla, los colores que
+# ya estaban bastante saturados llegaban al tope (S = 1) y quedaban morados y rojos chillones, sin
+# matices. Hasta SATURACION_RODILLA la saturación sube igual; por encima se acerca a SATURACION_TOPE
+# sin llegar (S' = R + (T - R)·tanh((S - R) / (T - R))), y nunca queda por debajo de la de partida:
+# solo frena lo que se sube, no apaga lo que ya traía la foto. Lo mismo en static/js/retoque.js.
+SATURACION_RODILLA = 0.45
+SATURACION_TOPE = 0.80
+
+
+def frenar_saturacion(S, S0):
+    """La saturación S (ya multiplicada) con el freno; S0: la de partida. Ver SATURACION_RODILLA."""
+    hueco = SATURACION_TOPE - SATURACION_RODILLA
+    frenada = np.where(S > SATURACION_RODILLA, SATURACION_RODILLA + hueco * np.tanh((S - SATURACION_RODILLA) / hueco), S)
+    return np.maximum(frenada, np.minimum(S, S0)).astype(np.float32)
+
+
+def saturar(rgbf, factor, estrellas=None, factor_estrellas=None, colores=None, freno=True):
     """
     Multiplica la saturación por `factor`; donde `estrellas` (máscara 0..1) vale 1
     se usa `factor_estrellas` en su lugar (None = el mismo), para que los halos
     de las estrellas no hereden la saturación pensada para la nebulosa.
     colores: los del cuentagotas (ver arriba), que multiplican además la
     saturación de los píxeles de su rango; None o vacío = nada.
+    freno: lo que se sube se acerca a SATURACION_TOPE sin llegar a 1 (ajuste
+    «freno_saturacion», de serie sí).
     """
     factor = float(factor)
     fe = factor if factor_estrellas is None or estrellas is None else float(factor_estrellas)
@@ -2284,7 +2359,10 @@ def saturar(rgbf, factor, estrellas=None, factor_estrellas=None, colores=None):
     hsv = cv2.cvtColor(np.clip(rgbf, 0, 1).astype(np.float32), cv2.COLOR_RGB2HSV)   # H 0..360, S y V 0..1
     ganancia = factor if abs(fe - factor) < 1e-3 else factor * (1.0 - estrellas) + fe * estrellas
     selectiva = ganancia_colores(hsv, colores) if hay_colores else None
-    hsv[..., 1] = np.clip(hsv[..., 1] * ganancia, 0, 1)
+    S0 = hsv[..., 1].copy()
+    hsv[..., 1] = np.clip(S0 * ganancia, 0, 1)
+    if freno:
+        hsv[..., 1] = frenar_saturacion(hsv[..., 1], S0)
     if selectiva is not None:
         # El color selectivo, sobre la saturación ya multiplicada por la general: al
         # subir se acerca a 1 sin recortarse (los rojos a tope quedaban planos)
@@ -2518,7 +2596,8 @@ def ajustes_rapidos(f, ajustes, estrellas=None, pequenas=None, fondo=None):
     f = temperatura_color(f, ajustes.get("temperatura", 0.0), fondo=fondo)
     f = brillo_general(f, ajustes.get("brillo", 0.0))
     f = scnr_verde(f, ajustes.get("scnr", 0.8), None if _bool(ajustes.get("scnr_estrellas", True)) else estrellas)
-    f = saturar(f, ajustes.get("saturacion", 1.5), pequenas, ajustes.get("saturacion_estrellas"), colores=ajustes.get("colores"))
+    f = saturar(f, ajustes.get("saturacion", 1.5), pequenas, ajustes.get("saturacion_estrellas"), colores=ajustes.get("colores"),
+                freno=_bool(ajustes.get("freno_saturacion"), True))
     return aplicar_curvas(f, ajustes.get("curvas"))
 
 
@@ -3144,7 +3223,8 @@ def ajustes_rapidos_capas(f, capa, ajustes, fondo=None, peso=None, escala=1.0):
         cielo = brillo_general(np.asarray(fondo, dtype=np.float32).reshape(1, 1, 3), ajustes.get("brillo", 0.0)).reshape(3)
         f = realzar(f, peso, realce, cielo)
     f = scnr_verde(f, ajustes.get("scnr", 0.8))
-    f = saturar(f, ajustes.get("saturacion", 1.5), colores=ajustes.get("colores"))     # el color selectivo, solo en el objeto
+    freno = _bool(ajustes.get("freno_saturacion"), True)
+    f = saturar(f, ajustes.get("saturacion", 1.5), colores=ajustes.get("colores"), freno=freno)     # el color selectivo, solo en el objeto
     try:
         tamano = float(np.clip(float(ajustes.get("tamano_estrellas", TAMANO_ESTRELLAS)), 0, 100)) / 100.0
     except (TypeError, ValueError):
@@ -3155,7 +3235,7 @@ def ajustes_rapidos_capas(f, capa, ajustes, fondo=None, peso=None, escala=1.0):
     if _bool(ajustes.get("scnr_estrellas", True)):
         c = scnr_verde(c, ajustes.get("scnr", 0.8))
     sat_e = ajustes.get("saturacion_estrellas")
-    c = saturar(c, ajustes.get("saturacion", 1.5) if sat_e is None else sat_e)
+    c = saturar(c, ajustes.get("saturacion", 1.5) if sat_e is None else sat_e, freno=freno)
     c = aplicar_curvas(c, ajustes.get("curvas_estrellas"))     # las curvas propias de las estrellas, antes de juntarlas
     out = pantalla(f, c)
     return aplicar_curvas(out, ajustes.get("curvas"))
@@ -3282,16 +3362,32 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
         # 160 px alrededor (2-dic-2026, la del Mago) dejaba un disco con la forma de ese halo
         rejilla = rejilla_gradiente(ajustes, sin_estrellas)
         resto = escala_resto_gradiente(ajustes)
-        if modelo_gradiente(ajustes) == "polinomio":
+        modelo = modelo_gradiente(ajustes)
+        con_rejilla = None
+        if modelo == "automatico" and not sin_estrellas:
+            modelo = "rejilla"          # con las estrellas en la foto no se distingue (MODELOS_GRADIENTE)
+        if modelo == "automatico":
+            # La rejilla y, si lo que deja es un campo lleno de nebulosa, el polinomio (MODELOS_GRADIENTE)
+            con_rejilla = quitar_gradiente(rgb, rejilla=rejilla, devolver_objeto=True, escala_resto=resto)
+            r = lleno_de_nebulosa(con_rejilla[0], escala, float(sigma_fondo_referencia(con_rejilla[0], escala)) * 65535.0)
+            zona = float(con_rejilla[1].mean()) if con_rejilla[1] is not None else 0.0
+            modelo = "polinomio" if r >= GRADIENTE_AUTO_LLENO and zona < GRADIENTE_AUTO_ZONA else "rejilla"
+            log.info("gradiente automático: %s (campo lleno de nebulosa %.2f, objeto en el %.0f %% de las celdas; "
+                     "polinomio desde %.2f y con menos del %.0f %%)", modelo, r, 100 * zona, GRADIENTE_AUTO_LLENO, 100 * GRADIENTE_AUTO_ZONA)
+        _ULTIMO.gradiente = modelo
+        if modelo == "polinomio":
             # Como el ABE de PixInsight (MODELOS_GRADIENTE): la rejilla no cuenta
-            quitar = lambda img, objeto=False: quitar_gradiente_polinomio(img, devolver_objeto=objeto)
+            sin_gradiente, celdas_objeto = quitar_gradiente_polinomio(rgb, devolver_objeto=True)
+        elif con_rejilla is not None:
+            sin_gradiente, celdas_objeto = con_rejilla
         else:
-            quitar = lambda img, objeto=False: quitar_gradiente(img, rejilla=rejilla, devolver_objeto=objeto, escala_resto=resto)
+            sin_gradiente, celdas_objeto = quitar_gradiente(rgb, rejilla=rejilla, devolver_objeto=True, escala_resto=resto)
         if _bool(ajustes.get("ver_fondo_gradiente"), False):
-            sin_gradiente, celdas_objeto = quitar(rgb, True)
             rgb = _fondo_restado(rgb, sin_gradiente, celdas_objeto, escala)
         else:
-            rgb = quitar(rgb)
+            rgb = sin_gradiente
+    else:
+        _ULTIMO.gradiente = None
     # Sin estrellas no se aplana: la rejilla fina ya se lleva las sombras de polvo y el
     # aplanado (pensado para una foto con estrellas) dejaba manchas al guardar (Pacman, 24-oct-2026)
     if ajustes.get("aplanar", False) and not sin_estrellas:

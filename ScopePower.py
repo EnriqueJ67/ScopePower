@@ -7143,7 +7143,7 @@ def galeria_editar_vista(nombre):
         return jsonify({"error": _("No se pudo procesar: {e}", e=e)}), 500
     partes = ("base", "mascaras", "firma", "estrellas", "catalogo", "realce")   # las tres últimas: estrellas aparte, o vacías
     cabecera = {k: len(paquete[k]) for k in partes}
-    cabecera.update(fondo=paquete["fondo"], ancho=paquete["ancho"], alto=paquete["alto"])
+    cabecera.update(fondo=paquete["fondo"], ancho=paquete["ancho"], alto=paquete["alto"], gradiente=paquete.get("gradiente"))
     r = Response(b"".join(paquete[k] for k in partes), mimetype="application/octet-stream")
     r.headers["X-Vista"] = json.dumps(cabecera)
     r.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"

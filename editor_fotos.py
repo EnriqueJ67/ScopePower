@@ -84,7 +84,7 @@ CALIDAD_GUARDADO = 92
 # Claves de procesado que acepta el editor (las del panel del apilado + estirado + scnr)
 CLAVES_FLOAT = ("fondo_objetivo", "compresion", "ruido", "nitidez", "contraste", "saturacion", "saturacion_estrellas", "scnr", "brillo", "temperatura",
                 "tamano_estrellas", "intensidad_estrellas", "compresion_estrellas", "halo_estrellas", "realce")
-CLAVES_BOOL = ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme", "estrellas_aparte", "halo_saturadas")
+CLAVES_BOOL = ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme", "estrellas_aparte", "halo_saturadas", "freno_saturacion")
 ESTIRADOS = ("multiescala", "stf")
 ZOOMS = (0, 25, 50, 75)
 
@@ -260,13 +260,14 @@ def ajustes_desde(datos):
             v = datos[k]
             aj[k] = (str(v).lower() == "true") if not isinstance(v, bool) else v
     aj.setdefault("halo_saturadas", True)       # una foto o un preset de antes del control: se quita
+    aj.setdefault("freno_saturacion", True)     # y con el freno de la saturación (procesado.SATURACION_RODILLA)
     # Avanzado: celdas por lado del modelo del gradiente (0 = la de serie, procesado.rejilla_gradiente)
     try:
         rejilla = int(float(datos.get("rejilla_gradiente", 0) or 0))
     except (TypeError, ValueError):
         rejilla = 0
     aj["rejilla_gradiente"] = min(rejilla, procesado.REJILLAS_GRADIENTE[1]) if rejilla >= procesado.REJILLAS_GRADIENTE[0] else 0
-    # y el modelo: el de serie (rejilla) o un polinomio como el ABE de PixInsight, para comparar
+    # y el modelo: automático (el de serie), la rejilla o un polinomio como el ABE de PixInsight
     aj["modelo_gradiente"] = procesado.modelo_gradiente(datos)
     # y ver el fondo que se resta en vez de la foto: solo para la vista previa, no se guarda
     v = datos.get("ver_fondo_gradiente", False)
@@ -352,8 +353,9 @@ def _ajustes_para_json(aj):
         guardar["colores"] = aj["colores"]
     if aj.get("rejilla_gradiente"):
         guardar["rejilla_gradiente"] = int(aj["rejilla_gradiente"])
-    if aj.get("modelo_gradiente", "rejilla") != "rejilla":
-        guardar["modelo_gradiente"] = aj["modelo_gradiente"]
+    # Siempre, también el automático: el de serie se puede cambiar en el config.ini y la foto
+    # editada sigue con el que se eligió
+    guardar["modelo_gradiente"] = procesado.modelo_gradiente(aj)
     return guardar
 
 
@@ -716,6 +718,7 @@ def vista_previa(nombre, opciones):
         raise ErrorEditor(_("Hay otra vista previa en marcha; espera a que termine"))
     try:
         base, estrellas, pequenas, meta, capa = procesar_foto(nombre, opciones, completa=False, solo_base=True)
+        gradiente = procesado.modelo_gradiente_usado()       # el que eligió el automático, para el editor
         # Con las estrellas aparte, `pequenas` es el peso del realce: el cielo es donde no hay objeto
         fondo = procesado.fondo_cielo(base, pequenas if capa is not None else None)
         base = _reducir(base, ANCHO_PREVIEW)
@@ -745,7 +748,8 @@ def vista_previa(nombre, opciones):
         if not (ok1 and ok2 and ok3):
             raise ErrorEditor(_("No se pudo codificar la vista previa"))
         return {"base": jpg.tobytes(), "mascaras": png_m.tobytes(), "firma": png_f.tobytes(), "estrellas": jpg_capa,
-                "catalogo": catalogo, "realce": png_realce, "fondo": [round(float(v), 5) for v in fondo], "ancho": int(ancho), "alto": int(alto)}
+                "catalogo": catalogo, "realce": png_realce, "fondo": [round(float(v), 5) for v in fondo], "ancho": int(ancho), "alto": int(alto),
+                "gradiente": gradiente}
     finally:
         _lock_preview.release()
 
