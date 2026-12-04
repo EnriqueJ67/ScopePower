@@ -3,6 +3,18 @@
 Formato: una entrada por versión, con lo nuevo, lo cambiado y lo arreglado. Las fechas son del
 día de la release. El número de versión vive en `version.py`.
 
+## 1.9.1 · 2026-12-04
+
+Revisión de la 1.9.0: el editor de la galería abre al momento las fotos ya editadas.
+
+- Cambiado: al abrir una foto ya editada, el editor enseñaba el «Original» del apilado y procesaba otra vez
+  la vista previa para llegar a lo que ya estaba guardado (17 s o más en un mini PC). Ahora abre con la foto
+  tal como está en la galería y, si nada ha cambiado, sin volver a procesar: con el Mago, de unos 10 s a
+  1,4 s. El original se pide al tocar «Original». La vista previa procesada se guarda en
+  `static/fotos/vistas/` (como mucho 80 ficheros de ~1 MB) y se rehace sola si cambia la foto, un ajuste
+  que procesa el PC o la versión de la app; los ajustes que aplica la tablet (brillo, color, curvas,
+  realce, freno de la saturación…) no obligan a procesar otra vez.
+
 ## 1.9.0 · 2026-12-04
 
 Nebulosas y galaxias débiles mucho mejor reveladas en el editor, y aviso de versión nueva en el Inicio.
