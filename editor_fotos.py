@@ -53,6 +53,7 @@ import shutil
 import logging
 import tempfile
 import threading
+import configparser
 from datetime import datetime
 
 import numpy as np
@@ -63,6 +64,7 @@ from unidecode import unidecode
 import firma
 import procesado
 import cometa
+import cosmetica
 import estrellas_aparte
 from idioma import _
 
@@ -83,8 +85,8 @@ CALIDAD_GUARDADO = 92
 
 # Claves de procesado que acepta el editor (las del panel del apilado + estirado + scnr)
 CLAVES_FLOAT = ("fondo_objetivo", "compresion", "ruido", "nitidez", "contraste", "saturacion", "saturacion_estrellas", "scnr", "brillo", "temperatura",
-                "tamano_estrellas", "intensidad_estrellas", "compresion_estrellas", "halo_estrellas")
-CLAVES_BOOL = ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme", "estrellas_aparte")
+                "tamano_estrellas", "intensidad_estrellas", "compresion_estrellas", "halo_estrellas", "realce")
+CLAVES_BOOL = ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme", "estrellas_aparte", "halo_saturadas", "freno_saturacion")
 ESTIRADOS = ("multiescala", "stf")
 ZOOMS = (0, 25, 50, 75)
 
@@ -92,20 +94,22 @@ ZOOMS = (0, 25, 50, 75)
 # (static/js/retoque.js) o solo cambian la firma, que se pinta aparte. Los demás la cambian y
 # piden procesar de nuevo. herramientas/probar_editor_vista.py comprueba que la base no depende
 # de ninguno de estos.
-CLAVES_NAVEGADOR = ("brillo", "temperatura", "saturacion", "saturacion_estrellas", "scnr", "scnr_estrellas",
-                    "tamano_estrellas", "halo_estrellas", "curvas", "curvas_estrellas", "colores", "firma")
+CLAVES_NAVEGADOR = ("brillo", "temperatura", "saturacion", "saturacion_estrellas", "scnr", "scnr_estrellas", "freno_saturacion",
+                    "tamano_estrellas", "halo_estrellas", "curvas", "curvas_estrellas", "colores", "firma", "realce")
 VISTAS_GUARDADAS = 80       # cuántas vistas previas se conservan en disco (hasta dos por foto, ~1 MB cada una)
 
 EDICION = {"en_curso": False, "mensaje": "", "ok": None, "archivo": "", "nombre_nuevo": ""}
 _lock_preview = threading.Lock()
 _lock_cubo = threading.Lock()
-_cache_cubo = {"ruta": None, "mtime": None, "cubo": None, "n": 0, "exposicion": 0.0, "zona": None, "balance": None}
+_cache_cubo = {"ruta": None, "mtime": None, "cubo": None, "n": 0, "exposicion": 0.0, "zona": None, "balance": None,
+               "defectos": None}     # lo que encontró cosmetica.analizar_apilado, para tapar lo mismo en las capas
 _lock_norte = threading.Lock()
 _cache_norte = {}      # (ruta_fits, mtime) -> (giro, espejo) que dejan el norte arriba y el este a la izquierda
 _lock_compuesto = threading.Lock()
 _cache_compuesto = {"clave": None, "cubo": None}
 _lock_capas = threading.Lock()
-_cache_capas = {"ruta": None, "mtime": None, "capas": None}     # (objeto, estrellas) de estrellas_aparte.cargar_capas
+_cache_capas = {"ruta": None, "mtime": None, "capas": None,     # (objeto, estrellas) de estrellas_aparte.cargar_capas
+                "sin_halos": None}      # el objeto sin el halo de las estrellas saturadas (se hace la primera vez que se pide)
 
 
 class ErrorEditor(Exception):
@@ -233,6 +237,8 @@ def info_foto(nombre):
         "editada": bool(meta.get("editada")),
         "ajustes": completos,
         "estilos": procesado.ESTILOS,
+        # Rejilla del gradiente de serie, con las estrellas aparte y con ellas en la foto
+        "rejilla_serie": {"aparte": procesado.REJILLA_SIN_ESTRELLAS, "juntas": procesado.REJILLA_CON_ESTRELLAS},
         "fits": hdr,
     }
 
@@ -263,6 +269,19 @@ def ajustes_desde(datos):
         if k in datos:
             v = datos[k]
             aj[k] = (str(v).lower() == "true") if not isinstance(v, bool) else v
+    aj.setdefault("halo_saturadas", True)       # una foto o un preset de antes del control: se quita
+    aj.setdefault("freno_saturacion", True)     # y con el freno de la saturación (procesado.SATURACION_RODILLA)
+    # Avanzado: celdas por lado del modelo del gradiente (0 = la de serie, procesado.rejilla_gradiente)
+    try:
+        rejilla = int(float(datos.get("rejilla_gradiente", 0) or 0))
+    except (TypeError, ValueError):
+        rejilla = 0
+    aj["rejilla_gradiente"] = min(rejilla, procesado.REJILLAS_GRADIENTE[1]) if rejilla >= procesado.REJILLAS_GRADIENTE[0] else 0
+    # y el modelo: automático (el de serie), la rejilla o un polinomio de grado 4
+    aj["modelo_gradiente"] = procesado.modelo_gradiente(datos)
+    # y ver el fondo que se resta en vez de la foto: solo para la vista previa, no se guarda
+    v = datos.get("ver_fondo_gradiente", False)
+    aj["ver_fondo_gradiente"] = (str(v).lower() == "true") if not isinstance(v, bool) else v
     estirado = str(datos.get("estirado", "multiescala")).lower()
     aj["estirado"] = estirado if estirado in ESTIRADOS else "multiescala"
     try:
@@ -342,16 +361,65 @@ def _ajustes_para_json(aj):
         guardar["curvas_estrellas"] = aj["curvas_estrellas"]
     if aj.get("colores"):
         guardar["colores"] = aj["colores"]
+    if aj.get("rejilla_gradiente"):
+        guardar["rejilla_gradiente"] = int(aj["rejilla_gradiente"])
+    # Siempre, también el automático: el de serie se puede cambiar en el config.ini y la foto
+    # editada sigue con el que se eligió
+    guardar["modelo_gradiente"] = procesado.modelo_gradiente(aj)
     return guardar
 
 
 # ── Procesado ───────────────────────────────────────────────────────────────
+def _limpieza_activa():
+    """[Apilado] correccion_cosmetica: la misma clave que la corrección al apilar."""
+    try:
+        cfg = configparser.ConfigParser()
+        cfg.read("config.ini", encoding="utf-8")
+        return cfg.get("Apilado", "correccion_cosmetica", fallback="true").strip().lower() in ("1", "true", "si", "sí", "yes")
+    except Exception:
+        return True
+
+
+def _limpiar_apilado(cubo, zona, ruta_fits):
+    """
+    (cubo limpio, defectos) con cosmetica.analizar_apilado y aplicar_apilado; el cubo
+    tal cual y None con la corrección cosmética apagada o si algo falla (un apilado
+    con defectos se puede editar; uno que no carga, no).
+    """
+    if not _limpieza_activa():
+        return cubo, None
+    try:
+        defectos = cosmetica.analizar_apilado(cubo, zona or procesado.zona_automatica(cubo))
+        limpio = cosmetica.aplicar_apilado(cubo, defectos)
+    except Exception:
+        log.exception("No se pudo limpiar el apilado %s", os.path.basename(ruta_fits))
+        return cubo, None
+    picos, bordes = defectos["picos"], defectos["bordes"]
+    if picos or any(bordes):
+        log.info("%s: %d picos de un solo canal tapados (R %d, G %d, B %d) y %d bordes de una sola foto",
+                 os.path.basename(ruta_fits), len(picos), *[sum(1 for p in picos if p[2] == k) for k in range(3)],
+                 sum(bordes))
+    return limpio, defectos
+
+
+def _defectos_de(ruta_fits):
+    """Lo que cosmetica.analizar_apilado encontró en el FITS (se carga si no es el que está en memoria); None si nada."""
+    try:
+        cargar_cubo(ruta_fits)
+    except ErrorEditor:
+        return None
+    with _lock_cubo:
+        return _cache_cubo["defectos"] if _cache_cubo["ruta"] == ruta_fits else None
+
+
 def cargar_cubo(ruta_fits):
     """
     Cubo lineal float32 (3, H, W) del FITS apilado con NSTACK, exposición por foto,
     zona cubierta y balance de color de sus estrellas (procesado.balance_estrellas,
     medido a campo completo). Se guarda el último en memoria (108 MB en 3008×3008):
     mover un deslizador no debe volver a leer el fichero del disco.
+    El cubo sale ya sin los picos de un solo canal ni las tiras del borde que
+    llevan los apilados antiguos (cosmetica.analizar_apilado); el FITS no se toca.
     """
     with _lock_cubo:
         try:
@@ -371,8 +439,9 @@ def cargar_cubo(ruta_fits):
                 n, exposicion = firma.fotos_de_cabecera(h)        # en un mosaico, de todas las teselas
                 zona = procesado.leer_zona(h)
                 cubo = np.ascontiguousarray(cubo)
+                cubo, defectos = _limpiar_apilado(cubo, zona, ruta_fits)
                 c.update({"ruta": ruta_fits, "mtime": mtime, "cubo": cubo, "n": n or 1,
-                          "exposicion": float(exposicion), "zona": zona,
+                          "exposicion": float(exposicion), "zona": zona, "defectos": defectos,
                           "balance": procesado.balance_estrellas(cubo, zona)})
         return c["cubo"], c["n"], c["exposicion"], c["zona"], c["balance"]
 
@@ -418,11 +487,15 @@ def cargar_cubo_compuesto(pareja, radio, progreso=None):
         return _cache_compuesto["cubo"], n, exposicion, _cache_compuesto["zona"], balance
 
 
-def cargar_capas(ruta_fits):
+def cargar_capas(ruta_fits, sin_halos=False):
     """
     (objeto, estrellas) de estrellas_aparte.cargar_capas para el FITS, o None si
     aún no están separadas. La última pareja se queda en memoria (160 MB en
     3008×3008): cambiar un deslizador no debe releerla del disco.
+    sin_halos: el objeto sin el halo que las estrellas saturadas dejan en la capa
+    sin estrellas (procesado.quitar_halos_saturadas); también se guarda.
+    Las capas salen del FITS tal como está en el disco, así que llevan sus mismos
+    picos de un solo canal y bordes: se tapan aquí igual que en cargar_cubo.
     """
     with _lock_capas:
         if not estrellas_aparte.hay_capas(ruta_fits):
@@ -430,8 +503,25 @@ def cargar_capas(ruta_fits):
         mtime = os.path.getmtime(estrellas_aparte.rutas_capas(ruta_fits)[0])
         c = _cache_capas
         if c["ruta"] != ruta_fits or c["mtime"] != mtime or c["capas"] is None:
-            c.update({"ruta": ruta_fits, "mtime": mtime, "capas": estrellas_aparte.cargar_capas(ruta_fits)})
-        return c["capas"]
+            capas = estrellas_aparte.cargar_capas(ruta_fits)
+            defectos = _defectos_de(ruta_fits) if capas is not None else None
+            if defectos:
+                try:
+                    capas = tuple(cosmetica.aplicar_apilado(capa, defectos) for capa in capas)
+                except Exception:
+                    log.exception("No se pudieron limpiar las capas de %s", os.path.basename(ruta_fits))
+            c.update({"ruta": ruta_fits, "mtime": mtime, "capas": capas, "sin_halos": None})
+        if not sin_halos or c["capas"] is None:
+            return c["capas"]
+        if c["sin_halos"] is None:
+            try:
+                c["sin_halos"], n = procesado.quitar_halos_saturadas(c["capas"][0], c["capas"][1])
+                if n:
+                    log.info("%s: halo de %d estrellas saturadas restado de la capa sin estrellas", os.path.basename(ruta_fits), n)
+            except Exception:
+                log.exception("No se pudieron quitar los halos de las estrellas saturadas de %s", os.path.basename(ruta_fits))
+                c["sin_halos"] = c["capas"][0]
+        return c["sin_halos"], c["capas"][1]
 
 
 def separar_estrellas(nombre):
@@ -493,13 +583,16 @@ def procesar_foto(nombre, opciones, completa=False, progreso=None, solo_base=Fal
     (base RGB float32 [0, 1], estrellas, pequenas, meta, capa), sin firmar: es lo
     que la vista previa manda al navegador para que haga él los ajustes rápidos.
     `capa` es la capa de estrellas estirada (float32 [0, 1]) con las estrellas
-    aparte, y None si no. Con estrellas aparte pedidas y la foto sin separar
+    aparte, y None si no; con ella, `pequenas` es el peso del realce del objeto
+    (el mapa de dónde hay objeto de procesado.procesar_capas). Con estrellas aparte pedidas y la foto sin separar
     todavía, ErrorEditor (la web lanza antes la separación).
     """
     base, ruta_jpg, ruta_fits, __ = rutas(nombre)
     if not os.path.isfile(ruta_fits):
         raise ErrorEditor(_("Esta foto no tiene FITS guardado; no se puede reprocesar"))
     aj = ajustes_desde(opciones)
+    if not solo_base:
+        aj["ver_fondo_gradiente"] = False       # solo se mira en la vista previa: la foto que se guarda es la foto
     objeto = _objeto_pedido(nombre, opciones)
     # Cometa: la pareja de apilados permite procesar el otro o la composición de los dos
     pareja = pareja_cometa(nombre)
@@ -524,7 +617,7 @@ def procesar_foto(nombre, opciones, completa=False, progreso=None, solo_base=Fal
     capas = None
     apilado_propio = "" if pareja is None else ("cometa" if pareja["es_nucleo"] else "estrellas")
     if aj["estrellas_aparte"] and aj["composicion"] == apilado_propio:
-        capas = cargar_capas(ruta_fits)
+        capas = cargar_capas(ruta_fits, sin_halos=bool(aj.get("halo_saturadas", True)))
         if capas is None:
             raise ErrorEditor(_("Las estrellas de esta foto aún no están separadas"))
     else:
@@ -537,10 +630,12 @@ def procesar_foto(nombre, opciones, completa=False, progreso=None, solo_base=Fal
         objeto_cubo, __ = procesado.girar_campo(capas[0], fraccion, aj.get("giro", 0.0), zona_capas, **encuadre)
         capa_U, __ = procesado.girar_campo(capas[1], fraccion, aj.get("giro", 0.0), zona_capas, **encuadre)
         if solo_base:
-            base, capa, mascara = procesado.procesar_capas(objeto_cubo, capa_U, n, aj, escala=escala, progreso=progreso,
-                                                           balance=balance, solo_base=True)
+            base, capa, mascara, peso = procesado.procesar_capas(objeto_cubo, capa_U, n, aj, escala=escala, progreso=progreso,
+                                                                 balance=balance, solo_base=True)
             meta["ajustes"] = _ajustes_para_json(aj)
-            return base, mascara, mascara, meta, capa
+            # Con capas las máscaras de estrellas no hacen falta (cada capa lleva lo suyo): en su
+            # sitio va el peso del realce del objeto, que el navegador necesita para hacerlo él
+            return base, mascara, peso, meta, capa
         rgb8 = procesado.procesar_capas(objeto_cubo, capa_U, n, aj, escala=escala, progreso=progreso, balance=balance)
     else:
         recorte, __ = procesado.girar_campo(cubo, fraccion, aj.get("giro", 0.0), zona, **encuadre)
@@ -672,7 +767,7 @@ def _clave_vista(nombre, aj):
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()
 
 
-_PARTES_VISTA = ("base", "mascaras", "estrellas", "catalogo")
+_PARTES_VISTA = ("base", "mascaras", "estrellas", "catalogo", "realce")
 
 
 def _clave_de_fichero(ruta):
@@ -704,7 +799,7 @@ def _leer_vista(ruta, clave):
         if any(len(paquete[k]) != int(cab[k]) for k in _PARTES_VISTA):
             return None
         paquete.update(fondo=cab["fondo"], ancho=int(cab["ancho"]), alto=int(cab["alto"]),
-                       n_fotos=cab["n_fotos"], exposicion=cab["exposicion"])
+                       n_fotos=cab["n_fotos"], exposicion=cab["exposicion"], gradiente=cab.get("gradiente"))
         return paquete
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -716,7 +811,7 @@ def _guardar_vista(nombre, clave, paquete, meta):
     try:
         os.makedirs(os.path.dirname(ruta), exist_ok=True)
         cab = {"clave": clave, "fondo": paquete["fondo"], "ancho": paquete["ancho"], "alto": paquete["alto"],
-               "n_fotos": meta.get("n_fotos", 0), "exposicion": meta.get("exposicion", 0)}
+               "n_fotos": meta.get("n_fotos", 0), "exposicion": meta.get("exposicion", 0), "gradiente": paquete.get("gradiente")}
         cab.update({k: len(paquete[k]) for k in _PARTES_VISTA})
         with open(ruta + ".tmp", "wb") as f:
             f.write(json.dumps(cab).encode("utf-8") + b"\n")
@@ -774,9 +869,10 @@ def vista_previa(nombre, opciones):
     todo con el lado mayor a ANCHO_PREVIEW. Con las estrellas aparte, además
     "estrellas" (JPEG de la capa de estrellas sobre negro, del tamaño de la base)
     y "catalogo" (procesado.catalogo_estrellas de esa capa, para que el navegador
-    pinte las estrellas reducidas, empaquetar_catalogo); b"" los dos si no. Solo
-    una a la vez. "guardada" dice si el paquete es el de la última vez, leído del
-    disco sin procesar (ver _clave_vista).
+    pinte las estrellas reducidas, empaquetar_catalogo) y "realce" (PNG gris con el
+    peso del realce del objeto, procesado.peso_objeto, a la mitad del tamaño de la
+    base); b"" los tres si no. Solo una a la vez. "guardada" dice si el paquete es
+    el de la última vez, leído del disco sin procesar (ver _clave_vista).
     """
     if not _lock_preview.acquire(blocking=False):
         raise ErrorEditor(_("Hay otra vista previa en marcha; espera a que termine"))
@@ -792,11 +888,19 @@ def vista_previa(nombre, opciones):
                 paquete.update(firma=png_f.tobytes(), guardada=True)
                 return paquete
         base, estrellas, pequenas, meta, capa = procesar_foto(nombre, opciones, completa=False, solo_base=True)
-        fondo = procesado.fondo_cielo(base)
+        gradiente = procesado.modelo_gradiente_usado()       # el que eligió el automático, para el editor
+        # Con las estrellas aparte, `pequenas` es el peso del realce: el cielo es donde no hay objeto
+        fondo = procesado.fondo_cielo(base, pequenas if capa is not None else None)
         base = _reducir(base, ANCHO_PREVIEW)
         alto, ancho = base.shape[:2]
-        jpg_capa = catalogo = b""
+        jpg_capa = catalogo = png_realce = b""
         if capa is not None:
+            # El peso del realce: suave, así que basta la mitad del lado; en 8 bits, no en 16
+            # niveles como las máscaras (multiplica la ganancia y se verían los escalones)
+            peso8 = np.clip(_reducir(pequenas, ANCHO_PREVIEW // 2) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+            ok, png_realce = cv2.imencode(".png", peso8, [cv2.IMWRITE_PNG_COMPRESSION, 6])
+            png_realce = png_realce.tobytes() if ok else b""
+            pequenas = estrellas
             capa = _reducir(capa, ANCHO_PREVIEW)
             capa8 = np.clip(capa * 255.0 + 0.5, 0, 255).astype(np.uint8)
             ok, jpg_capa = cv2.imencode(".jpg", cv2.cvtColor(capa8, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, CALIDAD_PREVIEW])
@@ -814,8 +918,8 @@ def vista_previa(nombre, opciones):
         if not (ok1 and ok2 and ok3):
             raise ErrorEditor(_("No se pudo codificar la vista previa"))
         paquete = {"base": jpg.tobytes(), "mascaras": png_m.tobytes(), "firma": png_f.tobytes(), "estrellas": jpg_capa,
-                   "catalogo": catalogo, "fondo": [round(float(v), 5) for v in fondo], "ancho": int(ancho), "alto": int(alto),
-                   "guardada": False}
+                   "catalogo": catalogo, "realce": png_realce, "fondo": [round(float(v), 5) for v in fondo],
+                   "ancho": int(ancho), "alto": int(alto), "guardada": False, "gradiente": gradiente}
         _guardar_vista(nombre, clave, paquete, meta)
         # Si es la de los ajustes con que la foto está guardada (la que se pide al abrirla),
         # se aparta también: tras actualizar la app, la primera apertura la rehace una vez

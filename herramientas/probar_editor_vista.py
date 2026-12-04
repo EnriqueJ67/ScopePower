@@ -100,7 +100,7 @@ AJUSTES = {"estilo": "seestar", "estirado": "multiescala", "zoom": 0, "ruido": 0
 # Un valor distinto del de serie para cada ajuste que aplica el navegador
 OTROS_NAVEGADOR = {
     "brillo": 0.3, "temperatura": 0.4, "saturacion": 1.8, "saturacion_estrellas": 0.3, "scnr": 0.9,
-    "scnr_estrellas": True, "tamano_estrellas": 30.0, "halo_estrellas": 0.8, "firma": False,
+    "scnr_estrellas": True, "freno_saturacion": False, "tamano_estrellas": 30.0, "halo_estrellas": 0.8, "firma": False, "realce": 0.5,
     "curvas": {"rgb": [[0, 0], [0.4, 0.6], [1, 1]]}, "curvas_estrellas": {"r": [[0, 0], [0.5, 0.3], [1, 1]]},
     "colores": [{"tono": 20.0, "croma": 0.3, "anchura": 40.0, "saturacion": 2.0}],
 }
@@ -116,7 +116,7 @@ def prueba_guardada():
     segunda = editor_fotos.vista_previa(NOMBRE, AJUSTES)
     t_guardada = time.time() - t0
     comprobar(segunda["guardada"] is True, "la segunda es la guardada")
-    iguales = all(primera[k] == segunda[k] for k in ("base", "mascaras", "estrellas", "catalogo", "fondo", "ancho", "alto"))
+    iguales = all(primera[k] == segunda[k] for k in ("base", "mascaras", "estrellas", "catalogo", "realce", "fondo", "ancho", "alto"))
     comprobar(iguales and len(segunda["firma"]) > 0, "con la misma base, las mismas máscaras y su firma")
     comprobar(t_guardada < t_procesar, f"y tarda menos ({t_guardada:.2f} s frente a {t_procesar:.2f} s)")
     return primera

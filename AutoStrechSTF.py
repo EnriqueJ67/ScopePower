@@ -90,7 +90,7 @@ def miniatura_cfa_rgb(cfa, patron="RGGB", ancho=600):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-#  STF (auto-stretch estilo PixInsight)
+#  STF (auto-stretch clásico)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def calcular_parametros_stf(data, clipping=0.0005, target_median=0.25):
@@ -130,7 +130,7 @@ def aplicar_parametros_stf(data, black_val, white_val, gamma):
 
 def stf_auto_stretch(data, clipping=0.0005, target_median=0.25):
     """
-    Emula un auto-stretch similar a la STF de PixInsight en una imagen monocromática.
+    Auto-stretch clásico (STF: sombras y medios desde la mediana y el MAD) de una imagen monocromática.
 
     Parámetros:
       data          : Array 2D (un canal de la imagen).
@@ -165,7 +165,7 @@ def apply_stf_color(imagen, clipping=0.001800, target_median=0.10, output_8bit=T
                     linked=True, neutralizar=True):
     """
      clipping=0.0018, target_median=0.10 OK
-    Aplica un auto-stretch similar a STF de PixInsight a una imagen.
+    Aplica el auto-stretch clásico (STF) a una imagen.
 
     Parámetros:
       imagen        : Puede ser una ruta a un archivo FITS o un array de imagen.

@@ -5,7 +5,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: ScopePower 1.8.1\n"
+"Project-Id-Version: ScopePower 1.9.0\n"
 "Report-Msgid-Bugs-To: https://github.com/EnriqueJ67/ScopePower/issues\n"
 "POT-Creation-Date: 2026-10-15 00:00+0009\n"
 "PO-Revision-Date: 2026-10-15 00:00+0009\n"
@@ -663,6 +663,14 @@ msgstr ""
 msgid "Al llegar a un objeto con GoTo, el móvil lee su descripción (sin Internet, solo los del catálogo)"
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Al separar las estrellas, el resplandor de las más brillantes (las saturadas) se queda en la capa del objeto y sale como una bola de color, casi siempre azul, alrededor de la estrella. Con la casilla marcada se le resta a cada una. Desmárcala si alrededor de las estrellas brillantes hay nebulosa de verdad, como en las Pléyades."
+msgstr ""
+
+#: templates/editar_foto.html
+msgid "Al subir la saturación, los colores que ya estaban bastante saturados se acercan poco a poco a un tope en vez de llegar a la saturación total, donde los morados y los rojos quedan chillones y sin matices. Los colores suaves suben igual. Nunca quita color a lo que ya traía la foto."
+msgstr ""
+
 #. js
 #: templates/apilado.html
 msgid "Alargamiento"
@@ -1170,6 +1178,15 @@ msgstr ""
 
 #: templates/editar_dia.html
 msgid "Automática (según la montura)"
+msgstr ""
+
+#. js
+#: templates/editar_foto.html
+msgid "Automática ({n} × {n})"
+msgstr ""
+
+#: templates/editar_foto.html
+msgid "Automático"
 msgstr ""
 
 #: templates/luna_3d.html
@@ -3319,6 +3336,10 @@ msgstr ""
 msgid "El flat corrige el viñeteo y las sombras de polvo del sensor. Se hace fotografiando una superficie uniformemente iluminada. La exposición se ajusta sola."
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "El gradiente se quita con un modelo del fondo del cielo hecho con una rejilla de celdas. «Automática» pone la que mejor ha ido en las pruebas: más fina con las estrellas aparte, más gruesa con ellas en la foto. Más celdas dejan más plano el cielo de alrededor del objeto, porque el modelo sigue cosas más pequeñas (sombras de polvo, restos del viñeteo); menos celdas lo dejan más suave. La zona que se toma por objeto es la misma con cualquier rejilla: ahí el modelo sale del cielo de alrededor."
+msgstr ""
+
 #: ScopePower.py
 msgid "El guiado es para el Sol o la Luna, con «Sol, Luna y paisaje» en Cámara."
 msgstr ""
@@ -3910,6 +3931,11 @@ msgstr ""
 msgid "En la constelación del Cochero. Asociada a una cabra en la mitología romana."
 msgstr ""
 
+#. js
+#: templates/editar_foto.html
+msgid "En la última vista previa ha usado {modelo}"
+msgstr ""
+
 #: templates/editar_dia.html templates/timelapse.html
 msgid "En pasos de cámara (EV): 0 deja lo más brillante justo en el blanco; a la izquierda más oscuro, a la derecha más claro."
 msgstr ""
@@ -4045,6 +4071,10 @@ msgstr ""
 
 #: templates/editar_foto.html
 msgid "Enseña en color lo que entra en el rango y en gris lo demás; solo en pantalla, no se guarda"
+msgstr ""
+
+#: templates/editar_foto.html
+msgid "Enseña lo que el modelo del gradiente quita, ampliado 3 veces, con una línea clara alrededor de lo que se toma por objeto. Si ahí se ve la nebulosa, el modelo se la está llevando: prueba con otra rejilla. Para verlo sin estrellas, baja «Tamaño de las estrellas» a 0. Solo es para mirar: la foto se guarda siempre normal."
 msgstr ""
 
 #. js
@@ -5232,6 +5262,10 @@ msgstr ""
 
 #: templates/publico/planetario.html
 msgid "Fotos sobre el cielo"
+msgstr ""
+
+#: templates/editar_foto.html
+msgid "Frenar los colores chillones"
 msgstr ""
 
 #. js
@@ -6761,7 +6795,7 @@ msgid "MP4 (para ver)"
 msgstr ""
 
 #: templates/apilado.html templates/editar_foto.html
-msgid "MTF (PixInsight): aún más pegada"
+msgid "MTF: aún más pegada"
 msgstr ""
 
 #. js
@@ -6928,6 +6962,10 @@ msgstr ""
 #. js
 #: templates/home.html
 msgid "Modelo de apuntado por plate solving"
+msgstr ""
+
+#: templates/editar_foto.html
+msgid "Modelo del gradiente"
 msgstr ""
 
 #: foto_continua.py templates/imagen.html
@@ -7313,7 +7351,7 @@ msgid "Nebulosas planetarias"
 msgstr ""
 
 #: templates/configuracion.html
-msgid "Necesita Internet (en casa, no en el campo); no hace falta instalar nada más ni tener cuenta en GitHub. Solo consulta GitHub al pulsar «Comprobar». Al actualizar, ScopePower descarga la versión nueva, se cierra, la instala (con sus dependencias, si han cambiado) y vuelve a arrancar solo: alrededor de un minuto, o varios si cambian las dependencias. Antes guarda la versión que había en la carpeta <code>_backup</code>: si algo falla la deja como estaba, y «Volver a la anterior» deshace la actualización. No toca config.ini, secretos.ini, las calibraciones, las capturas ni la galería. Lo mismo a mano: <code>actualizar_desde_github.bat</code> en la carpeta de ScopePower."
+msgid "Necesita Internet (en casa, no en el campo); no hace falta instalar nada más ni tener cuenta en GitHub. Consulta GitHub al pulsar «Comprobar» y, si hay Internet, también sola al arrancar y cada 6 horas para avisar en el Inicio de una versión nueva (se apaga con <code>comprobar_actualizaciones = false</code> en config.ini). Al actualizar, ScopePower descarga la versión nueva, se cierra, la instala (con sus dependencias, si han cambiado) y vuelve a arrancar solo: alrededor de un minuto, o varios si cambian las dependencias. Antes guarda la versión que había en la carpeta <code>_backup</code>: si algo falla la deja como estaba, y «Volver a la anterior» deshace la actualización. No toca config.ini, secretos.ini, las calibraciones, las capturas ni la galería. Lo mismo a mano: <code>actualizar_desde_github.bat</code> en la carpeta de ScopePower."
 msgstr ""
 
 #. js
@@ -8668,6 +8706,10 @@ msgstr ""
 msgid "Plutón"
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Polinomio de grado 4"
+msgstr ""
+
 #: pausa_darks.py
 msgid "Pon la tapa del telescopio y pulsa «Tapa puesta»"
 msgstr ""
@@ -9115,6 +9157,10 @@ msgstr ""
 msgid "Quitar dominante verde (SCNR)"
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Quitar el halo de las estrellas saturadas"
+msgstr ""
+
 #. js
 #: templates/imagen.html
 msgid "Quitar el puntero"
@@ -9201,6 +9247,10 @@ msgstr ""
 
 #: apilado_video.py
 msgid "Reafinando {nombre}..."
+msgstr ""
+
+#: templates/editar_foto.html
+msgid "Realce del objeto"
 msgstr ""
 
 #: templates/editar_dia.html templates/timelapse.html
@@ -9368,8 +9418,16 @@ msgstr ""
 msgid "Reinicio de ScopePower"
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Rejilla (ScopePower)"
+msgstr ""
+
 #: guia.py
 msgid "Rejilla de {f} × {c}: cubre {w}° × {h}°"
+msgstr ""
+
+#: templates/editar_foto.html
+msgid "Rejilla del gradiente"
 msgstr ""
 
 #: templates/seguimiento.html
@@ -10453,6 +10511,10 @@ msgstr ""
 msgid "Sube la montura"
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Sube lo más débil de la nebulosa o la galaxia, la parte exterior que el estirado deja pegada al fondo, sin tocar las estrellas ni el cielo. 0 = nada; a la derecha, más. Lo brillante casi no cambia. Solo con las estrellas aparte."
+msgstr ""
+
 #: templates/control.html
 msgid "Sur"
 msgstr ""
@@ -10645,6 +10707,11 @@ msgstr ""
 
 #: static/js/guia.js
 msgid "Tienes a medias: {actividad}, paso {n} de {total}."
+msgstr ""
+
+#. js
+#: templates/home.html
+msgid "Tienes la {instalada}. Abre Configuración para ver qué trae y actualizar."
 msgstr ""
 
 #: templates/_guia.html templates/galeria.html templates/imagen.html
@@ -11188,6 +11255,10 @@ msgstr ""
 msgid "Ver"
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Ver el fondo que se resta en vez de la foto"
+msgstr ""
+
 #: static/js/mosaico.js
 msgid "Ver el mosaico en el visor"
 msgstr ""
@@ -11285,6 +11356,11 @@ msgstr ""
 #. js
 #: guia.py
 msgid "Ver, editar y compartir tus fotos"
+msgstr ""
+
+#. js
+#: templates/home.html
+msgid "Versión {version} disponible: actualizar"
 msgstr ""
 
 #: templates/_asistente.html
@@ -12245,6 +12321,11 @@ msgid "el paisaje"
 msgstr ""
 
 #. js
+#: templates/editar_foto.html
+msgid "el polinomio (campo lleno de nebulosa)"
+msgstr ""
+
+#. js
 #: static/publico/galeria_publica.js templates/galeria.html
 #, python-format
 msgid "el radio difiere de la efeméride un {m} % de media"
@@ -12763,6 +12844,11 @@ msgstr ""
 #: templates/luna_3d.html
 #, python-format
 msgid "la otra foto rellena el {p} % del disco"
+msgstr ""
+
+#. js
+#: templates/editar_foto.html
+msgid "la rejilla"
 msgstr ""
 
 #: mosaico.py
@@ -14468,6 +14554,11 @@ msgid "{n} ya estaban"
 msgstr ""
 
 #. js
+#: templates/editar_foto.html
+msgid "{n} × {n} celdas de unos {px} px"
+msgstr ""
+
+#. js
 #: templates/imagen.html
 msgid "{n} ángulo"
 msgid_plural "{n} ángulos"
@@ -14759,6 +14850,10 @@ msgstr ""
 
 #: templates/_asistente.html
 msgid "«Configurar el driver en el PC» abre el selector de ASCOM <b>en la pantalla del PC</b>: con su botón <i>Properties</i> se elige el puerto COM, la dirección IP o el modelo. Úsalo solo si estás delante del PC; el asistente espera hasta que cierres esa ventana."
+msgstr ""
+
+#: templates/editar_foto.html
+msgid "«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. «Automático» usa el polinomio cuando la foto es un campo lleno de nebulosa y la rejilla en las demás; solo lo distingue con las estrellas aparte, y con ellas en la foto usa la rejilla. El de serie se cambia en config.ini ([Procesado] modelo_gradiente)."
 msgstr ""
 
 #: editor_fotos.py

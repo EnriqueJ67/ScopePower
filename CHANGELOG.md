@@ -3,6 +3,35 @@
 Formato: una entrada por versión, con lo nuevo, lo cambiado y lo arreglado. Las fechas son del
 día de la release. El número de versión vive en `version.py`.
 
+## 1.9.0 · 2026-12-04
+
+Nebulosas y galaxias débiles mucho mejor reveladas en el editor, y aviso de versión nueva en el Inicio.
+
+- Nuevo: el Inicio enseña la versión instalada y, si hay Internet y una versión más reciente publicada, un
+  aviso «Versión X disponible: actualizar». Al pulsarlo se abre Configuración con lo que trae y el botón para
+  actualizar. La app lo consulta sola al arrancar y cada 6 horas; sin Internet no avisa de nada. Se apaga con
+  `comprobar_actualizaciones = false` en `[General]`. A partir de esta versión ya no hace falta entrar en
+  Configuración para enterarse.
+- Nuevo: «Realce» en la pestaña Luz del editor (con las estrellas aparte). Sube lo más débil de la nebulosa
+  sin tocar las estrellas ni el cielo, para que salga del fondo poco a poco. En un campo lleno de nebulosa
+  toma como cielo las nubes oscuras.
+- Nuevo: «Quitar el halo de las estrellas saturadas» en la pestaña Estrellas: resta de la capa sin estrellas
+  el halo azulado que deja la separación alrededor de las estrellas más brillantes.
+- Nuevo: «Frenar los colores chillones» en «Más ajustes» de Color, encendido de serie. Al subir la saturación,
+  los colores que ya estaban muy saturados (morados, rojos) se frenan con suavidad en vez de dispararse.
+- Cambiado: «Quitar gradiente» toma muestras solo del cielo de verdad, sin la nebulosa débil, y el modelo solo
+  sigue lo grande, así que ya no se come el halo del objeto. En «Más ajustes» de Detalle hay un ajuste
+  avanzado plegado: el modelo («Automático», de serie, «Rejilla» o «Polinomio de grado 4», muy suave, para
+  campos llenos de nebulosa), la rejilla (automática o de 6 a 32) y «Ver el fondo que se resta» para ver qué
+  quita. La vista previa dice qué modelo ha usado el automático.
+- Cambiado: el estirado ya no hace escalón en las zonas débiles, y el punto neutro del color se toma en las
+  zonas más oscuras del cielo, no en la media.
+- Arreglado: los apilados anteriores a la 1.7.3 enseñaban en el editor bolas rojas, verdes y azules (píxeles
+  calientes que el dark no quitaba) y una tira de colores en el borde. Ahora el editor las tapa al abrirlos,
+  sin tocar el FITS.
+- Nuevo: deslizador de intensidad de los nombres de la Luna (galería, Cámara y galería pública): con menos
+  intensidad las líneas y los nombres son más finos y la Luna se ve mejor. Empieza al 60 %.
+
 ## 1.8.1 · 2026-12-02
 
 Revisión de seguridad de la 1.8.0: Pillow, la librería de imágenes, pasa a la versión 13.0.0.

@@ -15,7 +15,8 @@
 #   7. Actualización interrumpida de golpe (corte de luz): recuperar() la deshace.
 #   8. Carpeta de desarrollo (clon en otra rama): se reconoce sin Git.
 #   9. El modo «lanzador» como lo ejecuta el .bat (copia del script en otro proceso).
-#  10. La capa de la web: comprobar(), empezar() con su avance, y el resultado leído del log.
+#  10. La capa de la web: comprobar(), empezar() con su avance, el resultado leído del log y el
+#      aviso de versión nueva del Inicio (aviso() y la consulta sola en segundo plano).
 #
 #   python herramientas\probar_actualizar.py
 #
@@ -548,11 +549,24 @@ def prueba_capa_web(base):
 
     try:
         publicar(base, "1.1.0")
+        a = actualizar.aviso()
+        comprobar(a["version"] == "1.0.0" and not a["comprobado"] and not a["nueva"] and not a["automatico"],
+                  "aviso() antes de consultar: solo la versión instalada")
+        actualizar.ESPERA_ARRANQUE_S = 0
+        actualizar.vigilar_en_segundo_plano()
+        for __ in range(100):
+            if actualizar.aviso()["comprobado"]:
+                break
+            time.sleep(0.05)
+        a = actualizar.aviso()
+        comprobar(a["automatico"] and a["comprobado"] and a["nueva"] and a["ultima"] == "1.1.0",
+                  "la consulta sola en segundo plano ve la versión nueva y el Inicio la avisa")
         c = actualizar.comprobar()
         comprobar(c["ok"] and c["ultima_release"] == "1.1.0" and not c["al_dia_release"] and "Nuevo" in c["notas"],
                   "comprobar(): hay versión nueva, con sus notas")
         version.VERSION = "1.1.0"
         comprobar(actualizar.comprobar()["al_dia_release"] is True, "comprobar(): ya tienes la última versión")
+        comprobar(actualizar.aviso()["nueva"] is False, "aviso() tras comprobar con la última puesta: nada que avisar")
         ok, __ = actualizar.empezar(cerrada.set)
         fin = esperar_fin()
         comprobar(ok and fin["fase"] == "al_dia" and not cerrada.is_set(), "empezar() con la última ya puesta no cierra la app")

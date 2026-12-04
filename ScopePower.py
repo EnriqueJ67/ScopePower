@@ -1029,6 +1029,12 @@ def actualizar_estado():
     return jsonify(actualizar.estado())
 
 
+# Para el Inicio: versión instalada y, si la consulta automática la ha visto, la nueva
+@app.route('/actualizar/aviso')
+def actualizar_aviso():
+    return jsonify(actualizar.aviso())
+
+
 @app.route('/actualizar/comprobar', methods=['POST'])
 def actualizar_comprobar():
     return jsonify(actualizar.comprobar())
@@ -6311,9 +6317,14 @@ def _guardar_con_estrellas_aparte(destino, destino_fits, n, zona, encuadre, bala
     # La misma zona útil para las dos capas (apilados sin ZONA* en la cabecera: cada
     # capa daba otra y no casaban al juntarlas)
     zona = zona or procesado.zona_automatica(objeto)
+    ajustes = procesado.leer_config()
+    if ajustes.get("halo_saturadas", True):
+        # El halo que las estrellas saturadas dejan en la capa sin estrellas, antes de encuadrar
+        # (una estrella que queda fuera del encuadre deja su halo dentro)
+        objeto, __ = procesado.quitar_halos_saturadas(objeto, estrellas)
     objeto, __ = procesado.girar_campo(objeto, encuadre["fraccion"], encuadre["giro"], zona, espejo=encuadre["espejo"])
     estrellas, __ = procesado.girar_campo(estrellas, encuadre["fraccion"], encuadre["giro"], zona, espejo=encuadre["espejo"])
-    rgb8 = procesado.procesar_capas(objeto, estrellas, n, procesado.leer_config(), escala=1.0, balance=balance)
+    rgb8 = procesado.procesar_capas(objeto, estrellas, n, ajustes, escala=1.0, balance=balance)
     imagen_bgr = cv2.cvtColor(rgb8, cv2.COLOR_RGB2BGR)
     if meta["activa"]:
         imagen_bgr = firma.firmar(imagen_bgr, meta)
@@ -7149,9 +7160,10 @@ def galeria_editar_vista(nombre):
     except Exception as e:
         log.exception("Error en la vista previa del editor")
         return jsonify({"error": _("No se pudo procesar: {e}", e=e)}), 500
-    partes = ("base", "mascaras", "firma", "estrellas", "catalogo")   # estrellas y catalogo: estrellas aparte, o vacías
+    partes = ("base", "mascaras", "firma", "estrellas", "catalogo", "realce")   # las tres últimas: estrellas aparte, o vacías
     cabecera = {k: len(paquete[k]) for k in partes}
-    cabecera.update(fondo=paquete["fondo"], ancho=paquete["ancho"], alto=paquete["alto"], guardada=bool(paquete.get("guardada")))
+    cabecera.update(fondo=paquete["fondo"], ancho=paquete["ancho"], alto=paquete["alto"], guardada=bool(paquete.get("guardada")),
+                    gradiente=paquete.get("gradiente"))
     r = Response(b"".join(paquete[k] for k in partes), mimetype="application/octet-stream")
     r.headers["X-Vista"] = json.dumps(cabecera)
     r.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
@@ -8907,6 +8919,9 @@ if __name__ == '__main__':
     cuerpos_menores.actualizar_en_segundo_plano()
     # Tabla IERS (rotación de la Tierra) para astropy: renovar si hay red, en un hilo
     datos_iers.actualizar_en_segundo_plano()
+    # ¿Hay versión nueva en GitHub? Para el aviso del Inicio ([General] comprobar_actualizaciones)
+    if config["General"].getboolean("comprobar_actualizaciones", fallback=True):
+        actualizar.vigilar_en_segundo_plano()
     catalogo_offline.precargar()
     if usar_stellarium():
         threading.Thread(target=lanzar_stellarium_si_no_esta_activo, name="stellarium-arranque", daemon=True).start()

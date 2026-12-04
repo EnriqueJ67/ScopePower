@@ -120,6 +120,14 @@
                     </div>
                 </div>
                 <div class="nota-inactivo" id="nota-stf" hidden>{{ _("Con el STF clásico (en «Más ajustes») el brillo del fondo y la compresión no se usan.") }}</div>
+                <!-- Realce de lo débil del objeto, solo con las estrellas aparte (procesado.realzar) -->
+                <div id="luz-realce">
+                    <div class="campo">
+                        <div class="rango-titulo"><span>{{ _("Realce del objeto") }} <span class="rayo" title="{{ _('Se aplica al instante en este dispositivo') }}">⚡</span></span><span id="v-realce"></span></div>
+                        <input type="range" id="c-realce" data-clave="realce" min="0" max="1" step="0.05">
+                        <small class="ayuda">{{ _("Sube lo más débil de la nebulosa o la galaxia, la parte exterior que el estirado deja pegada al fondo, sin tocar las estrellas ni el cielo. 0 = nada; a la derecha, más. Lo brillante casi no cambia. Solo con las estrellas aparte.") }}</small>
+                    </div>
+                </div>
                 <!-- Estirado propio de las estrellas (procesado.estirar_capa_estrellas): con los dos a 0, el de la foto -->
                 <div class="seccion-titulo">{{ _("Estrellas") }}</div>
                 <div class="nota-inactivo suave" id="nota-luz-estrellas" hidden>{{ _("Para estirarlas aparte, sepáralas en la pestaña Estrellas.") }}</div>
@@ -168,7 +176,7 @@
                         <select id="c-curva" class="form-control">
                             <option value="gamma">{{ _("Gamma: la de siempre") }}</option>
                             <option value="asinh">{{ _("Asinh: levanta más lo tenue") }}</option>
-                            <option value="mtf">{{ _("MTF (PixInsight): aún más pegada") }}</option>
+                            <option value="mtf">{{ _("MTF: aún más pegada") }}</option>
                         </select>
                         <small class="ayuda">{{ _("Forma de la curva que lleva el cielo al brillo elegido. Asinh y MTF dan más ganancia justo por encima del fondo: una nebulosa débil sube el doble con el mismo cielo, y con ella el ruido a media escala (bajar el contraste local y subir la reducción de ruido). Medido en la Pacman: +17 niveles sobre el cielo con gamma, +37 con asinh.") }}</small>
                     </div>
@@ -225,6 +233,8 @@
                 <small class="ayuda">{{ _("Pulsa el cuentagotas y toca un color en la foto: cambias la saturación de ese color y de sus tonos vecinos (según la anchura) sin tocar el resto. 1 lo deja igual y 0 lo deja gris. El rango cae suavemente, y los colores mucho más apagados que el que tocaste no entran, así el fondo del cielo no se tiñe: para incluir la parte débil de una nebulosa, toca la parte débil. Con las estrellas aparte solo cambia el objeto; las estrellas tienen su propia saturación. Hasta 4 colores, que se guardan con la foto.") }}</small>
                 <details id="mas-color" class="mas">
                     <summary class="proc-mas-titulo">{{ _("Más ajustes") }}<span class="chip mas-marca" hidden>{{ _("en uso") }}</span></summary>
+                    <label class="fila-check"><input type="checkbox" id="c-freno_saturacion"> {{ _("Frenar los colores chillones") }} <span class="rayo">⚡</span></label>
+                    <small class="ayuda">{{ _("Al subir la saturación, los colores que ya estaban bastante saturados se acercan poco a poco a un tope en vez de llegar a la saturación total, donde los morados y los rojos quedan chillones y sin matices. Los colores suaves suben igual. Nunca quita color a lo que ya traía la foto.") }}</small>
                     <label class="fila-check"><input type="checkbox" id="c-scnr_estrellas"> {{ _("Quitar el verde también en las estrellas") }} <span class="rayo">⚡</span></label>
                     <small class="ayuda">{{ _("El SCNR solo baja el verde hasta la media de rojo y azul: las estrellas azules y naranjas no cambian; las de halo verdoso (el foco de la noche no es igual en los tres colores) quedan neutras.") }}</small>
                     <label class="fila-check"><input type="checkbox" id="c-color_estrellas_uniforme"> {{ _("Un solo color por estrella") }}</label>
@@ -256,6 +266,30 @@
                 <details id="mas-detalle" class="mas">
                     <summary class="proc-mas-titulo">{{ _("Más ajustes") }}<span class="chip mas-marca" hidden>{{ _("en uso") }}</span></summary>
                     <label class="fila-check"><input type="checkbox" id="c-aplanar"> {{ _("Aplanar fondo a gran escala (no usar con nebulosas extensas)") }}</label>
+                    <!-- Avanzado: el modelo del gradiente, su rejilla y ver lo que se resta (para probar) -->
+                    <div class="campo mt-2">
+                        <label>{{ _("Modelo del gradiente") }}</label>
+                        <select id="c-modelo_gradiente" class="form-control">
+                            <option value="automatico">{{ _("Automático") }}</option>
+                            <option value="rejilla">{{ _("Rejilla (ScopePower)") }}</option>
+                            <option value="polinomio">{{ _("Polinomio de grado 4") }}</option>
+                        </select>
+                        <small class="ayuda">{{ _("«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. «Automático» usa el polinomio cuando la foto es un campo lleno de nebulosa y la rejilla en las demás; solo lo distingue con las estrellas aparte, y con ellas en la foto usa la rejilla. El de serie se cambia en config.ini ([Procesado] modelo_gradiente).") }}</small>
+                        <small class="ayuda" data-fija id="nota-modelo_gradiente"></small>
+                    </div>
+                    <div class="campo mt-2" id="campo-rejilla_gradiente">
+                        <label>{{ _("Rejilla del gradiente") }}</label>
+                        <select id="c-rejilla_gradiente" class="form-control">
+                            <option value="0"></option>
+                            {% for n in (6, 8, 10, 12, 16, 24, 32) %}<option value="{{ n }}">{{ n }} × {{ n }}</option>{% endfor %}
+                        </select>
+                        <small class="ayuda">{{ _("El gradiente se quita con un modelo del fondo del cielo hecho con una rejilla de celdas. «Automática» pone la que mejor ha ido en las pruebas: más fina con las estrellas aparte, más gruesa con ellas en la foto. Más celdas dejan más plano el cielo de alrededor del objeto, porque el modelo sigue cosas más pequeñas (sombras de polvo, restos del viñeteo); menos celdas lo dejan más suave. La zona que se toma por objeto es la misma con cualquier rejilla: ahí el modelo sale del cielo de alrededor.") }}</small>
+                        <small class="ayuda" data-fija id="nota-rejilla"></small>
+                    </div>
+                    <div class="campo mt-2">
+                        <label class="fila-check"><input type="checkbox" id="c-ver_fondo_gradiente"> {{ _("Ver el fondo que se resta en vez de la foto") }}</label>
+                        <small class="ayuda">{{ _("Enseña lo que el modelo del gradiente quita, ampliado 3 veces, con una línea clara alrededor de lo que se toma por objeto. Si ahí se ve la nebulosa, el modelo se la está llevando: prueba con otra rejilla. Para verlo sin estrellas, baja «Tamaño de las estrellas» a 0. Solo es para mirar: la foto se guarda siempre normal.") }}</small>
+                    </div>
                 </details>
             </div>
         </section>
@@ -275,6 +309,11 @@
                 <small class="ayuda" data-fija>{{ _("{producto} no está instalado. Es un programa aparte de Mikita Misiura con su propia licencia (gratis): se descarga de starnetastro.com (Command-line Tools) y, si no queda en su carpeta de siempre, se indica dónde en ruta_starnet de config.ini. Necesita además el Visual C++ de Microsoft (vc_redist.x64.exe), que muchos PC ya tienen.", producto=info.starnet.producto) }}</small>
                 {% endif %}
                 <div id="controles-estrellas">
+                    <!-- El halo que las estrellas saturadas dejan en la capa sin estrellas (procesado.quitar_halos_saturadas) -->
+                    <div class="campo mt-2">
+                        <label class="fila-check"><input type="checkbox" id="c-halo_saturadas"> {{ _("Quitar el halo de las estrellas saturadas") }}</label>
+                        <small class="ayuda">{{ _("Al separar las estrellas, el resplandor de las más brillantes (las saturadas) se queda en la capa del objeto y sale como una bola de color, casi siempre azul, alrededor de la estrella. Con la casilla marcada se le resta a cada una. Desmárcala si alrededor de las estrellas brillantes hay nebulosa de verdad, como en las Pléyades.") }}</small>
+                    </div>
                     <div class="campo mt-2">
                         <div class="rango-titulo"><span>{{ _("Tamaño de las estrellas") }} <span class="rayo" title="{{ _('Se aplica al instante en este dispositivo') }}">⚡</span></span><span id="v-tamano_estrellas"></span></div>
                         <input type="range" id="c-tamano_estrellas" data-clave="tamano_estrellas" min="0" max="100" step="5">
@@ -415,10 +454,10 @@
     const ESTILOS = {{ info.estilos|tojson }};
     const AJUSTES_INICIALES = {{ info.ajustes|tojson }};
     const CLAVES_RANGO = ["fondo_objetivo", "compresion", "brillo", "temperatura", "ruido", "nitidez", "contraste", "saturacion", "saturacion_estrellas", "scnr", "bordes", "tamano_estrellas",
-                          "intensidad_estrellas", "compresion_estrellas", "halo_estrellas"];
+                          "intensidad_estrellas", "compresion_estrellas", "halo_estrellas", "realce"];
     // Los ajustes rápidos los hace el navegador sobre la base (static/js/retoque.js): no piden
     // vista previa nueva al servidor. Los demás cambian la base y sí la piden.
-    const CLAVES_RAPIDAS = ["brillo", "temperatura", "saturacion", "saturacion_estrellas", "scnr", "tamano_estrellas", "halo_estrellas"];
+    const CLAVES_RAPIDAS = ["brillo", "temperatura", "saturacion", "saturacion_estrellas", "scnr", "tamano_estrellas", "halo_estrellas", "realce"];
     const STARNET = {{ info.starnet|tojson }};      // {disponible, producto, capas: la foto ya tiene las capas}
     let capasListas = !!STARNET.capas;
     const CLAVES_SERVIDOR = CLAVES_RANGO.filter(k => !CLAVES_RAPIDAS.includes(k));
@@ -477,6 +516,7 @@
             else if (inicial && (k === "brillo" || k === "temperatura" || k === "bordes")) c.value = 0;
             else if (k === "intensidad_estrellas" || k === "compresion_estrellas") c.value = 0;   // foto o preset sin estirado propio de las estrellas
             else if (k === "halo_estrellas") c.value = 0.75;     // foto o preset de antes del control: Moffat beta 2 (procesado.HALO_ESTRELLAS)
+            else if (k === "realce") c.value = 0;                  // foto o preset de antes del control: sin realce
             else if (k === "nitidez") c.value = 0;                 // foto o preset de antes de que existiera el control: apagada
             else if (k === "saturacion_estrellas") c.value = 1;    // foto o preset de antes de que existiera el control
             document.getElementById("v-" + k).textContent = fmtNum(c.value);
@@ -484,7 +524,21 @@
         document.getElementById("c-gradiente").checked = !!a.gradiente;
         document.getElementById("c-aplanar").checked = !!a.aplanar;
         document.getElementById("c-scnr_estrellas").checked = a.scnr_estrellas !== false;   // fotos y presets anteriores: activado
+        if (inicial || a.freno_saturacion !== undefined) document.getElementById("c-freno_saturacion").checked = a.freno_saturacion !== false;
         document.getElementById("c-color_estrellas_uniforme").checked = a.color_estrellas_uniforme !== false;
+        document.getElementById("c-halo_saturadas").checked = a.halo_saturadas !== false;      // foto o preset de antes del control: se quita
+        if (inicial || a.rejilla_gradiente !== undefined) {
+            // Rejilla del gradiente: 0 o nada = automática. Una medida que no está en la lista (fotos de las pruebas) se añade
+            const sel = document.getElementById("c-rejilla_gradiente"), r = String(parseInt(a.rejilla_gradiente) || 0);
+            if (![...sel.options].some(o => o.value === r)) sel.add(new Option(`${r} × ${r}`, r));
+            sel.value = r;
+        }
+        if (inicial || a.modelo_gradiente !== undefined) {
+            const m = String(a.modelo_gradiente || "automatico").replace("á", "a");
+            document.getElementById("c-modelo_gradiente").value = ["rejilla", "polinomio"].includes(m) ? m : "automatico";
+            pintarModeloGradiente();
+        }
+        if (inicial) document.getElementById("c-ver_fondo_gradiente").checked = false;       // solo se mira un momento: no se guarda con la foto
         if (a.estrellas_aparte !== undefined || inicial) {
             document.getElementById("c-estrellas_aparte").checked = !!a.estrellas_aparte && STARNET.disponible;
             if (a.tamano_estrellas === undefined || a.tamano_estrellas === null) { document.getElementById("c-tamano_estrellas").value = 100; document.getElementById("v-tamano_estrellas").textContent = "100"; }
@@ -512,6 +566,7 @@
             if (a.composicion) elegirComposicion(a.composicion, false);
             else if (inicial) elegirComposicion(composicion, false);
         }
+        notaRejilla();      // al final: la rejilla automática depende de si van las estrellas aparte
         pintarMasAjustes(inicial);
         // Una foto que ya trae curvas las enseña desplegadas
         if (inicial && Object.keys(editorCurvas.curvas).length) document.getElementById("det-curvas").open = true;
@@ -530,6 +585,7 @@
         // separar, en su sitio queda un renglón que dice dónde se separan. Y la nitidez no actúa con
         // ellas aparte: se queda a la vista, apagada.
         document.getElementById("luz-estrellas").hidden = !estrellasAparte();
+        document.getElementById("luz-realce").hidden = !estrellasAparte();
         document.getElementById("nota-luz-estrellas").hidden = estrellasAparte();
         apagar(document.getElementById("campo-nitidez"), estrellasAparte());
         document.getElementById("nota-nitidez").hidden = !estrellasAparte();
@@ -617,14 +673,40 @@
         programarVistaPrevia();
     }
 
+    // ——— Rejilla del gradiente (avanzado): qué pone «Automática» y cuánto mide cada celda ———
+    //     El gradiente se quita sobre el recorte del encuadre, no sobre la foto entera
+    const REJILLA_SERIE = {{ info.rejilla_serie|tojson }};
+    const LADO_FITS = {{ [info.fits.ancho or 0, info.fits.alto or 0]|max }};
+    // Con el polinomio la rejilla no cuenta: se esconde
+    let gradienteUsado = null;      // el que usó la última vista previa (con «Automático», el que eligió)
+    function pintarModeloGradiente() {
+        const modelo = document.getElementById("c-modelo_gradiente").value;
+        document.getElementById("campo-rejilla_gradiente").hidden = modelo === "polinomio";
+        const nombres = { rejilla: _("la rejilla"), polinomio: _("el polinomio (campo lleno de nebulosa)") };
+        document.getElementById("nota-modelo_gradiente").textContent = modelo === "automatico" && gradienteUsado
+            ? _("En la última vista previa ha usado {modelo}", { modelo: nombres[gradienteUsado] || gradienteUsado }) : "";
+    }
+    function notaRejilla() {
+        const sel = document.getElementById("c-rejilla_gradiente");
+        const serie = estrellasAparte() ? REJILLA_SERIE.aparte : REJILLA_SERIE.juntas;
+        sel.options[0].textContent = _("Automática ({n} × {n})", { n: serie });
+        const n = parseInt(sel.value) || serie;
+        const recorte = LADO_FITS * (100 - (parseFloat(document.getElementById("c-zoom").value) || 0)) / 100;
+        document.getElementById("nota-rejilla").textContent = recorte
+            ? _("{n} × {n} celdas de unos {px} px", { n, px: Math.round(recorte / n) }) : "";
+    }
+
     // ——— «Más ajustes» de cada pestaña: lo que casi nunca se toca ———
     //     Si algo de dentro no está en su valor de serie, el desplegable lo dice («en uso») y, al abrir
     //     la foto, sale desplegado: nada actúa a escondidas.
     const FUERA_DE_SERIE = {
         "mas-luz": () => ((document.querySelector("#estirado-seg button.activo") || {}).dataset?.estirado || "multiescala") !== "multiescala"
                          || document.getElementById("c-curva").value !== "gamma",
-        "mas-color": () => !document.getElementById("c-scnr_estrellas").checked || !document.getElementById("c-color_estrellas_uniforme").checked,
-        "mas-detalle": () => document.getElementById("c-aplanar").checked,
+        "mas-color": () => !document.getElementById("c-scnr_estrellas").checked || !document.getElementById("c-color_estrellas_uniforme").checked
+                           || !document.getElementById("c-freno_saturacion").checked,
+        "mas-detalle": () => document.getElementById("c-aplanar").checked || (parseInt(document.getElementById("c-rejilla_gradiente").value) || 0) > 0
+                             || document.getElementById("c-modelo_gradiente").value !== "automatico"
+                             || document.getElementById("c-ver_fondo_gradiente").checked,
         "mas-encuadre": () => (parseInt(document.getElementById("c-bordes").value) || 0) > 0
     };
     function pintarMasAjustes(abrir = false) {
@@ -913,7 +995,12 @@
             gradiente: document.getElementById("c-gradiente").checked,
             aplanar: document.getElementById("c-aplanar").checked,
             scnr_estrellas: document.getElementById("c-scnr_estrellas").checked,
+            freno_saturacion: document.getElementById("c-freno_saturacion").checked,
             color_estrellas_uniforme: document.getElementById("c-color_estrellas_uniforme").checked,
+            halo_saturadas: document.getElementById("c-halo_saturadas").checked,
+            rejilla_gradiente: parseInt(document.getElementById("c-rejilla_gradiente").value) || 0,
+            modelo_gradiente: document.getElementById("c-modelo_gradiente").value,
+            ver_fondo_gradiente: document.getElementById("c-ver_fondo_gradiente").checked,
             estrellas_aparte: estrellasAparte(),
             zoom: parseInt(document.getElementById("c-zoom").value) || 0,
             giro: leerGiro(),
@@ -977,6 +1064,7 @@
         const a = {};
         for (const k of CLAVES_RAPIDAS) a[k] = parseFloat(document.getElementById("c-" + k).value);
         a.scnr_estrellas = document.getElementById("c-scnr_estrellas").checked;
+        a.freno_saturacion = document.getElementById("c-freno_saturacion").checked;
         return a;
     }
 
@@ -1057,6 +1145,9 @@
             const paquete = { base: trozo(cab.base, "image/jpeg"), mascaras: trozo(cab.mascaras, "image/png"), firma: trozo(cab.firma, "image/png"), fondo: cab.fondo };
             if (cab.estrellas) paquete.estrellas = trozo(cab.estrellas, "image/jpeg");   // la capa de estrellas (estrellas aparte)
             if (cab.catalogo) paquete.catalogo = trozo(cab.catalogo, "application/octet-stream");   // y su catálogo, para reducirlas
+            if (cab.realce) paquete.realce = trozo(cab.realce, "image/png");   // y el peso del realce del objeto
+            gradienteUsado = cab.gradiente || null;
+            pintarModeloGradiente();
             await retoque.cargar(paquete);
             hayNueva = true;
             ajustesVista = ajustes;
@@ -1146,8 +1237,10 @@
         if (CLAVES_RAPIDAS.includes(k)) c.addEventListener("input", retocar);
         else c.addEventListener("change", programarVistaPrevia);
     }
-    for (const id of ["c-gradiente", "c-aplanar", "c-color_estrellas_uniforme", "c-zoom", "c-giro-fino", "c-espejo", "c-curva"]) document.getElementById(id).addEventListener("change", programarVistaPrevia);
-    for (const id of ["c-scnr_estrellas", "c-firma"]) document.getElementById(id).addEventListener("change", retocar);
+    document.getElementById("c-modelo_gradiente").addEventListener("change", pintarModeloGradiente);
+    for (const id of ["c-gradiente", "c-aplanar", "c-color_estrellas_uniforme", "c-halo_saturadas", "c-rejilla_gradiente", "c-modelo_gradiente", "c-ver_fondo_gradiente", "c-zoom", "c-giro-fino", "c-espejo", "c-curva"]) document.getElementById(id).addEventListener("change", programarVistaPrevia);
+    for (const id of ["c-rejilla_gradiente", "c-zoom", "c-estrellas_aparte"]) document.getElementById(id).addEventListener("change", notaRejilla);
+    for (const id of ["c-scnr_estrellas", "c-freno_saturacion", "c-firma"]) document.getElementById(id).addEventListener("change", retocar);
     document.getElementById("c-tamano_estrellas").addEventListener("input", () => document.getElementById("v-tamano_estrellas").textContent = document.getElementById("c-tamano_estrellas").value);
     document.getElementById("c-giro-fino").addEventListener("input", pintarValorGiro);
     if (COMETA) {

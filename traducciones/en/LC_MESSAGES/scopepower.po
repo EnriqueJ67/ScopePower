@@ -665,6 +665,14 @@ msgstr "When a stack is saved, StarNet2 separates the object and the stars and e
 msgid "Al llegar a un objeto con GoTo, el móvil lee su descripción (sin Internet, solo los del catálogo)"
 msgstr "When a GoTo reaches an object, the phone reads its description (without Internet, catalogue objects only)"
 
+#: templates/editar_foto.html
+msgid "Al separar las estrellas, el resplandor de las más brillantes (las saturadas) se queda en la capa del objeto y sale como una bola de color, casi siempre azul, alrededor de la estrella. Con la casilla marcada se le resta a cada una. Desmárcala si alrededor de las estrellas brillantes hay nebulosa de verdad, como en las Pléyades."
+msgstr "When the stars are separated, the glow of the brightest ones (the saturated ones) stays in the object layer and shows up as a ball of colour, usually blue, around the star. With the box ticked it is subtracted from each of them. Untick it if there is real nebulosity around the bright stars, as in the Pleiades."
+
+#: templates/editar_foto.html
+msgid "Al subir la saturación, los colores que ya estaban bastante saturados se acercan poco a poco a un tope en vez de llegar a la saturación total, donde los morados y los rojos quedan chillones y sin matices. Los colores suaves suben igual. Nunca quita color a lo que ya traía la foto."
+msgstr "When raising the saturation, colours that were already fairly saturated approach a ceiling gradually instead of reaching full saturation, where purples and reds turn garish and lose their nuances. Soft colours rise just the same. It never removes colour the photo already had."
+
 #. js
 #: templates/apilado.html
 msgid "Alargamiento"
@@ -1173,6 +1181,15 @@ msgstr "Auto-GOTO off."
 #: templates/editar_dia.html
 msgid "Automática (según la montura)"
 msgstr "Automatic (by mount)"
+
+#. js
+#: templates/editar_foto.html
+msgid "Automática ({n} × {n})"
+msgstr "Automatic ({n} × {n})"
+
+#: templates/editar_foto.html
+msgid "Automático"
+msgstr "Automatic"
 
 #: templates/luna_3d.html
 msgid "Automático: {objeto}"
@@ -3321,6 +3338,10 @@ msgstr "The solar filter is not confirmed: go back to the first step"
 msgid "El flat corrige el viñeteo y las sombras de polvo del sensor. Se hace fotografiando una superficie uniformemente iluminada. La exposición se ajusta sola."
 msgstr "The flat corrects vignetting and dust shadows on the sensor. It is made by photographing an evenly lit surface. The exposure adjusts itself."
 
+#: templates/editar_foto.html
+msgid "El gradiente se quita con un modelo del fondo del cielo hecho con una rejilla de celdas. «Automática» pone la que mejor ha ido en las pruebas: más fina con las estrellas aparte, más gruesa con ellas en la foto. Más celdas dejan más plano el cielo de alrededor del objeto, porque el modelo sigue cosas más pequeñas (sombras de polvo, restos del viñeteo); menos celdas lo dejan más suave. La zona que se toma por objeto es la misma con cualquier rejilla: ahí el modelo sale del cielo de alrededor."
+msgstr "The gradient is removed with a model of the sky background built on a grid of cells. “Automatic” uses the one that worked best in testing: finer with the stars separated, coarser with the stars in the photo. More cells leave the sky around the object flatter, because the model follows smaller things (dust shadows, leftover vignetting); fewer cells leave it smoother. The area taken as the object is the same with any grid: there the model comes from the surrounding sky."
+
 #: ScopePower.py
 msgid "El guiado es para el Sol o la Luna, con «Sol, Luna y paisaje» en Cámara."
 msgstr "Guiding is for the Sun or the Moon, with «Sun, Moon & landscape» on in Camera."
@@ -3912,6 +3933,11 @@ msgstr "In that option's text box, paste the ScopePower address (on the telescop
 msgid "En la constelación del Cochero. Asociada a una cabra en la mitología romana."
 msgstr "In the constellation Auriga. Associated with a goat in Roman mythology."
 
+#. js
+#: templates/editar_foto.html
+msgid "En la última vista previa ha usado {modelo}"
+msgstr "In the last preview it used {modelo}"
+
 #: templates/editar_dia.html templates/timelapse.html
 msgid "En pasos de cámara (EV): 0 deja lo más brillante justo en el blanco; a la izquierda más oscuro, a la derecha más claro."
 msgstr "In camera stops (EV): 0 puts the brightest part right at white; to the left darker, to the right brighter."
@@ -4048,6 +4074,10 @@ msgstr "Public link"
 #: templates/editar_foto.html
 msgid "Enseña en color lo que entra en el rango y en gris lo demás; solo en pantalla, no se guarda"
 msgstr "Shows in colour what falls inside the range and everything else in grey; on screen only, it is not saved"
+
+#: templates/editar_foto.html
+msgid "Enseña lo que el modelo del gradiente quita, ampliado 3 veces, con una línea clara alrededor de lo que se toma por objeto. Si ahí se ve la nebulosa, el modelo se la está llevando: prueba con otra rejilla. Para verlo sin estrellas, baja «Tamaño de las estrellas» a 0. Solo es para mirar: la foto se guarda siempre normal."
+msgstr "Shows what the gradient model removes, amplified 3 times, with a light line around what is taken as the object. If you can see the nebula there, the model is taking it away: try another grid. To see it without stars, lower “Star size” to 0. It is only for looking: the photo is always saved as normal."
 
 #. js
 #: templates/configuracion.html
@@ -5235,6 +5265,10 @@ msgstr "Shots per tile"
 #: templates/publico/planetario.html
 msgid "Fotos sobre el cielo"
 msgstr "Photos on the sky"
+
+#: templates/editar_foto.html
+msgid "Frenar los colores chillones"
+msgstr "Tame garish colours"
 
 #. js
 #: templates/constelacion.html
@@ -6763,8 +6797,8 @@ msgid "MP4 (para ver)"
 msgstr "MP4 (for viewing)"
 
 #: templates/apilado.html templates/editar_foto.html
-msgid "MTF (PixInsight): aún más pegada"
-msgstr "MTF (PixInsight): even more punch"
+msgid "MTF: aún más pegada"
+msgstr "MTF: even more punch"
 
 #. js
 #: templates/goto.html
@@ -6931,6 +6965,10 @@ msgstr "Looking at the sky..."
 #: templates/home.html
 msgid "Modelo de apuntado por plate solving"
 msgstr "Pointing model by plate solving"
+
+#: templates/editar_foto.html
+msgid "Modelo del gradiente"
+msgstr "Gradient model"
 
 #: foto_continua.py templates/imagen.html
 msgid "Modo continuo"
@@ -7315,8 +7353,8 @@ msgid "Nebulosas planetarias"
 msgstr "Planetary nebulae"
 
 #: templates/configuracion.html
-msgid "Necesita Internet (en casa, no en el campo); no hace falta instalar nada más ni tener cuenta en GitHub. Solo consulta GitHub al pulsar «Comprobar». Al actualizar, ScopePower descarga la versión nueva, se cierra, la instala (con sus dependencias, si han cambiado) y vuelve a arrancar solo: alrededor de un minuto, o varios si cambian las dependencias. Antes guarda la versión que había en la carpeta <code>_backup</code>: si algo falla la deja como estaba, y «Volver a la anterior» deshace la actualización. No toca config.ini, secretos.ini, las calibraciones, las capturas ni la galería. Lo mismo a mano: <code>actualizar_desde_github.bat</code> en la carpeta de ScopePower."
-msgstr "It needs Internet (at home, not in the field); there is nothing else to install and no GitHub account is needed. It only contacts GitHub when you press “Check”. When updating, ScopePower downloads the new version, closes, installs it (with its dependencies, if they have changed) and starts again by itself: about a minute, or several if the dependencies change. First it saves the previous version in the <code>_backup</code> folder: if anything fails it leaves it as it was, and “Go back to the previous one” undoes the update. It does not touch config.ini, secretos.ini, the calibrations, the captures or the gallery. The same by hand: <code>actualizar_desde_github.bat</code> in the ScopePower folder."
+msgid "Necesita Internet (en casa, no en el campo); no hace falta instalar nada más ni tener cuenta en GitHub. Consulta GitHub al pulsar «Comprobar» y, si hay Internet, también sola al arrancar y cada 6 horas para avisar en el Inicio de una versión nueva (se apaga con <code>comprobar_actualizaciones = false</code> en config.ini). Al actualizar, ScopePower descarga la versión nueva, se cierra, la instala (con sus dependencias, si han cambiado) y vuelve a arrancar solo: alrededor de un minuto, o varios si cambian las dependencias. Antes guarda la versión que había en la carpeta <code>_backup</code>: si algo falla la deja como estaba, y «Volver a la anterior» deshace la actualización. No toca config.ini, secretos.ini, las calibraciones, las capturas ni la galería. Lo mismo a mano: <code>actualizar_desde_github.bat</code> en la carpeta de ScopePower."
+msgstr "It needs Internet (at home, not in the field); there is nothing else to install and no GitHub account is needed. It contacts GitHub when you press “Check” and, if there is Internet, also by itself at start-up and every 6 hours, so that Home can tell you about a new version (turn it off with <code>comprobar_actualizaciones = false</code> in config.ini). When updating, ScopePower downloads the new version, closes, installs it (with its dependencies, if they have changed) and starts again by itself: about a minute, or several if the dependencies change. First it saves the previous version in the <code>_backup</code> folder: if anything fails it leaves it as it was, and “Go back to the previous one” undoes the update. It does not touch config.ini, secretos.ini, the calibrations, the captures or the gallery. The same by hand: <code>actualizar_desde_github.bat</code> in the ScopePower folder."
 
 #. js
 #: plan_sesion.py static/publico/planetario_publico.js
@@ -8670,6 +8708,10 @@ msgstr "Pluto"
 msgid "Plutón"
 msgstr "Pluto"
 
+#: templates/editar_foto.html
+msgid "Polinomio de grado 4"
+msgstr "Degree-4 polynomial"
+
 #: pausa_darks.py
 msgid "Pon la tapa del telescopio y pulsa «Tapa puesta»"
 msgstr "Put the cap on the telescope and press “Cap on”"
@@ -9117,6 +9159,10 @@ msgstr "Remove from tonight"
 msgid "Quitar dominante verde (SCNR)"
 msgstr "Remove green cast (SCNR)"
 
+#: templates/editar_foto.html
+msgid "Quitar el halo de las estrellas saturadas"
+msgstr "Remove the halo of saturated stars"
+
 #. js
 #: templates/imagen.html
 msgid "Quitar el puntero"
@@ -9204,6 +9250,10 @@ msgstr "Re-sharpened in {s} s"
 #: apilado_video.py
 msgid "Reafinando {nombre}..."
 msgstr "Re-sharpening {nombre}..."
+
+#: templates/editar_foto.html
+msgid "Realce del objeto"
+msgstr "Object boost"
 
 #: templates/editar_dia.html templates/timelapse.html
 msgid "Realce del relieve por escalas (cráteres, mares, manchas), solo dentro del disco. Mucho detalle saca también el ruido."
@@ -9370,9 +9420,17 @@ msgstr "Reset results (everything to pending)"
 msgid "Reinicio de ScopePower"
 msgstr "ScopePower restart"
 
+#: templates/editar_foto.html
+msgid "Rejilla (ScopePower)"
+msgstr "Grid (ScopePower)"
+
 #: guia.py
 msgid "Rejilla de {f} × {c}: cubre {w}° × {h}°"
 msgstr "{f} × {c} grid: covers {w}° × {h}°"
+
+#: templates/editar_foto.html
+msgid "Rejilla del gradiente"
+msgstr "Gradient grid"
 
 #: templates/seguimiento.html
 msgid "Relee la resolución más reciente que quede en disco"
@@ -10455,6 +10513,10 @@ msgstr "Raise the gain to focus with short exposures; it isn't saved here."
 msgid "Sube la montura"
 msgstr "Raise the mount"
 
+#: templates/editar_foto.html
+msgid "Sube lo más débil de la nebulosa o la galaxia, la parte exterior que el estirado deja pegada al fondo, sin tocar las estrellas ni el cielo. 0 = nada; a la derecha, más. Lo brillante casi no cambia. Solo con las estrellas aparte."
+msgstr "Brings up the faintest parts of the nebula or galaxy, the outer regions that the stretch leaves buried in the background, without touching the stars or the sky. 0 = off; further right, more. Bright areas barely change. Only with the stars separated."
+
 #: templates/control.html
 msgid "Sur"
 msgstr "South"
@@ -10648,6 +10710,11 @@ msgstr "Real time"
 #: static/js/guia.js
 msgid "Tienes a medias: {actividad}, paso {n} de {total}."
 msgstr "You have this in progress: {actividad}, step {n} of {total}."
+
+#. js
+#: templates/home.html
+msgid "Tienes la {instalada}. Abre Configuración para ver qué trae y actualizar."
+msgstr "You have {instalada}. Open Settings to see what it brings and update."
 
 #: templates/_guia.html templates/galeria.html templates/imagen.html
 msgid "Timelapse"
@@ -11190,6 +11257,10 @@ msgstr "Venus"
 msgid "Ver"
 msgstr "View"
 
+#: templates/editar_foto.html
+msgid "Ver el fondo que se resta en vez de la foto"
+msgstr "Show the background being subtracted instead of the photo"
+
 #: static/js/mosaico.js
 msgid "Ver el mosaico en el visor"
 msgstr "Show the mosaic in the viewer"
@@ -11288,6 +11359,11 @@ msgstr "View and adjust the tile grid on the sky"
 #: guia.py
 msgid "Ver, editar y compartir tus fotos"
 msgstr "View, edit and share your photos"
+
+#. js
+#: templates/home.html
+msgid "Versión {version} disponible: actualizar"
+msgstr "Version {version} available: update"
 
 #: templates/_asistente.html
 msgid "Viene impresa en el tubo o en el manual (FL, «f=»). Si usas un reductor o una lente de Barlow, pon la focal resultante: un reductor 0,8× en un tubo de 600 mm da 480 mm."
@@ -12247,6 +12323,11 @@ msgid "el paisaje"
 msgstr "the landscape"
 
 #. js
+#: templates/editar_foto.html
+msgid "el polinomio (campo lleno de nebulosa)"
+msgstr "the polynomial (field full of nebula)"
+
+#. js
 #: static/publico/galeria_publica.js templates/galeria.html
 #, python-format
 msgid "el radio difiere de la efeméride un {m} % de media"
@@ -12766,6 +12847,11 @@ msgstr "the mount didn't finish {que} within {s} s"
 #, python-format
 msgid "la otra foto rellena el {p} % del disco"
 msgstr "the other photo fills {p} % of the disc"
+
+#. js
+#: templates/editar_foto.html
+msgid "la rejilla"
+msgstr "the grid"
 
 #: mosaico.py
 msgid "la tesela cae fuera del plano del mosaico"
@@ -14470,6 +14556,11 @@ msgid "{n} ya estaban"
 msgstr "{n} were already there"
 
 #. js
+#: templates/editar_foto.html
+msgid "{n} × {n} celdas de unos {px} px"
+msgstr "{n} × {n} cells of about {px} px"
+
+#. js
 #: templates/imagen.html
 msgid "{n} ángulo"
 msgid_plural "{n} ángulos"
@@ -14762,6 +14853,10 @@ msgstr "Possible meteor!"
 #: templates/_asistente.html
 msgid "«Configurar el driver en el PC» abre el selector de ASCOM <b>en la pantalla del PC</b>: con su botón <i>Properties</i> se elige el puerto COM, la dirección IP o el modelo. Úsalo solo si estás delante del PC; el asistente espera hasta que cierres esa ventana."
 msgstr "“Set up the driver on the PC” opens the ASCOM chooser <b>on the PC screen</b>: its <i>Properties</i> button lets you pick the COM port, IP address or model. Use it only if you're in front of the PC; the wizard waits until you close that window."
+
+#: templates/editar_foto.html
+msgid "«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. «Automático» usa el polinomio cuando la foto es un campo lleno de nebulosa y la rejilla en las demás; solo lo distingue con las estrellas aparte, y con ellas en la foto usa la rejilla. El de serie se cambia en config.ini ([Procesado] modelo_gradiente)."
+msgstr "«Grid» also follows mid-sized changes in the background and protects what it recognizes as the object. «Polynomial» is a very smooth surface: it only removes the large gradient and leaves in the photo all the nebula that fills the field, including what the grid takes as background. «Automatic» uses the polynomial when the photo is a field full of nebula and the grid for the rest; it can only tell them apart with the stars separated, and with the stars in the photo it uses the grid. The default is changed in config.ini ([Procesado] modelo_gradiente)."
 
 #: editor_fotos.py
 msgid "«{objeto}» no está en el catálogo y la foto no tiene coordenadas; toca la foto para elegir el centro"
