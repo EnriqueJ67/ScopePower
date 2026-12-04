@@ -174,7 +174,7 @@
                         <select id="c-curva" class="form-control">
                             <option value="gamma">{{ _("Gamma: la de siempre") }}</option>
                             <option value="asinh">{{ _("Asinh: levanta más lo tenue") }}</option>
-                            <option value="mtf">{{ _("MTF (PixInsight): aún más pegada") }}</option>
+                            <option value="mtf">{{ _("MTF: aún más pegada") }}</option>
                         </select>
                         <small class="ayuda">{{ _("Forma de la curva que lleva el cielo al brillo elegido. Asinh y MTF dan más ganancia justo por encima del fondo: una nebulosa débil sube el doble con el mismo cielo, y con ella el ruido a media escala (bajar el contraste local y subir la reducción de ruido). Medido en la Pacman: +17 niveles sobre el cielo con gamma, +37 con asinh.") }}</small>
                     </div>
@@ -270,9 +270,9 @@
                         <select id="c-modelo_gradiente" class="form-control">
                             <option value="automatico">{{ _("Automático") }}</option>
                             <option value="rejilla">{{ _("Rejilla (ScopePower)") }}</option>
-                            <option value="polinomio">{{ _("Polinomio de grado 4 (como ABE de PixInsight)") }}</option>
+                            <option value="polinomio">{{ _("Polinomio de grado 4") }}</option>
                         </select>
-                        <small class="ayuda">{{ _("«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave, como la del ABE de PixInsight: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. «Automático» usa el polinomio cuando la foto es un campo lleno de nebulosa y la rejilla en las demás; solo lo distingue con las estrellas aparte, y con ellas en la foto usa la rejilla. El de serie se cambia en config.ini ([Procesado] modelo_gradiente).") }}</small>
+                        <small class="ayuda">{{ _("«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. «Automático» usa el polinomio cuando la foto es un campo lleno de nebulosa y la rejilla en las demás; solo lo distingue con las estrellas aparte, y con ellas en la foto usa la rejilla. El de serie se cambia en config.ini ([Procesado] modelo_gradiente).") }}</small>
                         <small class="ayuda" data-fija id="nota-modelo_gradiente"></small>
                     </div>
                     <div class="campo mt-2" id="campo-rejilla_gradiente">

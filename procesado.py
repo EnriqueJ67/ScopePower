@@ -9,8 +9,7 @@
 #      simétrico): por escalas de 1 a 16 px, cada una atenuada según lo que
 #      destaca sobre el ruido medido en ella; más fuerte en color que en
 #      luminancia. Estrellas, bordes y gradientes suaves pasan intactos.
-#   3. Neutralización de fondo + estirado adaptativo multiescala (tipo
-#      MultiscaleAdaptiveStretch de PixInsight): se estira la luminancia con una
+#   3. Neutralización de fondo + estirado adaptativo multiescala: se estira la luminancia con una
 #      ganancia LOCAL (alta en el fondo, baja en estrellas y núcleos) y el color
 #      se escala en proporción, así lo brillante no se quema ni pierde el color.
 #   4. Contraste local (CLAHE en luminancia) + curva en S suave.
@@ -900,15 +899,15 @@ def quitar_gradiente(rgb, rejilla=12, devolver_objeto=False, escala_resto=0.0):
     return (salida, objeto) if devolver_objeto else salida
 
 
-# Segundo modelo del gradiente, para comparar (ajuste avanzado «modelo_gradiente» del editor): como
-# el ABE (AutomaticBackgroundExtractor) de PixInsight. En la Norteamérica y el Pelícano del 19-nov
-# nuestro modelo, que sigue lo de tamaño medio, se llevaba la Hα difusa que llena el campo (10-20 ADU
-# más alto que el de ABE fuera de la Norteamérica, sobre todo en rojo) y lo que quedaba tiraba a azul:
-# con el realce, manchas moradas. El fondo que resta ABE es EXACTAMENTE un polinomio de grado 4 por
-# canal (su fondo guardado se reproduce sin error con grado 4; con grado 3 fallan 15-20 ADU), que no
-# puede seguir nada menor que un cuarto de la foto. Ajustado a las medianas de una rejilla de 64 × 64
-# celdas sin estrellas, quitando solo lo muy desviado, sale a 3-4 ADU del de ABE (rms); con un rechazo
-# más fuerte (0,8 sigmas, como el «Deviation» de aquella prueba medido sobre las celdas) a 14-25.
+# Segundo modelo del gradiente (ajuste avanzado «modelo_gradiente» del editor): un polinomio de
+# grado 4 por canal. En la Norteamérica y el Pelícano del 19-nov la rejilla, que sigue lo de tamaño
+# medio, se llevaba la Hα difusa que llena el campo (su fondo, 10-20 ADU más alto que un polinomio
+# de grado 4 fuera de la Norteamérica, sobre todo en rojo) y lo que quedaba tiraba a azul: con el
+# realce, manchas moradas. Un polinomio de grado 4 no puede seguir nada menor que un cuarto de la
+# foto y deja esa nebulosa en su sitio (con grado 3 el gradiente de aquella foto se queda corto en
+# 15-20 ADU). Se ajusta a las medianas de una rejilla de 64 × 64 celdas sin estrellas quitando solo
+# lo muy desviado: con un rechazo fuerte (0,8 sigmas) quedaban muy pocas celdas y el fondo se
+# desviaba 14-25 ADU en las zonas sin muestras.
 #
 # «automatico» (el de serie, también en [Procesado] modelo_gradiente) quita primero el gradiente con
 # la rejilla y usa el polinomio si las dos cosas dicen que es un campo lleno de nebulosa:
@@ -978,8 +977,8 @@ def lleno_de_nebulosa(rgb, escala, ruido):
 
 def quitar_gradiente_polinomio(rgb, devolver_objeto=False):
     """
-    Quita el gradiente con un polinomio de grado GRADIENTE_POLI_GRADO por canal, como el ABE de
-    PixInsight (ver MODELOS_GRADIENTE): medianas sin estrellas de una rejilla de
+    Quita el gradiente con un polinomio de grado GRADIENTE_POLI_GRADO por canal (ver
+    MODELOS_GRADIENTE): medianas sin estrellas de una rejilla de
     GRADIENTE_POLI_REJILLA celdas por lado, sin las que se desvían mucho de la mediana
     (GRADIENTE_POLI_K), y mínimos cuadrados. No protege el objeto: lo que no puede seguir un
     polinomio así se queda en la foto. Se conserva el nivel medio del fondo. Con devolver_objeto,
@@ -1569,8 +1568,8 @@ def suavizar_fondo_sin_estrellas(rgb, fuerza, escala_imagen=1.0, sigma_px=128.0,
 #
 #   1. L = luminancia. B = componente de gran escala de L (fondo de cielo y
 #      brillo difuso de los objetos; sin estrellas ni estructuras pequeñas).
-#   2. S(B) = B estirado con una curva (gamma por defecto; asinh o la MTF de
-#      PixInsight como opción) con sombras y medios calculados de la
+#   2. S(B) = B estirado con una curva (gamma por defecto; asinh o la MTF,
+#      función de transferencia de medios, como opción) con sombras y medios calculados de la
 #      estadística robusta del fondo (mediana y MAD) y el blanco en el
 #      percentil 99,8 %, como el STF clásico: así lo extenso (nebulosas) tiene
 #      la misma pegada que con él.
@@ -1737,7 +1736,7 @@ def deconvolucionar(rgb, fuerza, progreso=None, escala=1.0):
 
 
 def mtf(x, mt):
-    """Midtones transfer function de PixInsight: x en [0, 1], mt = balance de medios."""
+    """Función de transferencia de medios (MTF): x en [0, 1], mt = balance de medios."""
     x = np.clip(np.asarray(x, dtype=np.float32), 0, 1)
     with np.errstate(divide="ignore", invalid="ignore"):
         y = (mt - 1.0) * x / ((2.0 * mt - 1.0) * x - mt)
@@ -1765,15 +1764,15 @@ PIE_FRACCION = 1.0
 class CurvaFondo:
     """
     Curva S que lleva el fondo de cielo (mediana m) a `fondo_objetivo`, con las
-    sombras en c0 = m - k*sigma (k según agresividad, como la AutoSTF de
-    PixInsight) y el blanco en 1.0. Las tres familias pasan por los mismos
+    sombras en c0 = m - k*sigma (k según agresividad, como el STF clásico)
+    y el blanco en 1.0. Las tres familias pasan por los mismos
     puntos pero difieren en la pendiente en el cielo (= contraste de lo débil)
     y en lo que comprimen por arriba:
       gamma (por defecto): x**gamma, la del STF antiguo pero sin recorte por
             arriba; la más suave de las tres en el cielo (pendiente ~0.23 de
             la secante) y la que más comprime lo brillante.
       asinh: logarítmica en lo brillante; ~3 veces más pendiente en el cielo.
-      mtf:  la MTF de PixInsight; la más brusca (con un fondo limpio, mt ~ 0.001).
+      mtf:  la función de transferencia de medios; la más brusca (con un fondo limpio, mt ~ 0.001).
     """
 
     def __init__(self, m, sigma, fondo_objetivo=0.13, agresividad=0.7, tipo="gamma", blanco=1.0):
@@ -3074,14 +3073,14 @@ REALCE_BORDE = 0.02         # fracción del lado, junto al borde de la foto, en 
 REALCE_BRILLO = 0.10        # exceso sobre el cielo (0..1) en el que la ganancia se queda en la mitad
 # Campo lleno de nebulosa (3-dic-2026, Norteamérica y Pelícano del 19-nov y Trompa de Elefante
 # del 13-nov). Ahí la mediana no es cielo sino nebulosa difusa, y el realce, que la tomaba por
-# cielo, solo subía lo que sobresalía de ella: el Pelícano apenas se veía al lado de PixAstro.
+# cielo, solo subía lo que sobresalía de ella: el Pelícano apenas se veía.
 # Se reconoce porque el fondo suavizado se abre por debajo de la mediana mucho más que en un
 # cielo normal: de la mediana al percentil REALCE_LLENO_PCT hay 0,30 y 0,53 veces el ruido de
 # un píxel en esas dos y 0,13 y 0,12 en la del Mago y la del Alma. Entre REALCE_LLENO_DESDE y
 # REALCE_LLENO_HASTA el cielo pasa poco a poco de la mediana a ese percentil (las nubes oscuras),
 # y su sigma, que ya no se puede medir por debajo, a REALCE_SIGMA_LLENO veces el ruido (lo que
-# mide en un cielo normal a la escala del realce). La idea de tomar lo más oscuro de cada zona
-# como cielo viene de ADBE (Seti Astro); usarla para quitar el gradiente se comía el halo del Mago
+# mide en un cielo normal a la escala del realce). Tomar lo más oscuro de cada zona como cielo
+# para quitar el gradiente, en cambio, se comía el halo del Mago
 REALCE_LLENO_PCT = 10.0
 REALCE_LLENO_DESDE = 0.16
 REALCE_LLENO_HASTA = 0.24
@@ -3376,7 +3375,7 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
                      "polinomio desde %.2f y con menos del %.0f %%)", modelo, r, 100 * zona, GRADIENTE_AUTO_LLENO, 100 * GRADIENTE_AUTO_ZONA)
         _ULTIMO.gradiente = modelo
         if modelo == "polinomio":
-            # Como el ABE de PixInsight (MODELOS_GRADIENTE): la rejilla no cuenta
+            # Polinomio de grado 4 (MODELOS_GRADIENTE): la rejilla no cuenta
             sin_gradiente, celdas_objeto = quitar_gradiente_polinomio(rgb, devolver_objeto=True)
         elif con_rejilla is not None:
             sin_gradiente, celdas_objeto = con_rejilla

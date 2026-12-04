@@ -267,7 +267,7 @@ def ajustes_desde(datos):
     except (TypeError, ValueError):
         rejilla = 0
     aj["rejilla_gradiente"] = min(rejilla, procesado.REJILLAS_GRADIENTE[1]) if rejilla >= procesado.REJILLAS_GRADIENTE[0] else 0
-    # y el modelo: automático (el de serie), la rejilla o un polinomio como el ABE de PixInsight
+    # y el modelo: automático (el de serie), la rejilla o un polinomio de grado 4
     aj["modelo_gradiente"] = procesado.modelo_gradiente(datos)
     # y ver el fondo que se resta en vez de la foto: solo para la vista previa, no se guarda
     v = datos.get("ver_fondo_gradiente", False)

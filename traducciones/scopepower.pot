@@ -6795,7 +6795,7 @@ msgid "MP4 (para ver)"
 msgstr ""
 
 #: templates/apilado.html templates/editar_foto.html
-msgid "MTF (PixInsight): aún más pegada"
+msgid "MTF: aún más pegada"
 msgstr ""
 
 #. js
@@ -8707,7 +8707,7 @@ msgid "Plutón"
 msgstr ""
 
 #: templates/editar_foto.html
-msgid "Polinomio de grado 4 (como ABE de PixInsight)"
+msgid "Polinomio de grado 4"
 msgstr ""
 
 #: pausa_darks.py
@@ -14843,7 +14843,7 @@ msgid "«Configurar el driver en el PC» abre el selector de ASCOM <b>en la pant
 msgstr ""
 
 #: templates/editar_foto.html
-msgid "«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave, como la del ABE de PixInsight: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. «Automático» usa el polinomio cuando la foto es un campo lleno de nebulosa y la rejilla en las demás; solo lo distingue con las estrellas aparte, y con ellas en la foto usa la rejilla. El de serie se cambia en config.ini ([Procesado] modelo_gradiente)."
+msgid "«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. «Automático» usa el polinomio cuando la foto es un campo lleno de nebulosa y la rejilla en las demás; solo lo distingue con las estrellas aparte, y con ellas en la foto usa la rejilla. El de serie se cambia en config.ini ([Procesado] modelo_gradiente)."
 msgstr ""
 
 #: editor_fotos.py

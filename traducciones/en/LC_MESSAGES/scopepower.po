@@ -6797,8 +6797,8 @@ msgid "MP4 (para ver)"
 msgstr "MP4 (for viewing)"
 
 #: templates/apilado.html templates/editar_foto.html
-msgid "MTF (PixInsight): aún más pegada"
-msgstr "MTF (PixInsight): even more punch"
+msgid "MTF: aún más pegada"
+msgstr "MTF: even more punch"
 
 #. js
 #: templates/goto.html
@@ -8709,8 +8709,8 @@ msgid "Plutón"
 msgstr "Pluto"
 
 #: templates/editar_foto.html
-msgid "Polinomio de grado 4 (como ABE de PixInsight)"
-msgstr "Degree-4 polynomial (like PixInsight's ABE)"
+msgid "Polinomio de grado 4"
+msgstr "Degree-4 polynomial"
 
 #: pausa_darks.py
 msgid "Pon la tapa del telescopio y pulsa «Tapa puesta»"
@@ -14845,8 +14845,8 @@ msgid "«Configurar el driver en el PC» abre el selector de ASCOM <b>en la pant
 msgstr "“Set up the driver on the PC” opens the ASCOM chooser <b>on the PC screen</b>: its <i>Properties</i> button lets you pick the COM port, IP address or model. Use it only if you're in front of the PC; the wizard waits until you close that window."
 
 #: templates/editar_foto.html
-msgid "«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave, como la del ABE de PixInsight: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. «Automático» usa el polinomio cuando la foto es un campo lleno de nebulosa y la rejilla en las demás; solo lo distingue con las estrellas aparte, y con ellas en la foto usa la rejilla. El de serie se cambia en config.ini ([Procesado] modelo_gradiente)."
-msgstr "«Grid» also follows mid-sized changes in the background and protects what it recognizes as the object. «Polynomial» is a very smooth surface, like the one from PixInsight's ABE: it only removes the large gradient and leaves in the photo all the nebula that fills the field, including what the grid takes as background. «Automatic» uses the polynomial when the photo is a field full of nebula and the grid for the rest; it can only tell them apart with the stars separated, and with the stars in the photo it uses the grid. The default is changed in config.ini ([Procesado] modelo_gradiente)."
+msgid "«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. «Automático» usa el polinomio cuando la foto es un campo lleno de nebulosa y la rejilla en las demás; solo lo distingue con las estrellas aparte, y con ellas en la foto usa la rejilla. El de serie se cambia en config.ini ([Procesado] modelo_gradiente)."
+msgstr "«Grid» also follows mid-sized changes in the background and protects what it recognizes as the object. «Polynomial» is a very smooth surface: it only removes the large gradient and leaves in the photo all the nebula that fills the field, including what the grid takes as background. «Automatic» uses the polynomial when the photo is a field full of nebula and the grid for the rest; it can only tell them apart with the stars separated, and with the stars in the photo it uses the grid. The default is changed in config.ini ([Procesado] modelo_gradiente)."
 
 #: editor_fotos.py
 msgid "«{objeto}» no está en el catálogo y la foto no tiene coordenadas; toca la foto para elegir el centro"

@@ -47,7 +47,7 @@
 #      cambia la vista previa, nunca la foto que se guarda.
 #  24. el campo lleno de nebulosa: se reconoce, el cielo del realce pasa a las nubes oscuras y
 #      la nebulosa difusa sube; un cielo normal con su objeto sale igual que antes.
-#  25. el modelo del gradiente «polinomio» (como el ABE de PixInsight): quita un gradiente de grado 4,
+#  25. el modelo del gradiente «polinomio» (superficie suave de grado 4): quita un gradiente de grado 4,
 #      deja una nebulosa difusa grande que la rejilla se lleva en parte, y el editor lo lee y lo guarda.
 #  26. el modelo «automatico» (el de serie): polinomio en un campo lleno de nebulosa sin estrellas,
 #      rejilla con un objeto con cielo alrededor, con un cielo vacío y con las estrellas en la foto.
@@ -1050,7 +1050,7 @@ def prueba_campo_lleno():
 
 
 def prueba_modelo_polinomio():
-    print("25. Modelo del gradiente «polinomio» (como el ABE de PixInsight)")
+    print("25. Modelo del gradiente «polinomio» (superficie suave de grado 4)")
     import editor_fotos
     rng = np.random.default_rng(3)
     h = w = 640
