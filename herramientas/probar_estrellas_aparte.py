@@ -33,11 +33,32 @@
 #  16. el color selectivo (el cuentagotas del editor): sin colores la foto sale idéntica, el
 #      color tocado gana saturación y los demás no, el cielo no se tiñe, el rango cae sin
 #      escalones y el servidor coincide con el navegador, con y sin las estrellas aparte.
+#  17. el realce del objeto: el peso marca la nebulosa (bajando poco a poco hacia fuera, sin
+#      escalón) y no el moteado del cielo ni el borde,
+#      a 0 no cambia nada, a 1 sube lo débil más que lo brillante sin tocar el cielo, y el
+#      ruido que fija el punto negro del estirado se mide igual a media resolución que a toda.
+#  18. el halo de las estrellas saturadas en la capa sin estrellas: se resta el de la saturada
+#      y la nebulosa de al lado se queda; sin saturadas no se toca nada.
+#  19. quitar el gradiente: las muestras del fondo son de cielo de verdad. Una nebulosa grande
+#      y débil no entra en el modelo (se conserva), el gradiente y el resplandor del borde de
+#      la foto sí (se quitan) y una sombra de polvo también, con rejilla gruesa y fina.
+#  22. la rejilla del gradiente como ajuste avanzado del editor: automática según lleve o no
+#      las estrellas aparte, la que se pida si se pide, y «ver el fondo que se resta» solo
+#      cambia la vista previa, nunca la foto que se guarda.
+#  24. el campo lleno de nebulosa: se reconoce, el cielo del realce pasa a las nubes oscuras y
+#      la nebulosa difusa sube; un cielo normal con su objeto sale igual que antes.
+#  25. el modelo del gradiente «polinomio» (superficie suave de grado 4): quita un gradiente de grado 4,
+#      deja una nebulosa difusa grande que la rejilla se lleva en parte, y el editor lo lee y lo guarda.
+#  26. el modelo «automatico» (el de serie): polinomio en un campo lleno de nebulosa sin estrellas,
+#      rejilla con un objeto con cielo alrededor, con un cielo vacío y con las estrellas en la foto.
+#  27. el freno de la saturación: lo poco saturado sube igual, lo muy saturado no llega a 1, nunca
+#      baja de lo que traía la foto y se puede quitar.
 
 import os
 import sys
 import tempfile
 
+import cv2
 import numpy as np
 from astropy.io import fits
 
@@ -108,19 +129,23 @@ def prueba_procesado():
     picos = [(L_capas[y, x], L_sin[y, x]) for y, x in posiciones]
     con = sum(1 for c, s in picos if c > s + 20)
     comprobar(con >= len(picos) * 0.5, f"{con} de {len(picos)} estrellas se ven con tamaño 100 % y no al 0 %")
-    # Fondo más uniforme en color sin las estrellas (sigma a-b en LAB sobre el cielo)
+    # Fondo más uniforme en color sin las estrellas (sigma a-b en LAB sobre el cielo). El cielo,
+    # lejos de la nebulosa (a más de 4 sigmas de su centro): más cerca lo que se mide es el color
+    # de su falda, que el gradiente ya no se lleva, y no el moteado del fondo
     import cv2
+    alto, ancho = normal.shape[:2]
+    yy, xx = np.mgrid[0:alto, 0:ancho]
+    cielo = np.hypot(xx - ancho * 0.55, yy - alto * 0.45) > 240
 
     def moteado(img8):
         lab = cv2.cvtColor(img8, cv2.COLOR_RGB2LAB).astype(np.float32)
-        cielo = lab[..., 0] < np.percentile(lab[..., 0], 50)
         return float(np.hypot(np.std(cv2.GaussianBlur(lab[..., 1], (0, 0), 8)[cielo]), np.std(cv2.GaussianBlur(lab[..., 2], (0, 0), 8)[cielo])))
     m_normal, m_capas = moteado(normal), moteado(sin)
-    comprobar(m_capas <= m_normal * 1.05, f"color del fondo a 8 px: {m_capas:.2f} con capas frente a {m_normal:.2f}")
+    comprobar(m_capas <= m_normal * 0.5, f"color del fondo a 8 px, lejos de la nebulosa: {m_capas:.2f} con capas frente a {m_normal:.2f}")
     # Media resolución y solo_base
-    base, capa, mascara = procesado.procesar_capas(objeto, U, 1, aj, escala=0.5, balance=balance, solo_base=True)
-    comprobar(base.shape == (320, 320, 3) and capa.shape == base.shape and mascara.shape == (320, 320),
-              "solo_base a media resolución: base, capa y máscara del tamaño esperado")
+    base, capa, mascara, peso = procesado.procesar_capas(objeto, U, 1, aj, escala=0.5, balance=balance, solo_base=True)
+    comprobar(base.shape == (320, 320, 3) and capa.shape == base.shape and mascara.shape == (320, 320) and peso.shape == (320, 320),
+              "solo_base a media resolución: base, capa, máscara y peso del objeto del tamaño esperado")
     comprobar(0 <= capa.min() and capa.max() <= 1 and capa.max() > 0.3, f"la capa estirada llega a {capa.max():.2f}")
     return base, capa, aj
 
@@ -129,8 +154,11 @@ def prueba_paridad(base, capa, aj):
     print("3. Paridad servidor / navegador de los ajustes rápidos con capas")
     curvas_e = {"rgb": [[0.0, 0.0], [0.5, 0.35], [1.0, 1.0]]}
     ajustes = dict(aj, temperatura=0.3, brillo=0.2, scnr=0.8, scnr_estrellas=True, saturacion=1.7, saturacion_estrellas=1.2,
-                   tamano_estrellas=60, curvas=None, curvas_estrellas=curvas_e)
-    servidor = np.clip(procesado.ajustes_rapidos_capas(base, capa, ajustes, fondo=procesado.fondo_cielo(base)) * 255 + 0.5, 0, 255).astype(np.uint8)
+                   tamano_estrellas=60, curvas=None, curvas_estrellas=curvas_e, realce=0.6)
+    # El peso del realce, como lo recibe el navegador: en 8 bits. Aquí se fuerza una rampa para
+    # que haya de todo (la nebulosa de esta prueba es pequeña y el peso real casi no la marca)
+    peso = np.clip(np.round(np.tile(np.linspace(0, 1, base.shape[1], dtype=np.float32), (base.shape[0], 1)) * 255), 0, 255) / 255.0
+    servidor = np.clip(procesado.ajustes_rapidos_capas(base, capa, ajustes, fondo=procesado.fondo_cielo(base), peso=peso) * 255 + 0.5, 0, 255).astype(np.uint8)
     # Lo mismo en 8 bits, paso a paso como retoque.js (tablas de 256 + píxel a píxel)
     b8 = np.clip(base * 255 + 0.5, 0, 255).astype(np.uint8).astype(np.float32) / 255.0
     fondo = procesado.fondo_cielo(base)
@@ -150,9 +178,16 @@ def prueba_paridad(base, capa, aj):
     def saturar(img, gan):
         V = img.max(axis=2); mn = img.min(axis=2)
         S = np.where(V > 0, (V - mn) / np.maximum(V, 1e-9), 0)
-        g = np.where(gan * S > 1, 1 / np.maximum(S, 1e-9), gan)[..., None]
+        S1 = frenar_js(np.minimum(gan * S, 1), S)
+        g = (S1 / np.maximum(S, 1e-9))[..., None]
         return np.where((V > 0)[..., None] & (V > mn)[..., None], V[..., None] - g * (V[..., None] - img), img)
-    o = saturar(scnr(previas(b8, fondo, 0.3, 0.2), 0.8), 1.7)
+    def realzar(img, cantidad):          # retoque.js: entre el brillo y el SCNR
+        cielo = previas(fondo.reshape(1, 1, 3), fondo, 0.3, 0.2)
+        d = img - cielo
+        D = np.clip(d.max(axis=2), 0, None) / 0.10
+        g = 1 + cantidad * 3 * peso / (1 + D * D)
+        return np.clip(cielo + d * g[..., None], 0, 1)
+    o = saturar(scnr(realzar(previas(b8, fondo, 0.3, 0.2), 0.6), 0.8), 1.7)
     # El tamaño va antes que el color: la capa reducida (catálogo + gaussianas), cuantizada a 8 bits
     r8 = np.clip(np.round(procesado.reducir_estrellas(capa, 0.6) * 255), 0, 255).astype(np.float32) / 255.0
     e = saturar(scnr(previas(r8, np.zeros(3, np.float32), 0.3, 0.2), 0.8), 1.2)
@@ -160,6 +195,13 @@ def prueba_paridad(base, capa, aj):
     nav = np.clip((1 - (1 - o) * (1 - e)) * 255 + 0.5, 0, 255).astype(np.uint8)
     dif = np.abs(servidor.astype(int) - nav.astype(int))
     comprobar(np.percentile(dif, 99.5) <= 2 and dif.max() <= 6, f"diferencia p99,5 = {np.percentile(dif, 99.5):.0f}, máx = {dif.max()} niveles")
+
+
+def frenar_js(S1, S):
+    """El freno de la saturación como en static/js/retoque.js (procesado.frenar_saturacion)."""
+    R, T = procesado.SATURACION_RODILLA, procesado.SATURACION_TOPE
+    frenada = np.where(S1 > R, R + (T - R) * np.tanh((S1 - R) / (T - R)), S1)
+    return np.maximum(frenada, np.minimum(S, S1))
 
 
 def prueba_encogido():
@@ -647,7 +689,7 @@ def prueba_color_selectivo(base, capa, aj):
         for c in colores:
             mult *= 1 + (c["saturacion"] - 1) * peso_js(Hn, Cn, c)
         S = np.where(V > 0, (V - mn) / np.maximum(V, 1e-9), 0)
-        S1 = np.minimum(gan * S, 1)
+        S1 = frenar_js(np.minimum(gan * S, 1), S)
         hueco = np.maximum(1 - S1, 1e-6)
         S2 = np.where(S1 * mult > S1, S1 + hueco * np.tanh((S1 * mult - S1) / hueco), S1 * mult)
         k = (np.where(mult != 1, S2, S1) / np.maximum(S, 1e-9))[..., None]
@@ -694,6 +736,491 @@ def prueba_color_selectivo(base, capa, aj):
     comprobar(np.percentile(dif, 99.5) <= 2 and dif.max() <= 8, f"paridad con capas: p99,5 = {np.percentile(dif, 99.5):.0f}, máx = {dif.max()} niveles")
 
 
+def prueba_realce():
+    print("17. Realce del objeto (solo con las estrellas aparte)")
+    h = w = 900
+    rng = np.random.default_rng(7)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    r2 = (xx - 450) ** 2 + (yy - 430) ** 2
+    nucleo = 300.0 * np.exp(-r2 / (2 * 45.0 ** 2))              # lo brillante
+    halo = 30.0 * np.exp(-r2 / (2 * 150.0 ** 2))                # lo débil: del orden del ruido de un píxel
+    # Moteado del cielo: manchas de ~40 px de ±2 ADU, las que quedan al quitar las estrellas
+    # (Nebulosa del Mago del 26-nov: 1,3 a 2 ADU a esa escala, con la parte débil en 10-20)
+    import cv2
+    moteado = cv2.GaussianBlur(rng.normal(0, 1.0, (h, w)).astype(np.float32), (0, 0), 18)
+    moteado *= 2.0 / float(moteado.std())
+    objeto = np.stack([420.0 + moteado + 1.0 * (nucleo + halo), 420.0 + moteado + 0.35 * (nucleo + halo), 420.0 + moteado + 0.3 * (nucleo + halo)])
+    objeto = (objeto + rng.normal(0, 12.0, objeto.shape)).astype(np.float32)
+    U = np.zeros_like(objeto)
+    aj = dict(procesado.ESTILOS["seestar"], estirado="multiescala", curvas=None, gradiente=False)
+    balance = {"r": 1.0, "b": 1.0, "n": 50}
+    base, capa, __, peso = procesado.procesar_capas(objeto, U, 1, aj, escala=1.0, balance=balance, solo_base=True)
+    fondo = procesado.fondo_cielo(base)
+    r = np.sqrt(r2)
+    cielo = r > 420                                                # el halo ya no llega (30·exp(-3,9) = 0,6 ADU)
+    comprobar(peso.dtype == np.float32 and peso.shape == (h, w) and 0 <= peso.min() and peso.max() <= 1, "el peso es un mapa de 0 a 1 del tamaño de la base")
+    anillos = [float(peso[(r >= a) & (r < a + 20)].mean()) for a in range(0, 320, 20)]
+    print("     peso por radio (cada 40 px):", ", ".join(f"{v:.2f}" for v in anillos[::2]))
+    comprobar(peso[r < 100].mean() > 0.8, f"la nebulosa entra ({peso[r < 100].mean():.2f} de media hasta 100 px del centro)")
+    saltos = [a - b for a, b in zip(anillos, anillos[1:])]
+    comprobar(min(saltos) > -0.02 and max(saltos) < 0.2,
+              f"y el peso baja poco a poco hacia fuera, sin escalón (como mucho {max(saltos):.2f} entre anillos de 20 px)")
+    comprobar((peso[cielo] > 0.5).mean() < 0.01, f"el moteado del cielo no ({100 * (peso[cielo] > 0.5).mean():.2f} % del cielo con peso > 0,5)")
+    comprobar(max(peso[0].max(), peso[-1].max(), peso[:, 0].max(), peso[:, -1].max()) == 0, "en el borde de la foto el peso es 0")
+
+    sin = procesado.ajustes_rapidos_capas(base, capa, dict(aj, tamano_estrellas=100), fondo=fondo)
+    cero = procesado.ajustes_rapidos_capas(base, capa, dict(aj, tamano_estrellas=100, realce=0.0), fondo=fondo, peso=peso)
+    comprobar(np.array_equal(sin, cero), "con el realce a 0 la foto sale idéntica")
+    uno = procesado.ajustes_rapidos_capas(base, capa, dict(aj, tamano_estrellas=100, realce=1.0), fondo=fondo, peso=peso)
+    debil, brillante = (r > 130) & (r < 170), r < 25
+    nivel = float(np.median(sin[cielo].max(axis=1)))
+
+    def sube(zona):
+        return (float(np.median(uno[zona].max(axis=1))) - nivel) / max(float(np.median(sin[zona].max(axis=1))) - nivel, 1e-6)
+    comprobar(sube(debil) > 2.0, f"lo débil del objeto sube ×{sube(debil):.1f} sobre el cielo")
+    comprobar(sube(brillante) < 0.6 * sube(debil) and sube(brillante) >= 1.0, f"lo brillante, menos (×{sube(brillante):.2f})")
+    cambio_cielo = float(np.abs(uno[cielo] - sin[cielo]).mean()) * 255
+    comprobar(cambio_cielo < 0.3, f"y el cielo no cambia ({cambio_cielo:.2f} niveles de media)")
+    # El color no cambia: la ganancia es la misma en los tres canales respecto al cielo
+    # (se mira en el propio paso, antes del SCNR y la saturación, que sí dependen del brillo)
+    realzada = procesado.realzar(base, peso, 1.0, fondo)
+    d0, d1 = (base[debil] - fondo).mean(axis=0), (realzada[debil] - fondo).mean(axis=0)
+    parecido = float(np.dot(d0, d1) / (np.linalg.norm(d0) * np.linalg.norm(d1)))
+    comprobar(parecido > 0.99, f"ni el color de la nebulosa (lo que sobresale del cielo apunta al mismo color: coseno {parecido:.3f})")
+
+    # El ruido que fija el punto negro: el mismo a toda resolución que a media (lo que se ve es lo que se guarda)
+    rgb = np.ascontiguousarray(np.transpose(objeto, (1, 2, 0)))
+    media = cv2.resize(rgb, (w // 2, h // 2), interpolation=cv2.INTER_AREA)
+    s_toda, s_media = procesado.sigma_fondo_referencia(rgb, 1.0), procesado.sigma_fondo_referencia(media, 0.5)
+    comprobar(abs(s_toda - s_media) < 1e-9 and s_media == procesado.sigma_fondo(media) and s_toda < 0.8 * procesado.sigma_fondo(rgb),
+              f"el sigma del estirado es el de media resolución en los dos casos ({s_toda:.6f}; a toda resolución sería {procesado.sigma_fondo(rgb):.6f})")
+
+
+def prueba_halos_saturadas():
+    print("18. Halo de las estrellas saturadas en la capa sin estrellas")
+    h = w = 900
+    rng = np.random.default_rng(11)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    ex, ey = 430.0, 470.0                                          # la estrella saturada
+    r = np.hypot(xx - ex, yy - ey)
+    halo = 12.0 * np.exp(-r / 70.0)                                # el halo: redondo, cae hacia fuera y es azul
+    nx, ny = 600.0, 380.0                                          # una nebulosa al lado, dentro del radio del halo
+    nebulosa = 40.0 * np.exp(-((xx - nx) ** 2 + (yy - ny) ** 2) / (2 * 45.0 ** 2))
+    cielo = np.array([1800.0, 3400.0, 2200.0], np.float32)
+    objeto = np.stack([cielo[0] + 0.3 * halo + nebulosa, cielo[1] + 0.9 * halo + 0.2 * nebulosa, cielo[2] + 1.0 * halo + 0.15 * nebulosa])
+    objeto = (objeto + rng.normal(0, 4.0, objeto.shape)).astype(np.float32)
+    U = np.zeros((3, h, w), np.float32)
+    U += np.clip(1.5 * np.exp(-r ** 2 / (2 * 3.0 ** 2)), 0, 1)                          # núcleo a tope: saturada
+    U += 0.5 * np.exp(-((xx - 200) ** 2 + (yy - 700) ** 2) / (2 * 2.0 ** 2))            # una estrella normal
+    U = np.clip(U, 0, 1)
+    sat = procesado.estrellas_saturadas(U)
+    comprobar(len(sat) == 1 and abs(sat[0][0] - ex) < 1 and abs(sat[0][1] - ey) < 1, f"una estrella saturada, en su sitio ({[(round(a), round(b), n) for a, b, n in sat]})")
+    copia = objeto.copy()
+    limpio, n = procesado.quitar_halos_saturadas(objeto, U)
+    comprobar(n == 1 and limpio is not objeto and np.array_equal(objeto, copia), "se resta un halo y la capa de entrada no cambia")
+    lejos_neb = np.hypot(xx - nx, yy - ny) > 150
+
+    def queda(img, a, b, canal):
+        z = (r >= a) & (r < b) & lejos_neb
+        return float(np.median(img[canal][z])) - float(cielo[canal])
+    antes = [queda(objeto, a, b, 2) for a, b in ((20, 40), (60, 90), (120, 160))]
+    despues = [queda(limpio, a, b, 2) for a, b in ((20, 40), (60, 90), (120, 160))]
+    comprobar(all(abs(d) < 0.15 * a + 0.4 for a, d in zip(antes, despues)),
+              f"el halo azul desaparece: de {[round(v, 1) for v in antes]} a {[round(v, 1) for v in despues]} ADU a 30, 75 y 140 px")
+    zona_neb = np.hypot(xx - nx, yy - ny) < 25
+    pico0, pico1 = float(np.median(objeto[0][zona_neb])) - cielo[0], float(np.median(limpio[0][zona_neb])) - cielo[0]
+    comprobar(pico1 > 0.9 * pico0, f"y la nebulosa de al lado se queda ({pico0:.1f} → {pico1:.1f} ADU de rojo)")
+    comprobar(float(np.abs(limpio - objeto)[:, r > procesado.HALO_RADIO_PX + 2].max()) == 0.0, "más allá del radio del halo no cambia nada")
+    sin_saturadas = np.clip(U, 0, 0.6)
+    igual, n0 = procesado.quitar_halos_saturadas(objeto, sin_saturadas)
+    comprobar(n0 == 0 and igual is objeto, "sin estrellas saturadas la capa se devuelve tal cual")
+
+
+def prueba_gradiente():
+    print("19. Quitar el gradiente sin llevarse una nebulosa grande y débil")
+    import cv2
+    lado = 1280
+    rng = np.random.default_rng(13)
+    yy, xx = np.mgrid[0:lado, 0:lado].astype(np.float32)
+    u, v = xx / lado - 0.5, yy / lado - 0.5
+    gradiente = 30.0 * u + 18.0 * v + 14.0 * u * u                         # contaminación lumínica: suave, de lado a lado
+    borde = 15.0 * np.exp(-yy / 30.0)                                      # resplandor pegado al borde de arriba
+    nx, ny, ns = 700.0, 600.0, 150.0                                       # nebulosa: 20 ADU, 350 px de anchura
+    r = np.hypot(xx - nx, yy - ny)
+    nebulosa = 20.0 * np.exp(-r ** 2 / (2 * ns ** 2))
+    px, py = 250.0, 1000.0                                                 # sombra de polvo: -6 ADU, 90 px
+    sombra = -6.0 * np.exp(-((xx - px) ** 2 + (yy - py) ** 2) / (2 * 38.0 ** 2))
+    cielo = np.array([1800.0, 3400.0, 2200.0], np.float32)
+    color = np.array([1.0, 0.3, 0.25], np.float32)
+    limpia = cielo + nebulosa[..., None] * color
+    foto = (limpia + (gradiente + borde + sombra)[..., None] + rng.normal(0, 8.0, (lado, lado, 3))).astype(np.float32)
+
+    def suave(img, s=12):
+        return cv2.GaussianBlur(img[..., 0], (0, 0), s)
+    lejos = (r > 480) & (yy > 200) & (np.hypot(xx - px, yy - py) > 200)
+    protegido = float(procesado.quitar_gradiente(foto, rejilla=8, devolver_objeto=True)[1].mean())
+    # Con una rejilla que no casa con las de buscar el objeto (6, 12) la zona es la misma salvo
+    # el redondeo a sus celdas; con 6 celdas, buscándola con ellas, era casi toda la foto
+    otras = {rejilla: float(procesado.quitar_gradiente(foto, rejilla=rejilla, devolver_objeto=True)[1].mean()) for rejilla in (6, 12)}
+    comprobar(all(0.75 * protegido <= z <= 1.3 * protegido for z in otras.values()),
+              f"rejilla 6 y 12: la zona protegida es la de 8 celdas salvo el redondeo ({', '.join(f'{100 * z:.0f} %' for z in otras.values())} frente al {100 * protegido:.0f} %)")
+    for rejilla in (16, 32):
+        sin, objeto = procesado.quitar_gradiente(foto, rejilla=rejilla, devolver_objeto=True)
+        # La zona que se protege como objeto no puede encogerse al afinar la rejilla: lo que
+        # deja fuera se resta (con celdas finas se quedaba en el 34 % y el 27 % de la foto)
+        comprobar(float(objeto.mean()) >= 0.9 * protegido,
+                  f"rejilla {rejilla}: se protege la misma zona que con 8 celdas (el {100 * objeto.mean():.0f} % de la foto frente al {100 * protegido:.0f} %)")
+        R = suave(sin)
+        fondo = float(np.median(R[lejos]))
+        centro = float(R[int(ny), int(nx)]) - fondo
+        ala = float(np.median(R[(r > 140) & (r < 160)])) - fondo           # a una sigma del centro: 12,1 ADU
+        comprobar(centro > 0.85 * 20.0 and ala > 0.8 * 12.1,
+                  f"rejilla {rejilla}: la nebulosa se conserva (centro {centro:.1f} de 20 ADU, a 150 px {ala:.1f} de 12,1)")
+        desigual = float(np.percentile(R[lejos], 98) - np.percentile(R[lejos], 2))
+        comprobar(desigual < 4.0, f"rejilla {rejilla}: el gradiente se quita (el cielo de lejos varía {desigual:.1f} ADU; entraba con 40)")
+        celda = lado // rejilla
+        lejos_arriba = objeto[0, :(300 // celda)]              # el borde de arriba, lejos de la nebulosa
+        cy, cx = int(ny) // celda, int(nx) // celda            # la celda del centro puede no tener mediana (núcleo brillante)
+        comprobar(objeto is not None and objeto[cy - 1:cy + 2, cx - 1:cx + 2].sum() >= 6 and not objeto[-2:, -2:].any() and not lejos_arriba.any(),
+                  f"rejilla {rejilla}: el centro de la nebulosa cuenta como objeto y ni la esquina ni el resplandor del borde ({int(objeto.sum())} celdas)")
+    sin = procesado.quitar_gradiente(foto, rejilla=32)
+    R = suave(sin)
+    fondo = float(np.median(R[lejos]))
+    arriba = float(np.median(R[4:20, 100:400])) - fondo                    # lejos de la nebulosa; entraba con ~10 ADU
+    comprobar(abs(arriba) < 5.0, f"rejilla 32: el resplandor del borde de arriba se quita en su mayor parte (queda {arriba:+.1f} ADU de 10; cae en 30 px y las celdas son de 40)")
+    hueco = float(R[int(py), int(px)]) - fondo
+    comprobar(hueco > -3.0, f"rejilla 32: la sombra de polvo se rellena (de -6 a {hueco:+.1f} ADU)")
+    plana = (cielo + gradiente[..., None] + rng.normal(0, 8.0, (lado, lado, 3))).astype(np.float32)
+    __, objeto = procesado.quitar_gradiente(plana, rejilla=16, devolver_objeto=True)
+    comprobar(int(objeto.sum()) <= 0.06 * objeto.size, f"sin objeto, casi ninguna celda cuenta como objeto ({int(objeto.sum())} de {objeto.size})")
+
+
+def prueba_color_bruma():
+    print("20. Una bruma débil se funde con el cielo, sin corte de brillo ni de color")
+    import cv2
+    lado = 1200
+    rng = np.random.default_rng(21)
+    yy, xx = np.mgrid[0:lado, 0:lado].astype(np.float32)
+    r = np.hypot(xx - 600, yy - 600)
+    bruma = 15.0 * np.exp(-r ** 2 / (2 * 220.0 ** 2))                      # roja, 15 ADU, se apaga en ~500 px
+    moteado = np.stack([cv2.GaussianBlur(rng.normal(0, 1.0, (lado, lado)).astype(np.float32), (0, 0), 14) for __ in range(3)], axis=-1)
+    moteado *= 2.5 / float(moteado.std())                                  # manchas de color de ~50 px, 2,5 ADU
+    foto = (1800.0 + bruma[..., None] * np.array([1.0, 0.25, 0.3], np.float32) + moteado
+            + rng.normal(0, 1.5, (lado, lado, 3))).astype(np.float32)
+    sal = procesado.suavizar_fondo_sin_estrellas(foto, 0.6, escala_imagen=1.0, sigma_px=procesado.SIGMA_SUAVIZADO_SIN_ESTRELLAS)
+
+    def rojo(img):                                                         # exceso de rojo sobre verde y azul, a 40 px
+        return cv2.GaussianBlur(img[..., 0] - 0.5 * (img[..., 1] + img[..., 2]), (0, 0), 40)
+    antes, despues = rojo(foto), rojo(sal)
+    lejos = r > 560
+    quedan = []
+    for radio in (220, 330, 440):                                          # a 1, 1,5 y 2 sigmas: 6,6, 3,5 y 1,5 ADU de exceso
+        anillo = np.abs(r - radio) < 10
+        quedan.append((float(np.median(despues[anillo]) - np.median(despues[lejos])))
+                      / (float(np.median(antes[anillo]) - np.median(antes[lejos]))))
+    comprobar(min(quedan) > 0.7, f"la bruma conserva su color hasta apagarse: queda el {', '.join(f'{100 * q:.0f} %' for q in quedan)} a 220, 330 y 440 px")
+    perfil = [float(np.median(despues[np.abs(r - radio) < 10])) for radio in range(100, 560, 40)]
+    saltos = np.diff(perfil)
+    comprobar(float(saltos.max()) < 0.3 and float(-saltos.min()) < 2.0 * float(-np.diff([15.0 * 0.725 * np.exp(-q ** 2 / (2 * 220.0 ** 2)) for q in range(100, 560, 40)]).min()),
+              f"y cae poco a poco, sin escalón (el mayor paso entre anillos, {-saltos.min():.2f} ADU)")
+
+    def manchas(img):                                                      # moteado de color: el rojo respecto a la luminancia, sin la gran escala
+        c = img[..., 0] - img.mean(axis=2)
+        return float((cv2.GaussianBlur(c, (0, 0), 8) - cv2.GaussianBlur(c, (0, 0), 60))[lejos].std())
+    comprobar(manchas(sal) < 0.5 * manchas(foto), f"el moteado de color del cielo se va: de {manchas(foto):.2f} a {manchas(sal):.2f} ADU")
+
+    # El estirado: una bruma de pocos ADU, mucho menor que el cielo (1 800), tiene que salir
+    # con el mismo perfil con que entra, en brillo y en color; antes entraba de golpe en el
+    # fondo de gran escala (cuantizado a ~14 ADU) y el color cambiaba de ganancia en un umbral
+    lado = 1280
+    yy, xx = np.mgrid[0:lado, 0:lado].astype(np.float32)
+    r = np.hypot(xx - 640, yy - 640)
+    bruma = 12.0 * np.exp(-r ** 2 / (2 * 230.0 ** 2))
+    lineal = (1800.0 + bruma[..., None] * np.array([0.9, 0.6, 1.5], np.float32) + rng.normal(0, 2.0, (lado, lado, 3))).astype(np.float32)
+    aj = dict(procesado.ESTILOS["agresivo"], estirado="multiescala", curva="asinh", fondo_objetivo=0.12, compresion=0.4)
+    estirada = procesado.estirar_multiescala(lineal, aj, escala_imagen=1.0, sigma=8.0 / 65535.0) * 255.0
+    lejos = r > 600
+    radios = list(range(60, 520, 40))
+
+    def perfil(img, canal):
+        v = img.mean(axis=2) if canal is None else img[..., 2] - img[..., 1]
+        return np.array([float(np.median(v[np.abs(r - q) < 8]) - np.median(v[lejos])) for q in radios])
+    for canal, etq in ((None, "el brillo"), ("azul", "el color (azul - verde)")):
+        entra, sale = perfil(lineal, canal), perfil(estirada, canal)
+        ganancia = sale[entra > 0.8] / entra[entra > 0.8]
+        comprobar(float(ganancia.max() / ganancia.min()) < 1.35 and float(ganancia.min()) > 0,
+                  f"estirado: {etq} de la bruma sale con el perfil con que entra (ganancia entre {ganancia.min():.2f} y {ganancia.max():.2f} niveles/ADU)")
+
+
+def prueba_punto_neutro():
+    print("21. El gris del cielo se fija en sus zonas más oscuras, no en la mediana")
+    lado = 960
+    rng = np.random.default_rng(22)
+    xx = np.mgrid[0:lado, 0:lado][1].astype(np.float32)
+    cielo = np.array([1800.0, 3400.0, 2200.0], np.float32)                 # el cielo verdoso del sensor, sin equilibrar
+    balance = {"r": 1.45, "b": 1.66, "n": 100}
+    ruido = rng.normal(0, 4.0, (lado, lado, 3)).astype(np.float32)
+
+    def medianas(img, columnas):
+        return np.median(img[:, columnas].reshape(-1, 3), axis=0)
+    # Un campo sin nebulosidad: las dos referencias coinciden y todo el cielo queda gris
+    plano = procesado.calibrar_color(cielo + ruido, balance)
+    m = medianas(plano, slice(None))
+    comprobar(float(m.max() - m.min()) < 0.5, f"un cielo sin nebulosidad queda gris (R, G y B a {m.max() - m.min():.2f} ADU)")
+    # Una nebulosidad roja débil (25 ADU) sobre el 70 % del campo: la mediana de la foto cae
+    # dentro de ella; restándola, su color se iba con el cielo y lo oscuro quedaba cian
+    nebulosa = 25.0 * np.clip((xx - 0.3 * lado) / 80.0, 0, 1)
+    foto = (cielo + nebulosa[..., None] * np.array([1.0, 0.2, 0.25], np.float32) + ruido).astype(np.float32)
+    calibrada = procesado.calibrar_color(foto, balance)
+    oscuro, tenida = medianas(calibrada, slice(0, int(0.25 * lado))), medianas(calibrada, slice(int(0.5 * lado), None))
+    comprobar(float(oscuro.max() - oscuro.min()) < 0.7, f"con nebulosidad en el 70 % del campo, el cielo sin ella queda gris ({oscuro.max() - oscuro.min():.2f} ADU)")
+    comprobar(float(tenida[0] - tenida[1]) > 20.0,
+              f"y la nebulosidad conserva su rojo sobre ese gris: {tenida[0] - tenida[1]:.1f} ADU más de rojo que de verde (entran ~24)")
+    # Sin balance de las estrellas lo iguala el estirado, multiplicando: el mismo punto neutro
+    neutra = procesado.neutralizar_fondo(foto)
+    oscuro, tenida = medianas(neutra, slice(0, int(0.25 * lado))), medianas(neutra, slice(int(0.5 * lado), None))
+    comprobar(float(oscuro.max() - oscuro.min()) < 1.0 and float(tenida[0] - tenida[1]) > 20.0,
+              f"sin balance, igual: lo oscuro a {oscuro.max() - oscuro.min():.2f} ADU y la nebulosidad con {tenida[0] - tenida[1]:.1f} ADU de rojo")
+    # Ya estirada (el retoque final del color): el sesgo de un nivel se quita en lo oscuro, sin tocar el color de la nebulosidad
+    estirada = (0.11 + nebulosa[..., None] / 25.0 * np.array([0.05, 0.02, 0.025], np.float32) + ruido / 4.0 * 0.004
+                + np.array([0.004, 0.0, -0.003], np.float32)).astype(np.float32)
+    final = procesado.neutralizar_fondo_final(estirada)
+    oscuro, tenida = medianas(final, slice(0, int(0.25 * lado))) * 255, medianas(final, slice(int(0.5 * lado), None)) * 255
+    comprobar(float(oscuro.max() - oscuro.min()) < 0.2 and abs(float(tenida[0] - tenida[1]) - 0.03 * 255) < 0.5,
+              f"estirada: lo oscuro a {oscuro.max() - oscuro.min():.2f} niveles y la nebulosidad con {tenida[0] - tenida[1]:.1f} de rojo (entran 7,7)")
+    # Los bordes negros de un apilado girado no son el cielo más oscuro
+    ganancias = np.array([1.45, 1.0, 1.66], np.float32)
+    con_borde = foto.copy()
+    con_borde[:120] = 0.0
+    con_borde[:, :60] = 0.0
+    a, b = procesado.cielo_oscuro(foto, ganancias), procesado.cielo_oscuro(con_borde, ganancias)
+    comprobar(b is not None and float(np.abs(a - b).max()) < 1.0 and float(np.abs(a - cielo).max()) < 2.0,
+              f"los bordes negros no cuentan: el cielo oscuro sale en {', '.join(f'{v:.0f}' for v in b)} ADU (es 1800, 3400, 2200)")
+    comprobar(procesado.cielo_oscuro(np.zeros((20, 20, 3), np.float32)) is None, "una imagen diminuta no da zonas (se usa la mediana)")
+
+
+def prueba_pie_suave():
+    print("23. Lo que está bajo las sombras no queda en negro puro (nebulosas oscuras)")
+    m, sigma = 0.0011, 0.000015
+    v = np.array([m - 8 * sigma, m - 4 * sigma, m - 2 * sigma, m - sigma, m, m + sigma, m + 20 * sigma, 0.2], dtype=np.float32)
+    for tipo in ("gamma", "asinh", "mtf"):
+        procesado.PIE_FRACCION = 0.0
+        sin_pie = procesado.CurvaFondo(m, sigma, 0.12, 0.8, tipo, blanco=0.05)
+        procesado.PIE_FRACCION = 1.0
+        con_pie = procesado.CurvaFondo(m, sigma, 0.12, 0.8, tipo, blanco=0.05)
+        a, b = sin_pie(v), con_pie(v)
+        comprobar(abs(float(b[4]) - 0.12) < 1e-3 and np.allclose(a[4:], b[4:], atol=1e-5),
+                  f"{tipo}: el cielo sigue en su sitio y lo de encima no cambia")
+        comprobar(float(a[1]) <= 1e-6 and float(b[0]) > 0 and bool(np.all(np.diff(b) > 0)),
+                  f"{tipo}: bajo las sombras ya no es negro puro y lo más oscuro sigue más oscuro")
+        d = con_pie.derivada(v)
+        comprobar(bool(np.all(d > 0)) and abs(float(d[4]) / float(sin_pie.derivada(v)[4]) - 1) < 1e-3,
+                  f"{tipo}: la pendiente es positiva y en el cielo la de siempre")
+    procesado.PIE_FRACCION = 1.0
+
+
+def prueba_campo_lleno():
+    print("24. Campo lleno de nebulosa: el cielo del realce son las nubes oscuras")
+    rng = np.random.default_rng(7)
+    h = w = 600
+    yy, xx = np.mgrid[0:h, 0:w]
+    ruido = 10.0      # el de un píxel antes de limpiar; lo que llega al peso ya está limpio (1)
+    normal = rng.normal(0, 1.0, (h, w)) + 30.0 * np.exp(-((xx - 300) ** 2 + (yy - 300) ** 2) / (2 * 60.0 ** 2))
+    normal = normal.astype(np.float32)
+    a, b = procesado.peso_objeto(normal, 1.0), procesado.peso_objeto(normal, 1.0, ruido=ruido)
+    comprobar(np.allclose(a, b, atol=1e-6), "un cielo normal con un objeto no cambia")
+    # Nebulosa difusa (+5, medio ruido) en todo el campo menos en franjas oscuras (un 30 %)
+    oscuro = (np.sin(xx / 45.0) + 0.6 * np.sin(yy / 70.0)) > 0.9
+    lleno = (np.where(oscuro, 0.0, 5.0) + rng.normal(0, 1.0, (h, w))).astype(np.float32)
+    lleno = cv2.GaussianBlur(lleno, (0, 0), 3)
+    t = procesado.campo_lleno(cv2.GaussianBlur(lleno, (0, 0), 20)[::3, ::3], float(np.median(lleno)), ruido)[0]
+    sin = procesado.peso_objeto(lleno, 1.0)
+    con = procesado.peso_objeto(lleno, 1.0, ruido=ruido)
+    c = slice(60, -60)
+    dif, osc = ~oscuro[c, c], oscuro[c, c]
+    comprobar(t > 0.99, f"se reconoce el campo lleno ({t:.2f})")
+    comprobar(float(con[c, c][dif].mean()) > 0.2 and float(sin[c, c][dif].mean()) < 0.1,
+              f"la nebulosa difusa pasa a ser objeto ({float(sin[c, c][dif].mean()):.2f} -> {float(con[c, c][dif].mean()):.2f})")
+    comprobar(float(np.median(con[c, c][osc])) < 0.05, "las nubes oscuras siguen siendo cielo")
+    # El pivote del realce y de la temperatura: con el peso, las nubes oscuras
+    f = np.dstack([np.where(oscuro, 0.08, 0.12)] * 3).astype(np.float32) + rng.normal(0, 0.003, (h, w, 3)).astype(np.float32)
+    viejo, nuevo = procesado.fondo_cielo(f), procesado.fondo_cielo(f, con)
+    comprobar(abs(float(viejo[0]) - 0.12) < 0.01 and abs(float(nuevo[0]) - 0.08) < 0.01,
+              f"el cielo pasa de la mediana ({float(viejo[0]):.3f}) a lo oscuro ({float(nuevo[0]):.3f})")
+
+
+def prueba_modelo_polinomio():
+    print("25. Modelo del gradiente «polinomio» (superficie suave de grado 4)")
+    import editor_fotos
+    rng = np.random.default_rng(3)
+    h = w = 640
+    yy, xx = np.mgrid[0:h, 0:w]
+    u, v = xx / w * 2 - 1, yy / h * 2 - 1
+    cuenco = 2000.0 + 60.0 * (u ** 2 + v ** 2) + 25.0 * u ** 3 * v - 30.0 * v ** 4
+    color = np.array([1.0, 1.6, 1.1], dtype=np.float32)                 # la contaminación, verdosa como en crudo
+    # Nebulosa difusa de tamaño medio (un sexto del campo): la rejilla se come parte; el polinomio, menos.
+    # Una que llene medio campo no la deja entera ningún polinomio de grado 4.
+    nebulosa = 12.0 * np.exp(-(((xx - 380) / 100.0) ** 2 + ((yy - 300) / 80.0) ** 2))
+    img = (cuenco[..., None] * color + nebulosa[..., None] * np.array([1.0, 0.4, 0.4])
+           + rng.normal(0, 3.0, (h, w, 3))).astype(np.float32)
+    poli = procesado.quitar_gradiente_polinomio(img)
+    lejos = (np.hypot((xx - 380) / 100.0, (yy - 300) / 80.0) > 2.2)[40:-40, 40:-40]
+    fondo = cv2.GaussianBlur(poli, (0, 0), 6)[40:-40, 40:-40][..., 1]
+    comprobar(float(np.percentile(fondo[lejos], 99) - np.percentile(fondo[lejos], 1)) < 6.0,
+              f"quita el cuenco (de {float(np.ptp(cuenco * 1.6)):.0f} ADU a {float(np.percentile(fondo[lejos], 99) - np.percentile(fondo[lejos], 1)):.1f})")
+    def pico(sal):
+        s = cv2.GaussianBlur(sal[..., 0], (0, 0), 8)
+        return float(s[300, 380] - np.median(s[40:-40, 40:-40][lejos]))
+    rej = procesado.quitar_gradiente(img, rejilla=16, escala_resto=procesado.GRADIENTE_ESCALA_RESTO)
+    comprobar(pico(poli) > 6.0 and pico(poli) > pico(rej) + 1.5,
+              f"conserva la nebulosa difusa ({pico(poli):.1f} ADU de 12; rejilla {pico(rej):.1f})")
+    comprobar(procesado.modelo_gradiente({}) == "automatico" and procesado.modelo_gradiente({"modelo_gradiente": "POLINOMIO"}) == "polinomio"
+              and procesado.modelo_gradiente({"modelo_gradiente": "Automático"}) == "automatico"
+              and procesado.modelo_gradiente({"modelo_gradiente": "otro"}) == "automatico", "de serie, el automático")
+    aj, aj0 = editor_fotos.ajustes_desde({"modelo_gradiente": "polinomio"}), editor_fotos.ajustes_desde({})
+    j, j0 = editor_fotos._ajustes_para_json(aj), editor_fotos._ajustes_para_json(aj0)
+    comprobar(j.get("modelo_gradiente") == "polinomio" and j0.get("modelo_gradiente") == "automatico",
+              "el editor lo guarda siempre con la foto (el de serie se puede cambiar en el config.ini)")
+    llamadas = []
+    orig = procesado.quitar_gradiente_polinomio
+    procesado.quitar_gradiente_polinomio = lambda rgb, devolver_objeto=False: (llamadas.append(1), orig(rgb, devolver_objeto))[1]
+    try:
+        cubo = np.ascontiguousarray(img[:256, :256])
+        procesado.procesar(cubo, ajustes=dict(procesado.leer_config(), modelo_gradiente="polinomio"), escala=1.0, balance=None)
+        procesado.procesar(cubo, ajustes=dict(procesado.leer_config(), modelo_gradiente="polinomio", ver_fondo_gradiente=True), escala=1.0, balance=None)
+    finally:
+        procesado.quitar_gradiente_polinomio = orig
+    comprobar(len(llamadas) == 2, "el procesado lo usa al pedirlo, también para «ver el fondo»")
+
+
+def prueba_gradiente_automatico():
+    print("26. Modelo del gradiente «automatico»")
+    rng = np.random.default_rng(5)
+    h = w = 768
+    yy, xx = np.mgrid[0:h, 0:w]
+    u, v = xx / w * 2 - 1, yy / h * 2 - 1
+    cuenco = (1500.0 + 40.0 * (u ** 2 + v ** 2) + 15.0 * u)[..., None] * np.array([1.0, 1.4, 1.1], dtype=np.float32)
+    ruido = rng.normal(0, 4.0, (h, w, 3))
+    # Campo lleno: nubes de nebulosa por todo el campo (ruido rosa grande) con nubes oscuras
+    nubes = cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), 45)
+    nubes = 10.0 * (nubes - nubes.min()) / (nubes.max() - nubes.min())
+    lleno = cuenco + nubes[..., None] * np.array([1.0, 0.45, 0.4]) + ruido
+    # Objeto grande con cielo alrededor, y un cielo casi vacío con un objeto pequeño
+    # (como la del Mago: destaca del cielo de alrededor; una muy débil que casi llena el campo es
+    # ya un campo lleno y puede ir al polinomio)
+    grande = cuenco + 30.0 * np.exp(-(((xx - 384) / 120.0) ** 2 + ((yy - 384) / 100.0) ** 2))[..., None] * np.array([1.0, 0.5, 0.5]) + ruido
+    pequeno = cuenco + 30.0 * np.exp(-(((xx - 384) / 25.0) ** 2 + ((yy - 384) / 25.0) ** 2))[..., None] + ruido
+    aj = dict(procesado.leer_config(), modelo_gradiente="automatico", ruido=0.0)
+    def usado(img, sin_estrellas):
+        procesado._estirar_objeto(img.astype(np.float32), dict(aj), 1.0, None, None, sin_estrellas=sin_estrellas)
+        return procesado.modelo_gradiente_usado()
+    comprobar(usado(lleno, True) == "polinomio", "campo lleno de nebulosa sin estrellas: polinomio")
+    comprobar(usado(grande, True) == "rejilla", "objeto grande con cielo alrededor: rejilla")
+    comprobar(usado(pequeno, True) == "rejilla", "cielo casi vacío con un objeto pequeño: rejilla")
+    comprobar(usado(lleno, False) == "rejilla", "con las estrellas en la foto: rejilla, como antes")
+    procesado._estirar_objeto(lleno.astype(np.float32), dict(aj, modelo_gradiente="rejilla"), 1.0, None, None, sin_estrellas=True)
+    forzado_r = procesado.modelo_gradiente_usado()
+    procesado._estirar_objeto(pequeno.astype(np.float32), dict(aj, modelo_gradiente="polinomio"), 1.0, None, None, sin_estrellas=True)
+    comprobar(forzado_r == "rejilla" and procesado.modelo_gradiente_usado() == "polinomio", "se puede forzar uno u otro")
+    procesado._estirar_objeto(lleno.astype(np.float32), dict(aj, gradiente=False), 1.0, None, None, sin_estrellas=True)
+    comprobar(procesado.modelo_gradiente_usado() is None, "sin quitar el gradiente no dice ninguno")
+
+
+def prueba_freno_saturacion():
+    print("27. Freno de la saturación")
+    S = np.array([[0.20, 0.45, 0.60, 0.70, 0.90]], dtype=np.float32)
+    img = np.dstack([np.full_like(S, 0.8), 0.8 * (1 - S), 0.8 * (1 - S)])       # rojos de V = 0,8 y esas saturaciones
+    def sat(x):
+        return cv2.cvtColor(np.clip(x, 0, 1).astype(np.float32), cv2.COLOR_RGB2HSV)[..., 1][0]
+    con = sat(procesado.saturar(img, 2.0))
+    sin = sat(procesado.saturar(img, 2.0, freno=False))
+    comprobar(abs(con[0] - 0.40) < 0.01, f"lo poco saturado sube igual (0,20 → {con[0]:.2f})")
+    comprobar(float(con[1:4].max()) < procesado.SATURACION_TOPE + 1e-3 and float(sin[2:].min()) > 0.999,
+              f"lo que se sube mucho no llega a 1 ({np.round(con, 2).tolist()}; sin freno {np.round(sin, 2).tolist()})")
+    comprobar(bool(np.all(np.diff(con) >= -1e-4)), "y sigue en orden: lo más saturado, más")
+    poco = sat(procesado.saturar(img, 1.1))
+    comprobar(bool(np.all(poco >= S[0] - 1e-3)), f"nunca baja de lo que traía la foto (×1,1: {np.round(poco, 2).tolist()})")
+    menos = sat(procesado.saturar(img, 0.5))
+    comprobar(np.allclose(menos, S[0] * 0.5, atol=0.01), "bajar la saturación no cambia")
+    comprobar(procesado._bool(procesado.leer_config().get("freno_saturacion"), True)
+              and editor_fotos_ajustes({})["freno_saturacion"] is True
+              and editor_fotos_ajustes({"freno_saturacion": "false"})["freno_saturacion"] is False,
+              "de serie sí, y el editor lo puede quitar")
+
+
+def editor_fotos_ajustes(datos):
+    import editor_fotos
+    return editor_fotos.ajustes_desde(datos)
+
+
+def prueba_rejilla_avanzada():
+    print("22. La rejilla del gradiente como ajuste avanzado del editor")
+    import cv2
+    import editor_fotos
+    rg = procesado.rejilla_gradiente
+    comprobar(rg({}, False) == procesado.REJILLA_CON_ESTRELLAS == 12 and rg({}, True) == procesado.REJILLA_SIN_ESTRELLAS == 16
+              and rg({"rejilla_gradiente": 0}, True) == 16 and rg(None, False) == 12,
+              "automática: 12 celdas con las estrellas en la foto y 16 con las estrellas aparte")
+    comprobar(rg({"rejilla_gradiente": 8}, True) == 8 and rg({"rejilla_gradiente": "24"}, False) == 24,
+              "la que se pide manda, con y sin las estrellas aparte")
+    comprobar(rg({"rejilla_gradiente": 500}, False) == 64 and rg({"rejilla_gradiente": 2}, True) == 16 and rg({"rejilla_gradiente": "x"}, False) == 12,
+              "fuera de rango: tope de 64, y por debajo de 4 o con basura, la automática")
+    aj = editor_fotos.ajustes_desde({"rejilla_gradiente": "8", "ver_fondo_gradiente": "true"})
+    aj0 = editor_fotos.ajustes_desde({})
+    comprobar(aj["rejilla_gradiente"] == 8 and aj["ver_fondo_gradiente"] is True and aj0["rejilla_gradiente"] == 0 and aj0["ver_fondo_gradiente"] is False,
+              "el editor entiende los dos ajustes y de serie son automática y apagado")
+    j, j0 = editor_fotos._ajustes_para_json(aj), editor_fotos._ajustes_para_json(aj0)
+    comprobar(j.get("rejilla_gradiente") == 8 and "rejilla_gradiente" not in j0 and "ver_fondo_gradiente" not in j,
+              "con la foto se guarda la rejilla elegida (la automática no) y nunca «ver el fondo»")
+
+    # La rejilla que llega a quitar_gradiente, espiando la llamada
+    original, objeto, U, __ = cielo_sintetico(320, 320)
+    vistas, restos = [], []
+    de_verdad = procesado.quitar_gradiente
+
+    def espia(rgb, rejilla=12, devolver_objeto=False, escala_resto=0.0):
+        vistas.append(rejilla)
+        restos.append(escala_resto)
+        return de_verdad(rgb, rejilla=rejilla, devolver_objeto=devolver_objeto, escala_resto=escala_resto)
+    procesado.quitar_gradiente = espia
+    try:
+        base_aj = dict(procesado.ESTILOS["seestar"], gradiente=True)
+        normal = procesado.procesar(original, 20, base_aj, escala=0.5, solo_base=True)[0]
+        procesado.procesar_capas(objeto, U, 20, base_aj, escala=0.5, solo_base=True)
+        procesado.procesar(original, 20, dict(base_aj, rejilla_gradiente=8), escala=0.5, solo_base=True)
+        fondo = procesado.procesar(original, 20, dict(base_aj, ver_fondo_gradiente=True), escala=0.5, solo_base=True)[0]
+    finally:
+        procesado.quitar_gradiente = de_verdad
+    comprobar(vistas == [12, 16, 8, 12], f"al procesar se usa la automática o la pedida ({vistas})")
+    e = procesado.GRADIENTE_ESCALA_RESTO
+    comprobar(restos == [e, e, 0.0, e], f"la automática sigue solo lo grande (1/8 del lado); la pedida, a una celda ({restos})")
+    comprobar(fondo.shape == normal.shape and float(np.abs(fondo - normal).mean()) > 0.01, "«ver el fondo» enseña otra imagen en la vista previa")
+
+    # Al guardar, «ver el fondo» no cuenta: la foto sale igual con la casilla marcada
+    carpetas = editor_fotos.CARPETA_FOTOS, editor_fotos.CARPETA_ORIGINALES
+    with tempfile.TemporaryDirectory() as tmp:
+        editor_fotos.CARPETA_FOTOS, editor_fotos.CARPETA_ORIGINALES = tmp, os.path.join(tmp, "originales")
+        try:
+            nombre = "Rejilla_20261202_210000.jpg"
+            hdr = fits.Header()
+            hdr["NSTACK"], hdr["EXPTOT"] = 20, 1200.0
+            fits.writeto(os.path.join(tmp, "Rejilla_20261202_210000.fits"), original, hdr)
+            cv2.imwrite(os.path.join(tmp, nombre), np.full((320, 320, 3), 90, np.uint8))
+            ajustes = {"estilo": "seestar", "gradiente": True, "firma": False}
+            sin, __ = editor_fotos.procesar_foto(nombre, ajustes, completa=True)
+            con, meta = editor_fotos.procesar_foto(nombre, dict(ajustes, ver_fondo_gradiente=True, rejilla_gradiente=8), completa=True)
+            otra, __ = editor_fotos.procesar_foto(nombre, dict(ajustes, rejilla_gradiente=8), completa=True)
+            comprobar(np.array_equal(con, otra) and meta["ajustes"].get("rejilla_gradiente") == 8 and "ver_fondo_gradiente" not in meta["ajustes"],
+                      "la foto guardada es la misma con «ver el fondo» marcado, y lleva anotada su rejilla")
+            comprobar(not np.array_equal(sin, otra), "y cambiar la rejilla sí cambia la foto guardada")
+            vista_sin = editor_fotos.procesar_foto(nombre, ajustes, solo_base=True)[0]
+            vista_con = editor_fotos.procesar_foto(nombre, dict(ajustes, ver_fondo_gradiente=True), solo_base=True)[0]
+            comprobar(not np.array_equal(vista_sin, vista_con), "en la vista previa del editor sí se ve el fondo restado")
+        finally:
+            editor_fotos.CARPETA_FOTOS, editor_fotos.CARPETA_ORIGINALES = carpetas
+            editor_fotos._cache_cubo.update({"ruta": None, "cubo": None})
+
+
 if __name__ == "__main__":
     prueba_pantalla()
     base, capa, aj = prueba_procesado()
@@ -712,6 +1239,17 @@ if __name__ == "__main__":
     prueba_arranque_fallido()
     prueba_cola()
     prueba_color_selectivo(base, capa, aj)
+    prueba_realce()
+    prueba_halos_saturadas()
+    prueba_gradiente()
+    prueba_color_bruma()
+    prueba_punto_neutro()
+    prueba_rejilla_avanzada()
+    prueba_pie_suave()
+    prueba_campo_lleno()
+    prueba_modelo_polinomio()
+    prueba_gradiente_automatico()
+    prueba_freno_saturacion()
     print()
     if FALLOS:
         print(f"❌ {len(FALLOS)} fallo(s):")

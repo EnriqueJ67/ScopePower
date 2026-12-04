@@ -9,8 +9,7 @@
 #      simétrico): por escalas de 1 a 16 px, cada una atenuada según lo que
 #      destaca sobre el ruido medido en ella; más fuerte en color que en
 #      luminancia. Estrellas, bordes y gradientes suaves pasan intactos.
-#   3. Neutralización de fondo + estirado adaptativo multiescala (tipo
-#      MultiscaleAdaptiveStretch de PixInsight): se estira la luminancia con una
+#   3. Neutralización de fondo + estirado adaptativo multiescala: se estira la luminancia con una
 #      ganancia LOCAL (alta en el fondo, baja en estrellas y núcleos) y el color
 #      se escala en proporción, así lo brillante no se quema ni pierde el color.
 #   4. Contraste local (CLAHE en luminancia) + curva en S suave.
@@ -39,7 +38,6 @@ import threading
 import numpy as np
 import cv2
 
-from AutoStrechSTF import neutralizar_fondo
 from idioma import _
 
 log = logging.getLogger("scopepower.procesado")
@@ -86,17 +84,19 @@ def leer_config():
     ajustes = dict(ESTILOS[estilo])
     ajustes["estilo"] = estilo
     for clave in ("ruido", "contraste", "saturacion", "saturacion_estrellas", "scnr", "brillo", "temperatura",
-                  "fondo_objetivo", "agresividad", "compresion", "recuperacion", "escala"):
+                  "fondo_objetivo", "agresividad", "compresion", "recuperacion", "escala", "realce"):
         v = p.get(clave, "")
         if str(v).strip() != "":
             ajustes[clave] = float(v)
-    for clave in ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme"):
+    for clave in ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme", "halo_saturadas", "freno_saturacion"):
         if str(p.get(clave, "")).strip() != "":
             ajustes[clave] = str(p.get(clave)).lower() == "true"
     if str(p.get("escala_aplanado", "")).strip() != "":
         ajustes["escala_aplanado"] = float(p.get("escala_aplanado"))
     if str(p.get("curva", "")).strip() != "":
         ajustes["curva"] = str(p.get("curva")).strip().lower()
+    if str(p.get("modelo_gradiente", "")).strip() != "":
+        ajustes["modelo_gradiente"] = modelo_gradiente({"modelo_gradiente": p.get("modelo_gradiente")})
     # Curvas por puntos de control del editor, guardadas como JSON (ver normalizar_curvas)
     if str(p.get("curvas", "")).strip() != "":
         try:
@@ -112,7 +112,7 @@ def leer_config():
 PRESETS_RUTA = "presets_procesado.json"
 CLAVES_PRESET = ("estilo", "estirado", "curva", "fondo_objetivo", "compresion", "brillo", "temperatura",
                  "ruido", "contraste", "saturacion", "saturacion_estrellas", "scnr", "scnr_estrellas", "color_estrellas_uniforme",
-                 "gradiente", "aplanar", "nitidez", "curvas")
+                 "gradiente", "aplanar", "nitidez", "curvas", "realce", "freno_saturacion")
 _lock_presets = threading.Lock()
 
 
@@ -134,7 +134,7 @@ def _filtrar_preset(ajustes):
         if k not in ajustes or ajustes[k] is None or (not isinstance(ajustes[k], dict) and str(ajustes[k]).strip() == ""):
             continue
         v = ajustes[k]
-        if k in ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme"):
+        if k in ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme", "freno_saturacion"):
             limpio[k] = (str(v).lower() == "true") if not isinstance(v, bool) else v
         elif k in ("estilo", "estirado", "curva"):
             limpio[k] = str(v).lower()
@@ -258,7 +258,7 @@ def _poner_procesado(cfg, cambios):
         if k in ("estilo", "ruido", "contraste", "saturacion", "saturacion_estrellas", "scnr", "scnr_estrellas", "color_estrellas_uniforme",
                  "gradiente", "aplanar", "escala_aplanado",
                  "fondo_objetivo", "agresividad", "compresion", "recuperacion", "escala", "curva",
-                 "brillo", "temperatura"):
+                 "brillo", "temperatura", "realce", "halo_saturadas", "freno_saturacion"):
             cfg["Procesado"][k] = str(v).lower() if isinstance(v, bool) else str(v)
         elif k == "curvas":
             # Puede venir como dict (de la web) o como el JSON ya hecho (de un preset); vacío = sin curvas
@@ -646,31 +646,39 @@ def _rellenar_huecos(malla):
     return malla
 
 
-def quitar_gradiente(rgb, rejilla=12):
-    """
-    rgb: (H, W, 3) float lineal. Devuelve la imagen con el gradiente de fondo
-    restado (se conserva el nivel medio del fondo para no dejar negativos).
+GRADIENTE_K_OBJETO = 2.5        # sigmas (medidos por debajo) sobre la superficie global desde los que una celda es objeto
+GRADIENTE_K_SOMBRA = 5.0        # sigmas por debajo desde los que una celda (sombra de polvo) no entra en la superficie global
+GRADIENTE_SIGMA_MIN = 0.15      # el sigma de las celdas no baja de esta fracción del ruido de un píxel de la imagen reducida
+GRADIENTE_MARGEN = 0.10         # fracción del lado, junto al borde de la foto, que cuenta como margen
+GRADIENTE_K_BRILLANTE = 10.0    # sigmas del ruido de un píxel sobre el fondo local desde los que un píxel es núcleo brillante
+GRADIENTE_REJILLAS_OBJETO = (8, 12, 16)     # celdas por lado con las que se busca el objeto, sea cual sea la rejilla del modelo
+# Escala mínima, en fracción del lado, de lo que el modelo sigue por encima de la superficie global:
+# con rejillas finas lo que las muestras se apartan de ella se suaviza hasta este tamaño. Hasta el
+# 3-dic se suavizaba a una celda, y en un campo lleno de nebulosa débil la parte que no llega a
+# tomarse por objeto entraba en el modelo: en la Norteamérica y el Pelícano del 19-nov (mosaico
+# 2 × 2 con contaminación lumínica en cuenco, 100 ADU más en los bordes que en el centro) el
+# Pelícano salía más oscuro que el lago oscuro de al lado, como si fuera gradiente. Con 1/8 del
+# lado vuelve a verse y los bordes quedan igual de limpios. Solo con la rejilla automática: quien
+# elige a mano una rejilla fina (ajuste avanzado del editor) quiere que siga lo pequeño, como el
+# resplandor de un borde o una sombra de polvo. Las rejillas de 8 o menos no cambian
+GRADIENTE_ESCALA_RESTO = 0.125
 
-    Modelo de fondo: la mediana de cada celda de una rejilla (sin estrellas ni
-    bordes negros) suavizada e interpolada, no un polinomio: un polinomio de 2º
-    grado no puede seguir un cielo plano por arriba que baja por abajo (viñeteo
-    o gradiente asimétrico) y "rebota" dejando una franja clara en un borde, y
-    ajusta el bulto de una nebulosa grande y se la lleva. En los bordes la malla
-    se extrapola linealmente para que la rampa llegue entera hasta el píxel 0.
-    Las celdas con objeto se detectan como envolvente inferior (residuo positivo
-    frente al modelo, con la dispersión medida solo en los residuos negativos)
-    y se rellenan con sus vecinas, así el halo de una galaxia grande no entra
-    en el fondo.
+
+def _malla_gradiente(rgb, n):
     """
-    rgb = np.asarray(rgb, dtype=np.float32)
-    h, w = rgb.shape[:2]
-    # Muestras: mediana de cada celda de una rejilla, calculada sobre una
-    # versión reducida (rápido) y con los píxeles brillantes excluidos.
-    peq = cv2.resize(rgb, (rejilla * 16, rejilla * 16), interpolation=cv2.INTER_AREA)
+    Muestras del fondo para quitar_gradiente: la mediana por canal de cada celda de una
+    rejilla n x n, calculada sobre una versión reducida (rápido, 16 x 16 píxeles por celda)
+    y sin los píxeles brillantes. Devuelve (malla (n, n, 3) con NaN en las celdas que apenas
+    tienen fondo, valida (n, n) bool, ruido de un píxel de la imagen reducida, brillante
+    (n, n) bool: las celdas sin mediana porque más de la mitad brilla muy por encima del
+    ruido, GRADIENTE_K_BRILLANTE sigmas: el núcleo de un objeto. Con el umbral de las
+    estrellas, 2,5 sigmas, caían también las celdas del borde alto de un gradiente fuerte).
+    """
+    ch = 16
+    peq = cv2.resize(rgb, (n * ch, n * ch), interpolation=cv2.INTER_AREA)
     lum = peq.mean(axis=2)
     med = float(np.median(lum))
-    ch = peq.shape[0] // rejilla
-    # Excluir estrellas y objeto, y también los bordes negros que deja el alineado. El
+    # Excluir estrellas, y también los bordes negros que deja el alineado. El
     # umbral va sobre el fondo LOCAL (la luminancia menos su media a dos celdas), no
     # sobre la mediana de toda la foto: con un gradiente marcado y poco ruido (la capa
     # sin estrellas de StarNet, mosaico del 1-nov-2026: +16 ADU arriba con un umbral de
@@ -680,17 +688,172 @@ def quitar_gradiente(rgb, rejilla=12):
     plano = lum - grueso
     med_plano = float(np.median(plano))
     mad = float(np.median(np.abs(plano - med_plano))) * 1.4826 + 1e-6
-    fondo_ok = (plano < med_plano + 2.5 * mad) & (lum > 0.3 * med)
-    malla = np.full((rejilla, rejilla, 3), np.nan, dtype=np.float32)
-    for j in range(rejilla):
-        for i in range(rejilla):
+    negro = lum <= 0.3 * med
+    fondo_ok = (plano < med_plano + 2.5 * mad) & ~negro
+    nucleo = plano > med_plano + GRADIENTE_K_BRILLANTE * mad
+    malla = np.full((n, n, 3), np.nan, dtype=np.float32)
+    brillante = np.zeros((n, n), dtype=bool)
+    for j in range(n):
+        for i in range(n):
             celda = peq[j * ch:(j + 1) * ch, i * ch:(i + 1) * ch]
             mask = fondo_ok[j * ch:(j + 1) * ch, i * ch:(i + 1) * ch]
             if mask.sum() < 0.3 * mask.size:
-                continue                       # celda dominada por el objeto
+                # Celda dominada por estrellas, por un núcleo brillante o por el borde negro del apilado
+                brillante[j, i] = nucleo[j * ch:(j + 1) * ch, i * ch:(i + 1) * ch].mean() > 0.5
+                continue
             malla[j, i] = np.median(celda[mask], axis=0)
-    if np.count_nonzero(~np.isnan(malla[..., 0])) < 10:
-        return rgb
+    return malla, ~np.isnan(malla[..., 0]), mad, brillante
+
+
+def _base_superficie(n):
+    """Términos (n, n, 6) de una superficie de 2º grado sobre una malla n x n, en coordenadas -1..1."""
+    c = (np.arange(n, dtype=np.float64) + 0.5) / n * 2.0 - 1.0
+    xx, yy = np.meshgrid(c, c)
+    return np.stack([np.ones_like(xx), xx, yy, xx * xx, xx * yy, yy * yy], axis=-1)
+
+
+def _superficie_2(malla_c, usar, base):
+    """Superficie de 2º grado ajustada por mínimos cuadrados a las celdas `usar` de la malla (n, n)."""
+    coef = np.linalg.lstsq(base[usar], malla_c[usar], rcond=None)[0]
+    return base @ coef
+
+
+def _objeto_gradiente(malla, valida, ruido):
+    """
+    Las celdas de la malla (n, n, 3) de quitar_gradiente que son objeto y no cielo.
+    valida: las celdas con mediana; ruido: el de un píxel de la imagen reducida.
+    Devuelve (objeto, cielo, base): dos mapas (n, n) bool y la base de la superficie
+    de 2º grado, (n, n, 6). `cielo` son las celdas con las que se ajustó la superficie.
+    """
+    rejilla = malla.shape[0]
+    base = _base_superficie(rejilla)
+    Lm = np.where(valida, malla.mean(axis=2), 0.0).astype(np.float64)
+    cielo = valida.copy()
+    encima = np.zeros_like(valida)
+    for __ in range(8):
+        resid = Lm - _superficie_2(Lm, cielo, base)          # + = más brillante que el cielo
+        negativos = np.abs(resid[cielo & (resid < 0)])
+        sigma = (np.median(negativos) * 1.4826 if negativos.size >= 5
+                 else np.median(np.abs(resid[cielo])) * 1.4826)
+        # La mediana de una celda es tan fina (256 píxeles) que, con un cielo muy liso, cualquier
+        # sesgo de décimas de ADU pasaría por objeto: nada por debajo de una fracción del ruido lo es
+        sigma = max(float(sigma), GRADIENTE_SIGMA_MIN * ruido) + 1e-6
+        encima = valida & (resid > GRADIENTE_K_OBJETO * sigma)
+        # Lo que queda muy por debajo (una sombra de polvo, un borde oscuro) tampoco entra en el
+        # ajuste, o tira de la superficie hacia abajo y sus vecinas parecen objeto; sí es muestra
+        nuevo = valida & ~encima & (resid >= -GRADIENTE_K_SOMBRA * sigma)
+        if nuevo.sum() < 10 or np.array_equal(nuevo, cielo):
+            break
+        cielo = nuevo
+    objeto = encima
+    # En el margen de la foto, una celda solo es objeto si el objeto sigue hacia dentro (la
+    # primera celda fuera del margen, en su fila o su columna, también lo es): lo que sobresale
+    # solo pegado al borde es el resplandor del borde del apilado o una farola, y eso es fondo
+    m = max(1, int(round(GRADIENTE_MARGEN * rejilla)))
+    if rejilla > 2 * m + 1:
+        dentro = objeto.copy()
+        objeto[:m, :] &= dentro[m, :][None, :]
+        objeto[-m:, :] &= dentro[-m - 1, :][None, :]
+        objeto[:, :m] &= dentro[:, m][:, None]
+        objeto[:, -m:] &= dentro[:, -m - 1][:, None]
+    # Una celda suelta que pasa el umbral por poco es azar (con 2,5 sigmas, una de cada 160), no
+    # objeto; si lo dobla, sí lo es (una planetaria o una galaxia pequeña caben en una celda)
+    vecinas = cv2.filter2D(objeto.astype(np.float32), -1, np.ones((3, 3), np.float32), borderType=cv2.BORDER_CONSTANT)
+    objeto &= (vecinas >= 2) | (resid > 2.0 * GRADIENTE_K_OBJETO * sigma)
+    # El borde del objeto, que ya no llega al umbral, tampoco es muestra de fondo: una celda más
+    objeto = cv2.dilate(objeto.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & valida
+    return objeto, cielo, base
+
+
+def _zona_objeto(rgb, mallas):
+    """
+    Dónde hay objeto en la foto, en un mapa bool de 48 celdas por lado (el múltiplo común de
+    GRADIENTE_REJILLAS_OBJETO), o None si no se pudo medir. Se busca con rejillas fijas, no
+    con la del modelo: la gruesa ve la bruma grande y débil (cada celda tiene menos ruido y
+    la celda de más que se deja alrededor es ancha) y las finas, el objeto pequeño que una
+    celda grande diluye. Son tres porque cerca del umbral cada una ve cosas distintas (el
+    halo de una estrella brillante pegada al borde, Hélice del 13-nov-2026: con 12 celdas
+    sí y con 8 y 16 no, por el margen), y lo que cualquiera tome por objeto se protege.
+    Así la zona protegida es la misma con cualquier rejilla del modelo; buscándola con las
+    celdas del modelo se encogía al afinarlo y la bruma de fuera se restaba (la del Mago
+    recortada al 75 %: el 28 % de la foto con 8 celdas, el 16 % con 16 y el 12 % con 32), y
+    con 6 celdas era casi toda la foto. mallas: {rejilla: _malla_gradiente()} ya calculadas.
+    """
+    lado = int(np.lcm.reduce(GRADIENTE_REJILLAS_OBJETO))
+    zona = None
+    for n in GRADIENTE_REJILLAS_OBJETO:
+        malla, valida, ruido, brillante = mallas[n] if n in mallas else _malla_gradiente(rgb, n)
+        if np.count_nonzero(valida) < 10:
+            continue
+        objeto = _objeto_gradiente(malla, valida, ruido)[0]
+        # Un núcleo tan brillante que su celda no tiene mediana de fondo es objeto, con una celda
+        # más alrededor como las demás: la Hélice (13-nov-2026) cabe en dos celdas de 16, las dos
+        # sin mediana, y su halo entraba de muestra de cielo. Y lo es la celda sin mediana pegada
+        # al objeto, sea por brillo o por borde
+        objeto |= cv2.dilate(brillante.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+        objeto |= ~valida & cv2.dilate(objeto.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+        objeto = cv2.resize(objeto.astype(np.uint8), (lado, lado), interpolation=cv2.INTER_NEAREST).astype(bool)
+        zona = objeto if zona is None else zona | objeto
+    return zona
+
+
+def quitar_gradiente(rgb, rejilla=12, devolver_objeto=False, escala_resto=0.0):
+    """
+    rgb: (H, W, 3) float lineal. Devuelve la imagen con el gradiente de fondo
+    restado (se conserva el nivel medio del fondo para no dejar negativos). Con
+    devolver_objeto, (imagen, mapa (rejilla, rejilla) bool de las celdas tomadas por
+    objeto, o None si no se pudo hacer el modelo).
+
+    Modelo de fondo: la mediana de cada celda de una rejilla (sin estrellas ni
+    bordes negros) suavizada e interpolada, no un polinomio: un polinomio de 2º
+    grado no puede seguir un cielo plano por arriba que baja por abajo (viñeteo
+    o gradiente asimétrico) y "rebota" dejando una franja clara en un borde. En
+    los bordes la malla se extrapola linealmente para que la rampa llegue entera
+    hasta el píxel 0.
+
+    Las muestras del modelo tienen que ser de cielo de verdad. Hasta el 2-dic-2026
+    una celda se descartaba por objeto solo si sobresalía de su propio entorno (la
+    malla suavizada a una celda), y una nebulosa débil mayor que un par de celdas
+    no sobresale de sí misma: entraba en el fondo y se restaba, más cuanto más fina
+    la rejilla. En la Nebulosa del Mago del 26-nov el modelo llevaba dentro la
+    nebulosa con rejillas de 32, 16 y hasta 8 celdas, y la foto salía mejor sin
+    quitar el gradiente. Ahora el objeto se busca contra una superficie GLOBAL del
+    cielo, de 2º grado y ajustada por debajo (envolvente inferior: en cada vuelta se
+    quitan las celdas que quedan más de GRADIENTE_K_OBJETO sigmas por encima, con el
+    sigma medido solo en las que quedan por debajo): contra el cielo de toda la foto
+    una nebulosa sobresale por grande y débil que sea. Esas celdas, y una más
+    alrededor, no son muestras; el modelo ahí sale de las de alrededor. Se
+    busca con rejillas fijas (_zona_objeto), no con la del modelo, para que la
+    zona protegida no dependa de ella. La
+    superficie de 2º grado solo sirve para eso y para cruzar el hueco del objeto: el
+    modelo sigue siendo la malla suavizada. Lo que sobresale solo pegado al borde
+    de la foto (el resplandor del borde del apilado, una farola) no cuenta como objeto.
+    Un falso objeto en un cielo liso sale barato (el modelo ahí lo ponen sus vecinas);
+    un objeto tomado por cielo, caro: por eso el umbral es bajo.
+    Medido con la del Mago sin estrellas, bruma de su derecha (rojo en ADU a 80,
+    160 y 240 px): rejilla de 32, de 8,0/5,0/1,8 a 13,7/11,1/7,9; de 16, de
+    12,1/9,2/5,8 a 15,7/13,1/9,7; el cielo de lejos, igual de plano.
+    """
+    rgb = np.asarray(rgb, dtype=np.float32)
+    h, w = rgb.shape[:2]
+    malla, valida, mad, brillante = _malla_gradiente(rgb, rejilla)
+    if np.count_nonzero(valida) < 10:
+        return (rgb, None) if devolver_objeto else rgb
+
+    base = _base_superficie(rejilla)
+    zona = _zona_objeto(rgb, {rejilla: (malla, valida, mad, brillante)})
+    muestras = None
+    if zona is not None:
+        # Una celda del modelo es objeto si lo es la mitad de ella o más
+        objeto = cv2.resize(zona.astype(np.float32), (rejilla, rejilla), interpolation=cv2.INTER_AREA) >= 0.5
+        muestras = valida & ~objeto
+    if muestras is None or muestras.sum() < 10:
+        # El objeto llena la foto y casi no queda cielo: se busca con las celdas del modelo
+        # y, si tampoco, valen de muestra las celdas con las que se ajustó la superficie
+        objeto, cielo, __ = _objeto_gradiente(malla, valida, mad)
+        muestras = valida & ~objeto
+        if muestras.sum() < 10:
+            muestras, objeto = cielo, valida & ~cielo
 
     def extrapolar(m):
         """Un anillo de celdas extrapoladas linealmente alrededor de la malla (n+2, n+2, 3)."""
@@ -703,30 +866,26 @@ def quitar_gradiente(rgb, rejilla=12):
         p[-1, 0], p[-1, -1] = 2 * p[-2, 0] - p[-3, 0], 2 * p[-2, -1] - p[-3, -1]
         return p
 
-    def modelo_de(m):
-        """
-        La malla (con los huecos rellenados) suavizada con una gaussiana de una celda. El
-        suavizado se hace con un anillo de celdas extrapoladas linealmente y borde reflejado:
-        con el borde replicado la rampa se aplanaba en las dos celdas exteriores y en el
-        mosaico del 1-nov-2026 quedaba una franja clara de 5 ADU en el 20 % superior (medida
-        en el FITS lineal), que sin estrellas se veía. No es un polinomio: uno de 2º grado
-        ajusta también el bulto de una nebulosa grande y se la lleva (medido con nebulosas
-        sintéticas: de 60 ADU perdía 37; este modelo, 2).
-        """
-        return cv2.GaussianBlur(extrapolar(_rellenar_huecos(m)), (0, 0), 1.0, borderType=cv2.BORDER_REFLECT_101)[1:-1, 1:-1]
-
-    usar = ~np.isnan(malla[..., 0])
-    modelo = None
-    for __ in range(6):
-        modelo = modelo_de(np.where(usar[..., None], malla, np.nan))
-        resid = (malla - modelo).mean(axis=2)                          # + = más brillante que el modelo
-        negativos = np.abs(resid[usar & (resid < 0)])
-        sigma = (np.median(negativos) * 1.4826 if negativos.size >= 5
-                 else np.nanmedian(np.abs(resid[usar])) * 1.4826) + 1e-6
-        nuevo = usar & ~np.isnan(resid) & (resid <= 2.0 * sigma)
-        if nuevo.sum() < 10 or np.array_equal(nuevo, usar):
-            break
-        usar = nuevo
+    # El modelo, por canal: la superficie global más lo que las muestras se apartan de ella
+    # (los huecos del objeto, con lo que se apartan sus vecinas), todo suavizado a una celda.
+    # El suavizado se hace con un anillo de celdas extrapoladas linealmente y borde reflejado:
+    # con el borde replicado la rampa se aplanaba en las dos celdas exteriores y en el
+    # mosaico del 1-nov-2026 quedaba una franja clara de 5 ADU en el 20 % superior (medida
+    # en el FITS lineal), que sin estrellas se veía.
+    resto = np.full((rejilla, rejilla, 3), np.nan, dtype=np.float32)
+    global_ = np.empty((rejilla, rejilla, 3), dtype=np.float32)
+    for k in range(3):
+        mc = np.where(valida, malla[..., k], 0.0).astype(np.float64)
+        global_[..., k] = _superficie_2(mc, muestras, base)
+        resto[..., k] = np.where(muestras, mc - global_[..., k], np.nan)
+    resto = _rellenar_huecos(resto)
+    # Después se suaviza todo a una celda; aquí se añade lo que falta hasta escala_resto (fracción
+    # del lado; GRADIENTE_ESCALA_RESTO con la rejilla automática, 0 = solo esa celda)
+    extra = float(np.sqrt(max(0.0, (float(escala_resto or 0.0) * rejilla) ** 2 - 1.0)))
+    if extra > 0.3:
+        resto = cv2.GaussianBlur(resto, (0, 0), extra, borderType=cv2.BORDER_REFLECT_101)
+    modelo = global_ + resto
+    modelo = cv2.GaussianBlur(extrapolar(modelo), (0, 0), 1.0, borderType=cv2.BORDER_REFLECT_101)[1:-1, 1:-1]
 
     # Superficie a resolución completa: se reescala la malla CON el anillo extrapolado y se
     # recorta, así fuera de los centros de las celdas exteriores la rampa sigue (cv2.resize
@@ -736,7 +895,122 @@ def quitar_gradiente(rgb, rejilla=12):
     oy, ox = int(round(h / rejilla)), int(round(w / rejilla))
     superficie = np.ascontiguousarray(superficie[oy:oy + h, ox:ox + w])
     nivel = superficie.reshape(-1, 3).mean(axis=0)   # nivel medio que se conserva
-    return rgb - superficie + nivel
+    salida = rgb - superficie + nivel
+    return (salida, objeto) if devolver_objeto else salida
+
+
+# Segundo modelo del gradiente (ajuste avanzado «modelo_gradiente» del editor): un polinomio de
+# grado 4 por canal. En la Norteamérica y el Pelícano del 19-nov la rejilla, que sigue lo de tamaño
+# medio, se llevaba la Hα difusa que llena el campo (su fondo, 10-20 ADU más alto que un polinomio
+# de grado 4 fuera de la Norteamérica, sobre todo en rojo) y lo que quedaba tiraba a azul: con el
+# realce, manchas moradas. Un polinomio de grado 4 no puede seguir nada menor que un cuarto de la
+# foto y deja esa nebulosa en su sitio (con grado 3 el gradiente de aquella foto se queda corto en
+# 15-20 ADU). Se ajusta a las medianas de una rejilla de 64 × 64 celdas sin estrellas quitando solo
+# lo muy desviado: con un rechazo fuerte (0,8 sigmas) quedaban muy pocas celdas y el fondo se
+# desviaba 14-25 ADU en las zonas sin muestras.
+#
+# «automatico» (el de serie, también en [Procesado] modelo_gradiente) quita primero el gradiente con
+# la rejilla y usa el polinomio si las dos cosas dicen que es un campo lleno de nebulosa:
+#   - lo que queda se abre por debajo de su mediana (la medida del realce, campo_lleno: de la mediana
+#     al percentil REALCE_LLENO_PCT del fondo suavizado, en ruidos de un píxel medidos también tras
+#     quitar el gradiente, que si no lo infla; en lineal y con las estrellas quitadas por una
+#     mediana) al menos GRADIENTE_AUTO_LLENO;
+#   - y la rejilla apenas encuentra objeto, menos de GRADIENTE_AUTO_ZONA de las celdas: con la nebulosa
+#     por todas partes la toma por fondo, que es justo por lo que se la lleva.
+# Medido el 3-dic-2026, sin estrellas: Norteamérica 0,38 y 11 % de objeto, Trompa 0,76 y 0 %, Mago
+# 0,20 y 31 %, Alma 0,17 y 44 %. Un objeto pequeño en un cielo vacío también puede pasar al polinomio,
+# y le va bien; lo que no le va es un objeto grande con cielo alrededor, que tuerce la superficie, y
+# eso lo separa la zona de objeto. Solo con las estrellas aparte: con ellas en la foto la zona de
+# objeto sale en el 18-21 % en las cuatro (Mago y Norteamérica, 18 %) y no las distingue; ahí el
+# automático es la rejilla, como antes.
+MODELOS_GRADIENTE = ("automatico", "rejilla", "polinomio")
+GRADIENTE_POLI_GRADO = 4
+GRADIENTE_POLI_REJILLA = 64
+GRADIENTE_POLI_K = (3.0, 5.4)       # sigmas (MAD de las celdas) por encima y por debajo de la mediana que se aceptan
+GRADIENTE_AUTO_LLENO = 0.28
+GRADIENTE_AUTO_ZONA = 0.20
+_ULTIMO = threading.local()         # el modelo que se usó en este hilo (modelo_gradiente_usado)
+
+
+def modelo_gradiente(ajustes):
+    """
+    «automatico» (el de serie), «rejilla» (quitar_gradiente) o «polinomio»
+    (quitar_gradiente_polinomio). Ver MODELOS_GRADIENTE.
+    """
+    m = str((ajustes or {}).get("modelo_gradiente") or "automatico").lower().replace("á", "a")
+    return m if m in MODELOS_GRADIENTE else "automatico"
+
+
+def modelo_gradiente_usado():
+    """«rejilla» o «polinomio»: el que usó el último procesado de este hilo (None si no quitó el gradiente)."""
+    return getattr(_ULTIMO, "gradiente", None)
+
+
+def lleno_de_nebulosa(rgb, escala, ruido):
+    """
+    Cuánto se abre el fondo por debajo de su mediana, en ruidos de un píxel: la medida de
+    campo_lleno, pero en lineal y sobre la imagen con estrellas (una mediana de 5 px a un cuarto
+    de resolución las quita). rgb: lineal en ADU, ya sin gradiente; ruido: el de un píxel, en
+    ADU. Ver MODELOS_GRADIENTE.
+    """
+    rgb = np.asarray(rgb, dtype=np.float32)
+    h, w = rgb.shape[:2]
+    f = 4
+    if min(h, w) < 32 * f or not ruido:
+        return 0.0
+    peq = cv2.resize(rgb, (w // f, h // f), interpolation=cv2.INTER_AREA)
+    lum = peq.mean(axis=2)
+    negro = lum <= 0.3 * float(np.median(lum))         # el borde que deja el alineado
+    if np.count_nonzero(~negro) < 100:
+        return 0.0
+    exceso = (peq - np.median(peq[~negro], axis=0)).max(axis=2).astype(np.float32)
+    suave = cv2.GaussianBlur(cv2.medianBlur(exceso, 5), (0, 0), max(1.5, REALCE_SIGMA_PX * float(escala) / f))
+    n = int(REALCE_MARGEN_LLENO * min(suave.shape))
+    dentro = np.zeros(suave.shape, dtype=bool)
+    dentro[n:suave.shape[0] - n, n:suave.shape[1] - n] = True
+    muestra = suave[dentro & ~negro]
+    if muestra.size < 100:
+        return 0.0
+    centro = float(np.median(muestra))
+    return (centro - float(np.percentile(muestra, REALCE_LLENO_PCT))) / float(ruido)
+
+
+def quitar_gradiente_polinomio(rgb, devolver_objeto=False):
+    """
+    Quita el gradiente con un polinomio de grado GRADIENTE_POLI_GRADO por canal (ver
+    MODELOS_GRADIENTE): medianas sin estrellas de una rejilla de
+    GRADIENTE_POLI_REJILLA celdas por lado, sin las que se desvían mucho de la mediana
+    (GRADIENTE_POLI_K), y mínimos cuadrados. No protege el objeto: lo que no puede seguir un
+    polinomio así se queda en la foto. Se conserva el nivel medio del fondo. Con devolver_objeto,
+    (imagen, None), como quitar_gradiente.
+    """
+    rgb = np.asarray(rgb, dtype=np.float32)
+    h, w = rgb.shape[:2]
+    n, g = GRADIENTE_POLI_REJILLA, GRADIENTE_POLI_GRADO
+    malla, valida, __, __ = _malla_gradiente(rgb, n)
+    terminos = [(i, j) for i in range(g + 1) for j in range(g + 1 - i)]
+    if np.count_nonzero(valida) < 3 * len(terminos):
+        return (rgb, None) if devolver_objeto else rgb
+    L = malla.mean(axis=2)
+    m = float(np.median(L[valida]))
+    s = 1.4826 * float(np.median(np.abs(L[valida] - m))) + 1e-6
+    usar = valida & (L <= m + GRADIENTE_POLI_K[0] * s) & (L >= m - GRADIENTE_POLI_K[1] * s)
+    if np.count_nonzero(usar) < 3 * len(terminos):
+        usar = valida
+    c = (np.arange(n, dtype=np.float64) + 0.5) / n * 2.0 - 1.0
+    U, V = np.meshgrid(c, c)
+    base = np.stack([U ** i * V ** j for i, j in terminos], axis=-1)[usar]
+    coef = np.linalg.lstsq(base, malla[usar].astype(np.float64), rcond=None)[0]     # (términos, 3)
+    # A resolución completa término a término (u^i · v^j es un producto exterior): sin la matriz
+    # de todos los términos para cada píxel, que con 15 términos ocuparía varios GB
+    u = ((np.arange(w, dtype=np.float64) + 0.5) / w * 2.0 - 1.0)
+    v = ((np.arange(h, dtype=np.float64) + 0.5) / h * 2.0 - 1.0)
+    modelo = np.zeros((h, w, 3), dtype=np.float32)
+    for t, (i, j) in enumerate(terminos):
+        modelo += np.outer(v ** j, u ** i).astype(np.float32)[..., None] * coef[t].astype(np.float32)
+    nivel = modelo.reshape(-1, 3).mean(axis=0)
+    salida = rgb - modelo + nivel
+    return (salida, None) if devolver_objeto else salida
 
 
 def aplanar_fondo(rgb, escala=0.16):
@@ -801,6 +1075,15 @@ def aplanar_fondo(rgb, escala=0.16):
 # estrella típica se parece al Sol). Medido en cuatro campos distintos, las
 # ganancias salen casi iguales (R x1,3-1,5 y B x1,6-1,9 con la Saturn-C): son
 # sobre todo la respuesta del sensor, más la extinción de esa noche.
+#
+# Y el cielo que se resta es el de las zonas MÁS OSCURAS de la foto, no la
+# mediana de cada canal (lo que se hacía hasta dic-2026). Con la mediana, el
+# píxel típico queda gris por decreto: si una nebulosidad débil llena medio
+# campo, su color se resta con el cielo y el objeto parece recortado sobre un
+# fondo sin color (la del Mago del 26-nov-2026). Donde la foto es más oscura es
+# donde menos objeto hay: ese es el gris, y lo demás conserva el color que tenga
+# por encima de él. En un campo sin nebulosidad las dos referencias coinciden
+# (M13, Triángulo: 0,1 ADU de diferencia entre canales).
 
 MIN_ESTRELLAS_COLOR = 25
 LADO_MEDIDA_COLOR = 1600        # el color se mide con la imagen reducida a este lado como mucho
@@ -871,12 +1154,71 @@ def balance_estrellas(imagen, zona=None):
     return {"r": r, "b": b, "n": len(flujos)}
 
 
+CIELO_OSCURO_REJILLA = 24       # celdas por lado en las que se busca el cielo más oscuro
+CIELO_OSCURO_CELDA = 16         # píxeles por lado de cada celda, con la imagen ya reducida
+CIELO_OSCURO_FRACCION = 0.25    # parte de las celdas, las más oscuras, que fijan el punto neutro
+
+
+def cielo_oscuro(rgb, ganancias=None):
+    """
+    Nivel de cada canal (R, G, B) en las zonas más oscuras de la imagen: el cielo
+    con menos objeto encima, que es el punto neutro del color. None si la imagen
+    es demasiado pequeña o casi toda borde negro.
+
+    rgb: (H, W, 3), lineal o ya estirada. ganancias: las de cada canal (el
+    balance de las estrellas) cuando aún no se han aplicado, para ordenar las
+    zonas por el brillo que tendrán una vez equilibradas.
+
+    Mediana de cada canal por celdas (las estrellas no cuentan), el brillo de las
+    celdas alisado con sus vecinas (una sombra de polvo suelta no decide) y, de
+    las CIELO_OSCURO_FRACCION más oscuras, la mediana: zonas enteras de cielo y
+    no el píxel más negro, que sería ruido.
+    """
+    rgb = np.asarray(rgb, dtype=np.float32)
+    n, c = CIELO_OSCURO_REJILLA, CIELO_OSCURO_CELDA
+    if rgb.ndim != 3 or min(rgb.shape[:2]) < 2 * n:
+        return None
+    peq = cv2.resize(rgb, (n * c, n * c), interpolation=cv2.INTER_AREA)
+    celdas = peq.reshape(n, c, n, c, 3).transpose(0, 2, 1, 3, 4).reshape(n, n, c * c, 3)
+    lum = celdas.mean(axis=3)
+    med = float(np.median(lum))
+    # Los bordes negros de un apilado girado o los huecos de un mosaico no son cielo
+    dentro = lum > 0.3 * med if med > 0 else np.ones(lum.shape, dtype=bool)
+    valida = dentro.mean(axis=2) >= 0.5
+    if np.count_nonzero(valida) < 16:
+        return None
+    malla = np.nanmedian(np.where(dentro[valida][..., None], celdas[valida], np.nan), axis=1)
+    brillo = malla.mean(axis=1) if ganancias is None else (malla * np.asarray(ganancias, dtype=np.float32)).mean(axis=1)
+    mapa = np.full((n, n), float(np.median(brillo)), dtype=np.float32)
+    mapa[valida] = brillo
+    brillo = cv2.medianBlur(mapa, 3)[valida]
+    oscuras = brillo <= np.percentile(brillo, 100.0 * CIELO_OSCURO_FRACCION)
+    return np.median(malla[oscuras], axis=0).astype(np.float32)
+
+
+def neutralizar_fondo(rgb):
+    """
+    Deja gris el cielo más oscuro (cielo_oscuro) multiplicando cada canal. Es lo
+    que iguala el fondo cuando no hay balance de las estrellas (campo sin
+    estrellas bastantes); con él, calibrar_color ya lo ha dejado igualado y aquí
+    no cambia nada. rgb: (H, W, 3) lineal. Devuelve float32.
+    """
+    rgb = np.asarray(rgb, dtype=np.float32)
+    cielo = cielo_oscuro(rgb)
+    if cielo is None:
+        cielo = np.array([np.median(rgb[..., c]) for c in range(3)], dtype=np.float32)
+    if np.any(cielo <= 0):
+        return rgb
+    return rgb * (cielo.mean() / cielo).reshape(1, 1, 3)
+
+
 def calibrar_color(rgb, balance):
     """
-    rgb: (H, W, 3) float lineal (ya sin gradiente). Resta a cada canal su cielo,
-    le aplica la ganancia de `balance` (balance_estrellas) y devuelve los tres
-    sobre un mismo fondo gris, del nivel medio que tenía. Sin balance la imagen
-    vuelve intacta y el fondo lo iguala el estirado multiplicando, como antes.
+    rgb: (H, W, 3) float lineal (ya sin gradiente). Resta a cada canal su cielo
+    (el de las zonas más oscuras, cielo_oscuro), le aplica la ganancia de
+    `balance` (balance_estrellas) y devuelve los tres con ese cielo gris, al
+    nivel medio que tenía el fondo. Sin balance la imagen vuelve intacta y el
+    fondo lo iguala el estirado multiplicando (neutralizar_fondo).
     No modifica `rgb`.
     """
     if not balance:
@@ -889,7 +1231,8 @@ def calibrar_color(rgb, balance):
     equilibrado = float((cielo * ganancias).mean())
     if nivel > 0 and equilibrado > 0:
         ganancias *= nivel / equilibrado
-    out = rgb - cielo.reshape(1, 1, 3)
+    oscuro = cielo_oscuro(rgb, ganancias)
+    out = rgb - (cielo if oscuro is None else oscuro).reshape(1, 1, 3)
     out *= ganancias.reshape(1, 1, 3)
     out += nivel
     return out
@@ -1123,7 +1466,8 @@ def suavizar_fondo_sin_estrellas(rgb, fuerza, escala_imagen=1.0, sigma_px=128.0,
     hay señal (el peso cae con (L - cielo)/sigma, así una nebulosa conserva su
     color y su forma):
       - el COLOR (cada canal respecto a la luminancia) se suaviza con una
-        gaussiana de `sigma_px` píxeles: el fondo queda de un tinte uniforme;
+        gaussiana de SIGMA_COLOR_SIN_ESTRELLAS píxeles: se va el moteado de color y
+        lo que es mayor (la bruma débil de una nebulosa) conserva el suyo;
       - los HUECOS de la luminancia (lo que queda por debajo de su media a gran
         escala) se rellenan: un hueco poco profundo es ruido o una sombra de
         polvo; lo que sobresale (nebulosidad débil) se deja. Los huecos hondos
@@ -1179,7 +1523,17 @@ def suavizar_fondo_sin_estrellas(rgb, fuerza, escala_imagen=1.0, sigma_px=128.0,
     # Color
     cociente = rgb / np.maximum(L, 1e-3)[..., None]
     if not con_estrellas:
-        suave = gran_escala(cociente)
+        # Sin máscara de objeto, y a una escala menor que la de los huecos. Hasta el 2-dic-2026 el
+        # color se alisaba a `sigma_px` (128) y con la media pesada por el cielo: el fondo quedaba
+        # de un tinte uniforme y la parte débil de una nebulosa de emisión, que solo sube en el
+        # rojo y menos que el ruido de un píxel (la del Mago del 26-nov: 10-20 ADU con 15 de
+        # ruido), tomaba el color del cielo y desaparecía. Se probó a respetar el color donde
+        # peso_objeto reconoce objeto: dentro de la máscara color, fuera ninguno, y el borde de la
+        # máscara se veía como un corte de color alrededor de la nebulosa. Ahora el color de todo
+        # lo débil pasa por la misma gaussiana, de SIGMA_COLOR_SIN_ESTRELLAS: quita el moteado
+        # de color (manchas de 50-100 px) y lo que es mayor (la bruma de una nebulosa) se queda y
+        # se funde poco a poco con el fondo. Lo brillante, píxel a píxel, conserva su color (`peso`)
+        suave = gran_escala(cociente, max(2.0, SIGMA_COLOR_SIN_ESTRELLAS * float(escala_imagen)))
         cociente += (suave - cociente) * peso[..., None]
     # Huecos de la luminancia, a dos escalas: la grande (sombras de polvo, viñeteo) y
     # una intermedia (el moteado de 30-100 px que el contraste local, CLAHE, convierte
@@ -1214,8 +1568,8 @@ def suavizar_fondo_sin_estrellas(rgb, fuerza, escala_imagen=1.0, sigma_px=128.0,
 #
 #   1. L = luminancia. B = componente de gran escala de L (fondo de cielo y
 #      brillo difuso de los objetos; sin estrellas ni estructuras pequeñas).
-#   2. S(B) = B estirado con una curva (gamma por defecto; asinh o la MTF de
-#      PixInsight como opción) con sombras y medios calculados de la
+#   2. S(B) = B estirado con una curva (gamma por defecto; asinh o la MTF,
+#      función de transferencia de medios, como opción) con sombras y medios calculados de la
 #      estadística robusta del fondo (mediana y MAD) y el blanco en el
 #      percentil 99,8 %, como el STF clásico: así lo extenso (nebulosas) tiene
 #      la misma pegada que con él.
@@ -1382,7 +1736,7 @@ def deconvolucionar(rgb, fuerza, progreso=None, escala=1.0):
 
 
 def mtf(x, mt):
-    """Midtones transfer function de PixInsight: x en [0, 1], mt = balance de medios."""
+    """Función de transferencia de medios (MTF): x en [0, 1], mt = balance de medios."""
     x = np.clip(np.asarray(x, dtype=np.float32), 0, 1)
     with np.errstate(divide="ignore", invalid="ignore"):
         y = (mt - 1.0) * x / ((2.0 * mt - 1.0) * x - mt)
@@ -1396,18 +1750,29 @@ def asinh_norm(x, a):
     return (np.arcsinh(x / a) / np.arcsinh(1.0 / a)).astype(np.float32)
 
 
+# Dónde empieza el pie suave de la curva, en fracción del camino entre las sombras y el cielo.
+# Con 1.0 empieza justo en el cielo: lo que está por encima (la nebulosa) no cambia nada, y lo
+# que está por debajo se comprime hacia el negro sin llegar nunca a él. Las nebulosas oscuras de
+# la Trompa de Elefante (13-nov), unos 3 ADU por debajo del cielo con un ruido de 0,9, salían en
+# negro puro, sin forma, y ni subiendo el brillo se veía nada dentro; con 1.0 quedan en 13-15 de
+# 255 con su forma, frente a 3-10 antes, con la mediana del cielo y el percentil 99 iguales.
+# Con 0.5 apenas cambiaba nada. Bajar el punto negro hasta lo más oscuro de la foto también les
+# daba forma, pero apagaba la nebulosa (percentil 99 de 46 a 41)
+PIE_FRACCION = 1.0
+
+
 class CurvaFondo:
     """
     Curva S que lleva el fondo de cielo (mediana m) a `fondo_objetivo`, con las
-    sombras en c0 = m - k*sigma (k según agresividad, como la AutoSTF de
-    PixInsight) y el blanco en 1.0. Las tres familias pasan por los mismos
+    sombras en c0 = m - k*sigma (k según agresividad, como el STF clásico)
+    y el blanco en 1.0. Las tres familias pasan por los mismos
     puntos pero difieren en la pendiente en el cielo (= contraste de lo débil)
     y en lo que comprimen por arriba:
       gamma (por defecto): x**gamma, la del STF antiguo pero sin recorte por
             arriba; la más suave de las tres en el cielo (pendiente ~0.23 de
             la secante) y la que más comprime lo brillante.
       asinh: logarítmica en lo brillante; ~3 veces más pendiente en el cielo.
-      mtf:  la MTF de PixInsight; la más brusca (con un fondo limpio, mt ~ 0.001).
+      mtf:  la función de transferencia de medios; la más brusca (con un fondo limpio, mt ~ 0.001).
     """
 
     def __init__(self, m, sigma, fondo_objetivo=0.13, agresividad=0.7, tipo="gamma", blanco=1.0):
@@ -1437,16 +1802,29 @@ class CurvaFondo:
                 else:
                     hi = mid
             self.param = float(np.exp(0.5 * (lo + hi)))
+        # Pie suave (PIE_FRACCION): por debajo del cielo la curva no corta en seco a negro, se
+        # acerca a él poco a poco (x -> t*exp(x/t - 1), mismo valor y misma pendiente en t). Lo
+        # que cae bajo las sombras conserva su forma en vez de quedar en negro puro; el cielo y
+        # lo que hay por encima no cambian
+        self.pie = float(x_med * PIE_FRACCION) if PIE_FRACCION > 0 else 0.0
+
+    def _con_pie(self, x):
+        t = self.pie
+        if t <= 0:
+            return x
+        return np.where(x < t, t * np.exp(np.minimum(x, t) / t - 1.0), x).astype(np.float32)
 
     def __call__(self, v):
-        x = (np.asarray(v, dtype=np.float32) - self.c0) / (self.blanco - self.c0)
+        x = self._con_pie((np.asarray(v, dtype=np.float32) - self.c0) / (self.blanco - self.c0))
         if self.tipo == "gamma":
             return np.power(np.clip(x, 0, 1), self.param).astype(np.float32)
         return mtf(x, self.param) if self.tipo == "mtf" else asinh_norm(x, self.param)
 
     def derivada(self, v):
         """Pendiente dS/dv (ganancia local de la curva) en el valor lineal v."""
-        x = np.clip((np.asarray(v, dtype=np.float32) - self.c0) / (self.blanco - self.c0), 1e-9, 1)
+        x0 = (np.asarray(v, dtype=np.float32) - self.c0) / (self.blanco - self.c0)
+        pie = np.ones_like(x0) if self.pie <= 0 else np.exp(np.minimum(x0, self.pie) / self.pie - 1.0)
+        x = np.clip(self._con_pie(x0), 1e-9, 1)
         if self.tipo == "gamma":
             d = self.param * np.power(x, self.param - 1.0)
         elif self.tipo == "mtf":
@@ -1455,7 +1833,7 @@ class CurvaFondo:
         else:
             a = self.param
             d = 1.0 / (np.arcsinh(1.0 / a) * np.sqrt(x * x + a * a))
-        return (d / (self.blanco - self.c0)).astype(np.float32)
+        return (d * pie / (self.blanco - self.c0)).astype(np.float32)
 
 
 def estadistica_fondo(L):
@@ -1464,6 +1842,10 @@ def estadistica_fondo(L):
     m = float(np.median(sub))
     sigma = float(np.median(np.abs(sub - m))) * 1.4826 + 1e-7
     return m, sigma
+
+
+FONDO_SIGMAS_FINAS = 20.0     # hasta estas sigmas sobre el cielo, fondo_gran_escala cuantiza fino
+FONDO_NIVELES_FINOS = 200     # niveles (de 256) para ese tramo: 0,125 sigmas cada uno
 
 
 def fondo_gran_escala(L, m, sigma, escala_px, factor=8):
@@ -1482,7 +1864,17 @@ def fondo_gran_escala(L, m, sigma, escala_px, factor=8):
     peq = cv2.resize(L, (pw, ph), interpolation=cv2.INTER_AREA)
     lo = max(0.0, m - 5.0 * sigma)
     hi = m + max(10.0 * sigma, 2.0 * m)
-    u8 = np.clip((peq - lo) / (hi - lo) * 255.0, 0, 255).astype(np.uint8)
+    # Los 256 niveles no se reparten por igual: FONDO_NIVELES_FINOS van de lo a FONDO_SIGMAS_FINAS
+    # sigmas sobre el cielo y el resto hasta hi (la mediana es la misma con cualquier escala
+    # creciente). Repartidos por igual, un nivel eran ~14 ADU con un cielo de 1 800, y una bruma
+    # de 2 a 10 ADU sobre el cielo entraba en el fondo de golpe, donde cruzaba medio nivel: al
+    # estirar, un escalón de varios niveles que dibujaba un borde alrededor de la nebulosa (la
+    # del Mago del 26-nov, 2-dic-2026)
+    medio = min(hi, m + FONDO_SIGMAS_FINAS * sigma)
+    finos = float(FONDO_NIVELES_FINOS) if hi - medio > 1e-9 else 255.0
+    q = np.where(peq <= medio, (peq - lo) / (medio - lo) * finos,
+                 finos + (peq - medio) / max(hi - medio, 1e-9) * (255.0 - finos))
+    u8 = np.clip(q + 0.5, 0, 255).astype(np.uint8)
     k = int(max(3, round(escala_px / factor)))
     k = min(k, 2 * min(pw, ph) - 1) | 1          # impar (lo exige medianBlur) y acotado a la imagen reducida
     # Bordes por reflexión: la mediana de OpenCV rellena con ceros lo que queda
@@ -1491,7 +1883,9 @@ def fondo_gran_escala(L, m, sigma, escala_px, factor=8):
     s = max(1.0, k / 4.0)
     borde = min(k // 2 + int(3 * s), min(pw, ph) - 1)
     u8 = cv2.copyMakeBorder(u8, borde, borde, borde, borde, cv2.BORDER_REFLECT_101)
-    med = cv2.medianBlur(u8, k).astype(np.float32) / 255.0 * (hi - lo) + lo
+    med = cv2.medianBlur(u8, k).astype(np.float32)
+    med = np.where(med <= finos, lo + med / finos * (medio - lo),
+                   medio + (med - finos) / max(255.0 - finos, 1e-9) * (hi - medio)).astype(np.float32)
     med = cv2.GaussianBlur(med, (0, 0), s, borderType=cv2.BORDER_REPLICATE)
     med = med[borde:borde + ph, borde:borde + pw]
     B = cv2.resize(med, (w, h), interpolation=cv2.INTER_LINEAR)
@@ -1502,6 +1896,32 @@ def sigma_fondo(rgb):
     """Sigma del fondo de cielo tal como lo mide estirar_multiescala (luminancia neutralizada, 0..1)."""
     L = np.clip(neutralizar_fondo(np.asarray(rgb, dtype=np.float32)) / 65535.0, 0, None).mean(axis=2)
     return estadistica_fondo(L)[1]
+
+
+ESCALA_SIGMA = 0.5      # el ruido del fondo que fija el punto negro se mide siempre a media resolución
+
+
+def sigma_fondo_referencia(rgb, escala=1.0):
+    """
+    sigma_fondo medido a media resolución (ESCALA_SIGMA), venga la imagen a la escala
+    que venga. El punto negro del estirado va a k sigmas del cielo, y el ruido de un
+    píxel depende de la escala: a media resolución es menor, el negro queda más cerca
+    del cielo y lo débil sube más. La vista previa del editor y el apilado en vivo
+    trabajan a media resolución y «Guardar» a resolución completa, así que la foto
+    guardada enseñaba menos nebulosa que la vista previa con los mismos ajustes
+    (Nebulosa del Mago del 26-nov: sigma 0,886 veces y un 27 % menos de nebulosa a la
+    vista). Con el mismo sigma en los dos casos, lo que se ve es lo que se guarda.
+    """
+    f = ESCALA_SIGMA / max(float(escala), 1e-6)
+    if f >= 0.99:
+        return sigma_fondo(rgb)
+    rgb = np.asarray(rgb, dtype=np.float32)
+    h, w = rgb.shape[:2]
+    return sigma_fondo(cv2.resize(rgb, (max(8, int(w * f)), max(8, int(h * f))), interpolation=cv2.INTER_AREA))
+
+
+COLOR_GRAN_ESCALA_PX = 16.0   # px (a resolución completa): el color de lo débil mayor que esto se estira como el fondo
+GANANCIA_COLOR_SIGMAS = 2.0   # sigmas sobre el cielo a las que la ganancia del color es mitad secante del fondo, mitad cociente
 
 
 def estirar_multiescala(rgb, ajustes=None, escala_imagen=1.0, progreso=None, sigma=None, devolver_curvas=False):
@@ -1566,13 +1986,41 @@ def estirar_multiescala(rgb, ajustes=None, escala_imagen=1.0, progreso=None, sig
     # bajo el cielo: en una nebulosa débil la relación (R-cielo)/(G-cielo) es
     # mucho mayor que R/G, y con la de los totales la nebulosa salía gris. El
     # fondo (medianas iguales tras neutralizar) queda en S(m) en los tres.
+    #
+    # Esa ganancia, (L2 - S_cielo) / (L - m), no vale junto al nivel del cielo: L2 depende
+    # también del fondo de gran escala B, así que dentro de una bruma débil (B por encima del
+    # cielo, el píxel con su ruido a un lado u otro de m) el cociente salta de cero al tope
+    # de un píxel al siguiente, y con el umbral fijo que lo evitaba (|L - m| < 0,1 sigma)
+    # la ganancia cambiaba de golpe: el color de la bruma se cortaba en un borde (la del Mago
+    # del 26-nov, 2-dic-2026). Ahora la luminancia es siempre L2 y lo que se gana es el
+    # color, cada canal respecto a L, igual que la luminancia: a dos escalas. Lo débil (el
+    # peso 1 - t cae poco a poco según el píxel sube sobre el cielo) lleva su color de gran
+    # escala con la ganancia de la curva del fondo en B (su secante desde el cielo, que es lo
+    # que vale el cociente en una bruma lisa) y el resto, el grano, con la del detalle en el
+    # cielo; lo brillante, todo con el cociente, como antes.
     S_cielo = float(S_curva(np.float32(m)))
-    dL = L - m
+    dL = (L - m).astype(np.float64)
+    dB = (B - m).astype(np.float64)
     pendiente_cielo = float(S_detalle.derivada(np.float32(m)))
+    pendiente_fondo = float(S_curva.derivada(np.float32(m)))
     with np.errstate(divide="ignore", invalid="ignore"):
-        k = np.where(np.abs(dL) > 0.1 * sigma, (L2 - S_cielo) / dL, pendiente_cielo).astype(np.float32)
-    k = np.clip(k, 0, 4.0 * pendiente_cielo)
-    out = S_cielo + (rgb - m) * k[..., None]
+        secante = np.where(np.abs(dB) > 0.05 * sigma, (S.astype(np.float64) - S_cielo) / dB, pendiente_fondo)
+        cociente = np.where(dL > 0.5 * sigma, (L2 - S_cielo) / dL, pendiente_cielo)
+    sube = np.clip(dL, 0.0, None) ** 2
+    t = sube / (sube + (GANANCIA_COLOR_SIGMAS * sigma) ** 2)
+    tope = 4.0 * max(pendiente_cielo, pendiente_fondo)
+    k = np.clip(t * cociente + (1.0 - t) * pendiente_cielo, 0, tope).astype(np.float32)
+    debil = (1.0 - t).astype(np.float32)
+    color = rgb - L[..., None]
+    # Color de gran escala de lo débil, a 1/4 de resolución (a esa escala no hay detalle fino)
+    h, w = L.shape
+    pw, ph = max(8, w // 4), max(8, h // 4)
+    s_color = max(0.8, COLOR_GRAN_ESCALA_PX * float(escala_imagen) / 4.0)
+    num = cv2.GaussianBlur(cv2.resize(color * debil[..., None], (pw, ph), interpolation=cv2.INTER_AREA), (0, 0), s_color)
+    den = cv2.GaussianBlur(cv2.resize(debil, (pw, ph), interpolation=cv2.INTER_AREA), (0, 0), s_color)
+    color_B = cv2.resize(num / np.maximum(den, 1e-3)[..., None], (w, h), interpolation=cv2.INTER_LINEAR)
+    extra = (debil * np.clip(secante - pendiente_cielo, -pendiente_cielo, tope)).astype(np.float32)
+    out = L2[..., None] + color * k[..., None] + color_B * extra[..., None]
     mx = out.max(axis=2)
     exceso = mx > 1.0
     if exceso.any():
@@ -1715,10 +2163,15 @@ def contraste_local(rgb, cantidad, proteger_cielo=False):
 
 def neutralizar_fondo_final(rgbf):
     """
-    Iguala las medianas R, G y B del fondo de cielo desplazando cada canal. La
-    reducción de ruido (ida y vuelta por LAB) deja un sesgo de ~1 nivel que la
-    saturación multiplicaría después hasta un tinte visible; aquí se elimina.
+    Iguala R, G y B en el cielo más oscuro (cielo_oscuro, el mismo punto neutro
+    que fija calibrar_color en lineal) desplazando cada canal. La reducción de
+    ruido (ida y vuelta por LAB) deja un sesgo de ~1 nivel que la saturación
+    multiplicaría después hasta un tinte visible; aquí se elimina. En una imagen
+    demasiado pequeña para buscar zonas, con las medianas del fondo.
     """
+    oscuro = cielo_oscuro(rgbf)
+    if oscuro is not None:
+        return np.clip(rgbf - (oscuro - oscuro.mean()).reshape(1, 1, 3), 0, 1).astype(np.float32)
     L = rgbf.mean(axis=2)
     m = float(np.median(L))
     mad = float(np.median(np.abs(L - m))) * 1.4826 + 1e-4
@@ -1871,13 +2324,31 @@ def ganancia_colores(hsv, colores):
     return ganancia
 
 
-def saturar(rgbf, factor, estrellas=None, factor_estrellas=None, colores=None):
+# Freno de la saturación (3-dic-2026, Norteamérica y Trompa de Elefante): al subirla, los colores que
+# ya estaban bastante saturados llegaban al tope (S = 1) y quedaban morados y rojos chillones, sin
+# matices. Hasta SATURACION_RODILLA la saturación sube igual; por encima se acerca a SATURACION_TOPE
+# sin llegar (S' = R + (T - R)·tanh((S - R) / (T - R))), y nunca queda por debajo de la de partida:
+# solo frena lo que se sube, no apaga lo que ya traía la foto. Lo mismo en static/js/retoque.js.
+SATURACION_RODILLA = 0.45
+SATURACION_TOPE = 0.80
+
+
+def frenar_saturacion(S, S0):
+    """La saturación S (ya multiplicada) con el freno; S0: la de partida. Ver SATURACION_RODILLA."""
+    hueco = SATURACION_TOPE - SATURACION_RODILLA
+    frenada = np.where(S > SATURACION_RODILLA, SATURACION_RODILLA + hueco * np.tanh((S - SATURACION_RODILLA) / hueco), S)
+    return np.maximum(frenada, np.minimum(S, S0)).astype(np.float32)
+
+
+def saturar(rgbf, factor, estrellas=None, factor_estrellas=None, colores=None, freno=True):
     """
     Multiplica la saturación por `factor`; donde `estrellas` (máscara 0..1) vale 1
     se usa `factor_estrellas` en su lugar (None = el mismo), para que los halos
     de las estrellas no hereden la saturación pensada para la nebulosa.
     colores: los del cuentagotas (ver arriba), que multiplican además la
     saturación de los píxeles de su rango; None o vacío = nada.
+    freno: lo que se sube se acerca a SATURACION_TOPE sin llegar a 1 (ajuste
+    «freno_saturacion», de serie sí).
     """
     factor = float(factor)
     fe = factor if factor_estrellas is None or estrellas is None else float(factor_estrellas)
@@ -1887,7 +2358,10 @@ def saturar(rgbf, factor, estrellas=None, factor_estrellas=None, colores=None):
     hsv = cv2.cvtColor(np.clip(rgbf, 0, 1).astype(np.float32), cv2.COLOR_RGB2HSV)   # H 0..360, S y V 0..1
     ganancia = factor if abs(fe - factor) < 1e-3 else factor * (1.0 - estrellas) + fe * estrellas
     selectiva = ganancia_colores(hsv, colores) if hay_colores else None
-    hsv[..., 1] = np.clip(hsv[..., 1] * ganancia, 0, 1)
+    S0 = hsv[..., 1].copy()
+    hsv[..., 1] = np.clip(S0 * ganancia, 0, 1)
+    if freno:
+        hsv[..., 1] = frenar_saturacion(hsv[..., 1], S0)
     if selectiva is not None:
         # El color selectivo, sobre la saturación ya multiplicada por la general: al
         # subir se acerca a 1 sin recortarse (los rojos a tope quedaban planos)
@@ -2041,13 +2515,28 @@ def aplicar_curvas(rgbf, curvas):
     return f
 
 
-def fondo_cielo(rgbf):
+FONDO_PESO_CIELO = 0.02    # peso del realce por debajo del cual un píxel es cielo para fondo_cielo
+
+
+def fondo_cielo(rgbf, peso=None):
     """
     Nivel del fondo de cielo por canal (mediana R, G, B de los píxeles de cielo),
     el punto alrededor del que gira la temperatura de color. El editor lo manda
-    al navegador para que use el mismo valor que el servidor.
+    al navegador para que use el mismo valor que el servidor. peso: el del realce
+    (peso_objeto), si lo hay: el cielo es solo donde vale casi 0. En un campo lleno
+    de nebulosa eso son las nubes oscuras y no la mediana, que es nebulosa difusa y,
+    tomada por cielo, el realce no la subía (Norteamérica del 19-nov-2026).
     """
     L = rgbf.mean(axis=2)
+    if peso is not None and np.shape(peso) == L.shape:
+        sel = np.asarray(peso) < FONDO_PESO_CIELO
+        if sel.sum() > 1000:
+            Ls = L[sel]
+            m = float(np.median(Ls))
+            mad = float(np.median(np.abs(Ls - m))) * 1.4826 + 1e-4
+            cielo = sel & (L < m + 2.0 * mad)
+            if cielo.sum() > 1000:
+                return np.median(rgbf[cielo], axis=0).astype(np.float32)
     m = float(np.median(L))
     mad = float(np.median(np.abs(L - m))) * 1.4826 + 1e-4
     cielo = L < m + 2.0 * mad
@@ -2106,7 +2595,8 @@ def ajustes_rapidos(f, ajustes, estrellas=None, pequenas=None, fondo=None):
     f = temperatura_color(f, ajustes.get("temperatura", 0.0), fondo=fondo)
     f = brillo_general(f, ajustes.get("brillo", 0.0))
     f = scnr_verde(f, ajustes.get("scnr", 0.8), None if _bool(ajustes.get("scnr_estrellas", True)) else estrellas)
-    f = saturar(f, ajustes.get("saturacion", 1.5), pequenas, ajustes.get("saturacion_estrellas"), colores=ajustes.get("colores"))
+    f = saturar(f, ajustes.get("saturacion", 1.5), pequenas, ajustes.get("saturacion_estrellas"), colores=ajustes.get("colores"),
+                freno=_bool(ajustes.get("freno_saturacion"), True))
     return aplicar_curvas(f, ajustes.get("curvas"))
 
 
@@ -2392,8 +2882,22 @@ def reducir_estrellas(capa, tamano, cat=None, halo=HALO_ESTRELLAS):
 # se lleve las sombras de polvo y los restos del viñeteo, que la foto normal
 # esconde detrás del campo de estrellas y que al subir el brillo salen como
 # manchas de otro tono; y el suavizado del color y los huecos a esta escala.
-REJILLA_SIN_ESTRELLAS = 32
+# Hasta el 2-dic-2026 fue de 32: con celdas de 94 px el modelo seguía también a la
+# parte débil de una nebulosa y se la llevaba. Nebulosa del Mago del 26-nov, la
+# bruma de su derecha (rojo/azul en ADU a 80, 160, 240 y 320 px del borde): sin
+# quitar gradiente 11,6/13,8 · 9,2/12,0 · 6,1/10,2 · 7,9/8,0; con la rejilla de 32,
+# 8,0/7,3 · 5,0/4,5 · 1,8/2,8 · 4,2/1,3 (más de la mitad perdida: la nebulosa
+# salía cortada de golpe); con la de 16, 12,1/12,9 · 9,2/10,5 · 5,8/8,3 · 7,5/5,7. El
+# cielo de lejos queda con 0,56 ADU de desigualdad a gran escala en vez de 0,30; el
+# salto está entre 24 y 32. Desde que quitar_gradiente toma las muestras solo del cielo
+# de verdad (ver su comentario) la rejilla ya no decide cuánta nebulosa se pierde: con la
+# de 16 esa bruma queda en 15,7/16,5 · 13,1/14,5 · 9,7/12,5 · 11,3/10,0 y con la de 32 en
+# 13,7/13,6 · 11,1/11,2 · 7,9/8,8 · 9,6/6,2. Se queda en 16 hasta probarlo con más fotos.
+REJILLA_SIN_ESTRELLAS = 16
+REJILLA_CON_ESTRELLAS = 12    # con las estrellas en la foto (la de siempre)
+REJILLAS_GRADIENTE = (4, 64)  # mínimo y máximo que admite el ajuste avanzado «rejilla_gradiente» del editor
 SIGMA_SUAVIZADO_SIN_ESTRELLAS = 128.0
+SIGMA_COLOR_SIN_ESTRELLAS = 64.0   # px (a resolución completa) de la gaussiana que alisa el color del cielo sin estrellas
 CIELO_SIGMAS = 3.0            # sigmas del fondo a partir de las que un píxel no cuenta para medir el cielo
 # Fuerza de la reducción de ruido desde la que el cielo se limpia del todo (color y huecos de
 # gran escala). Antes iba en proporción a la fuerza: con 0,25 los huecos se rellenaban al 25 %
@@ -2455,6 +2959,228 @@ def estirar_capa_estrellas(U, curvas, balance=None, intensidad=0.0, compresion=0
 SIGMA_COLOR_CAPA = 1.5
 
 
+# ── Halo de las estrellas saturadas en la capa sin estrellas ──
+#
+# StarNet se lleva el núcleo de una estrella brillante y deja en la capa «sin
+# estrellas» su halo, que con un refractor y cámara de color es luz azul fuera de
+# foco. En la Nebulosa del Mago del 26-nov, alrededor de una estrella saturada: 10
+# ADU de azul entre 35 y 90 px del centro y todavía 2,5 a 150 px, con el doble de
+# azul que una estrella blanca; la capa de estrellas acaba a 35 px. Ahí queda como
+# si fuera objeto: se estira, conserva su color y el realce lo sube, y sale una
+# bola azul del tamaño de la nebulosa. Un programa que no separa las estrellas lo
+# deja como el resplandor de la estrella, que es lo que es.
+#
+# Un halo es redondo y cae hacia fuera; una nebulosa no. A cada estrella saturada
+# (las que la capa de estrellas tiene a tope) se le mide en la capa sin estrellas
+# el perfil radial, la mediana por anillos de cada canal sobre el cielo de
+# alrededor, se obliga a que baje hacia fuera y se resta. La mediana no ve lo que
+# solo ocupa parte del anillo, así que la nebulosa de al lado se queda. Lo que sí
+# se llevaría es una nebulosa de reflexión redonda alrededor de la propia estrella
+# (las Pléyades): para esos casos se apaga con halo_saturadas = false.
+
+HALO_SATURADA = 0.9         # fracción de la capa de estrellas desde la que un píxel está saturado
+HALO_MIN_PX = 6             # píxeles saturados juntos para contar como estrella saturada
+HALO_RADIO_PX = 320         # px a resolución completa: hasta dónde se mide y se resta el halo
+HALO_PASO_PX = 4            # anchura de cada anillo
+HALO_RADIO_MIN_PX = 6       # por dentro de este radio el perfil es el del primer anillo
+HALO_MAX_ESTRELLAS = 40     # como mucho, las más saturadas
+
+
+def estrellas_saturadas(capa_U):
+    """
+    [(x, y, píxeles saturados), ...] de las estrellas saturadas de la capa de estrellas
+    (3, H, W) o (H, W, 3), fracción 0..1; las más saturadas primero.
+    """
+    U = np.asarray(capa_U)
+    tope = U.max(axis=0) if (U.ndim == 3 and U.shape[0] == 3 and U.shape[-1] != 3) else U.max(axis=2)
+    n, __, datos, centros = cv2.connectedComponentsWithStats((tope >= HALO_SATURADA).astype(np.uint8), connectivity=8)
+    lista = [(float(centros[i][0]), float(centros[i][1]), int(datos[i, 4])) for i in range(1, n) if datos[i, 4] >= HALO_MIN_PX]
+    lista.sort(key=lambda e: -e[2])
+    return lista[:HALO_MAX_ESTRELLAS]
+
+
+def quitar_halos_saturadas(objeto, capa_U, escala=1.0):
+    """
+    Resta de la capa sin estrellas `objeto` (3, H, W), lineal, el halo de cada estrella
+    saturada de `capa_U` (ver arriba). Devuelve (objeto nuevo, número de halos
+    restados); el mismo `objeto` si no hay ninguna. escala: la de las capas.
+    """
+    estrellas = estrellas_saturadas(capa_U)
+    if not estrellas:
+        return objeto, 0
+    salida = np.array(objeto, dtype=np.float32, copy=True)
+    h, w = salida.shape[1:]
+    r_max = max(24.0, HALO_RADIO_PX * float(escala))
+    paso = max(2.0, HALO_PASO_PX * float(escala))
+    r_min = max(3.0, HALO_RADIO_MIN_PX * float(escala))
+    bordes = np.arange(r_min, r_max + paso, paso, dtype=np.float32)
+    radios = 0.5 * (bordes[:-1] + bordes[1:])
+    for x, y, __ in estrellas:
+        x0, x1 = int(max(0, x - r_max)), int(min(w, x + r_max + 1))
+        y0, y1 = int(max(0, y - r_max)), int(min(h, y + r_max + 1))
+        yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+        r = np.hypot(xx - x, yy - y)
+        anillo = np.clip(((r - r_min) / paso).astype(np.int32), -1, len(radios))       # -1 dentro, len fuera
+        orden = np.argsort(anillo, axis=None, kind="stable")
+        cortes = np.searchsorted(anillo.ravel()[orden], np.arange(len(radios) + 1))
+        fuera = (r >= 0.85 * r_max) & (r <= r_max)
+        if int(fuera.sum()) < 50:
+            continue
+        for c in range(3):
+            v = salida[c, y0:y1, x0:x1]             # una vista: se escribe en `salida`
+            cielo = float(np.median(v[fuera]))
+            plano = v.ravel()[orden]
+            perfil = np.zeros(len(radios), np.float32)
+            for k in range(len(radios)):
+                a, b = cortes[k], cortes[k + 1]
+                if b - a >= 8:
+                    perfil[k] = float(np.median(plano[a:b])) - cielo
+            perfil = cv2.GaussianBlur(perfil.reshape(1, -1), (0, 0), 1.5, borderType=cv2.BORDER_REPLICATE).ravel()
+            perfil = np.minimum.accumulate(np.clip(perfil, 0.0, None))         # no negativo y bajando hacia fuera
+            modelo = np.interp(r.ravel(), radios, perfil, left=float(perfil[0]), right=0.0).reshape(r.shape)
+            v -= modelo.astype(np.float32)
+    return salida, len(estrellas)
+
+
+# ── Realce de lo débil (solo el objeto, con las estrellas aparte) ──
+#
+# Una nebulosa débil queda pegada al cielo: en la Nebulosa del Mago del 26-nov la
+# parte exterior vale 10-20 ADU sobre un cielo de 1 800, lo mismo que el ruido de
+# un píxel. Subirla con una curva sube también las estrellas débiles y el grano del
+# cielo. Con las estrellas aparte se puede subir solo el objeto, y solo donde hay
+# objeto: `peso_realce` decide dónde (lo que sobresale del cielo mirado a unos
+# píxeles de escala, donde la nebulosa es clara y el ruido no) y `realzar`
+# multiplica ahí lo que cada canal tiene por encima (o por debajo) del cielo.
+# La ganancia es la misma en los tres canales, así el color no cambia, y se va
+# apagando en lo brillante: el núcleo de M 42 no necesita ayuda. El navegador hace
+# la misma cuenta con el peso que le manda el servidor (static/js/retoque.js).
+#
+# Nada de esto tiene un umbral. La primera versión (2-dic-2026) daba el peso entero
+# a partir de 6 sigmas y nada por debajo de 2,5, y la misma ganancia a lo débil que
+# a lo medio: forzando el realce la nebulosa salía de golpe de un cielo oscuro,
+# como recortada, cuando en una foto estirada con una sola curva sale del fondo
+# poco a poco. Ahora el peso crece despacio con la señal (la mitad a REALCE_Z0
+# sigmas, sin llegar nunca a un tope brusco) y la ganancia cae pronto con el
+# brillo: es una curva que levanta lo que apenas sobresale del cielo y deja lo
+# demás, que es lo que hace un estirado más fuerte, pero sin las estrellas.
+
+REALCE_GANANCIA = 3.0       # con el realce a 1, lo débil se multiplica por 1 + esto (menos de 8: la curva no se invierte)
+REALCE_SIGMA_PX = 20.0      # px a resolución completa: la escala a la que se decide si hay objeto
+REALCE_Z0 = 4.0             # sigmas del cielo (a esa escala) en los que el peso vale la mitad
+REALCE_VECINDAD_PX = 60.0   # px a resolución completa: radio en el que se mira cuánto objeto hay alrededor
+REALCE_VECINDAD = 0.12      # peso medio de la vecindad con el que una zona cuenta la mitad
+REALCE_BORDE = 0.02         # fracción del lado, junto al borde de la foto, en la que el peso baja a 0
+REALCE_BRILLO = 0.10        # exceso sobre el cielo (0..1) en el que la ganancia se queda en la mitad
+# Campo lleno de nebulosa (3-dic-2026, Norteamérica y Pelícano del 19-nov y Trompa de Elefante
+# del 13-nov). Ahí la mediana no es cielo sino nebulosa difusa, y el realce, que la tomaba por
+# cielo, solo subía lo que sobresalía de ella: el Pelícano apenas se veía.
+# Se reconoce porque el fondo suavizado se abre por debajo de la mediana mucho más que en un
+# cielo normal: de la mediana al percentil REALCE_LLENO_PCT hay 0,30 y 0,53 veces el ruido de
+# un píxel en esas dos y 0,13 y 0,12 en la del Mago y la del Alma. Entre REALCE_LLENO_DESDE y
+# REALCE_LLENO_HASTA el cielo pasa poco a poco de la mediana a ese percentil (las nubes oscuras),
+# y su sigma, que ya no se puede medir por debajo, a REALCE_SIGMA_LLENO veces el ruido (lo que
+# mide en un cielo normal a la escala del realce). Tomar lo más oscuro de cada zona como cielo
+# para quitar el gradiente, en cambio, se comía el halo del Mago
+REALCE_LLENO_PCT = 10.0
+REALCE_LLENO_DESDE = 0.16
+REALCE_LLENO_HASTA = 0.24
+REALCE_SIGMA_LLENO = 0.12
+REALCE_MARGEN_LLENO = 0.05  # fracción del lado junto al borde que no cuenta para ese percentil (el borde del apilado)
+
+
+def campo_lleno(muestra, centro, ruido):
+    """
+    Cuánto está la foto llena de nebulosa, de 0 (cielo normal) a 1, y el cielo de las
+    nubes oscuras (percentil REALCE_LLENO_PCT). muestra: el exceso suavizado de
+    peso_objeto (submuestreado); centro: su mediana; ruido: el de un píxel del fondo
+    antes de limpiarlo, en las mismas unidades. Ver REALCE_LLENO_PCT.
+    """
+    h, w = muestra.shape
+    n = int(REALCE_MARGEN_LLENO * min(h, w))
+    dentro = muestra[n:h - n, n:w - n] if min(h, w) > 4 * n + 8 else muestra
+    oscuro = float(np.percentile(dentro, REALCE_LLENO_PCT))
+    r = (centro - oscuro) / max(float(ruido), 1e-9)
+    t = float(np.clip((r - REALCE_LLENO_DESDE) / (REALCE_LLENO_HASTA - REALCE_LLENO_DESDE), 0.0, 1.0))
+    return t, oscuro, r
+
+
+def peso_objeto(exceso, escala=1.0, ruido=None):
+    """
+    Dónde hay objeto en una imagen sin estrellas: float32 (h, w) de 0 (cielo) a 1
+    (objeto). exceso: (h, w), lo que el canal mayor tiene sobre el cielo (el mayor, no
+    la media: una nebulosa de emisión solo sube en el rojo), en lineal o ya estirado;
+    escala: la de la imagen (0.5 a media resolución). ruido: el de un píxel del fondo
+    antes de reducirlo, en las unidades de exceso; con él se reconoce un campo lleno
+    de nebulosa (campo_lleno) y el cielo pasa a ser lo más oscuro, no la mediana.
+
+    Dos cosas, las dos graduales. Cuánto se sale del ruido lo que sobresale del
+    cielo, suavizado a REALCE_SIGMA_PX: una nebulosa débil no se distingue píxel a
+    píxel (la parte exterior de la del Mago vale lo que el ruido de un píxel) pero a
+    20 px sí; el peso es z² / (z² + REALCE_Z0²), que crece despacio y sin escalón. Y
+    cuánto objeto hay alrededor: el cielo sin estrellas tiene un moteado de manchas de
+    20 a 60 px que también se sale del ruido (su cola por arriba es larga) y, realzado,
+    queda como islas grises por toda la foto (Nebulosa del Mago: sin mirar alrededor
+    y medido en la imagen ya estirada, el 17 % del cielo). Una mancha suelta tiene
+    cielo alrededor y una nebulosa no. Junto al borde de la foto el peso baja a 0:
+    ahí acaba el apilado y siempre sobresale algo.
+    """
+    exceso = np.asarray(exceso, dtype=np.float32)
+    suave = cv2.GaussianBlur(exceso, (0, 0), max(1.5, REALCE_SIGMA_PX * float(escala)))
+    muestra = suave[::3, ::3]
+    centro = float(np.median(muestra))
+    bajos = muestra[muestra < centro]           # el ruido, medido solo por debajo: por arriba está el objeto
+    sigma = 1.4826 * float(np.median(centro - bajos)) if bajos.size > 100 else 0.0
+    if ruido:
+        t, oscuro, r = campo_lleno(muestra, centro, ruido)
+        log.debug("realce: campo lleno de nebulosa %.2f (%.2f ruidos de la mediana a lo oscuro)", t, r)
+        if t > 0:
+            centro += t * (oscuro - centro)
+            sigma += t * (REALCE_SIGMA_LLENO * float(ruido) - sigma)
+    if sigma <= 0:
+        return np.zeros(exceso.shape, np.float32)
+    z = np.clip((suave - centro) / sigma, 0.0, None)
+    peso = z * z / (z * z + REALCE_Z0 * REALCE_Z0)
+    alrededor = cv2.GaussianBlur(peso, (0, 0), max(2.0, REALCE_VECINDAD_PX * float(escala)))
+    peso = peso * alrededor / (alrededor + REALCE_VECINDAD)
+    h, w = peso.shape
+    n = int(REALCE_BORDE * max(h, w))
+    if n >= 2 and min(h, w) > 4 * n:
+        rampa = np.linspace(0.0, 1.0, n, dtype=np.float32)
+        peso[:n, :] *= rampa[:, None]
+        peso[-n:, :] *= rampa[::-1, None]
+        peso[:, :n] *= rampa[None, :]
+        peso[:, -n:] *= rampa[None, ::-1]
+    return peso.astype(np.float32)
+
+
+def peso_realce(f, fondo=None, escala=1.0):
+    """
+    El peso del realce: peso_objeto de la base del objeto sin estrellas f (float
+    [0, 1], la que devuelve color_base). fondo: el nivel del cielo por canal
+    (fondo_cielo); escala: la de la imagen.
+    """
+    f = np.asarray(f, dtype=np.float32)
+    fondo = fondo_cielo(f) if fondo is None else np.asarray(fondo, dtype=np.float32)
+    return peso_objeto((f - fondo.reshape(1, 1, 3)).max(axis=2), escala)
+
+
+def realzar(f, peso, cantidad, fondo):
+    """
+    Sube lo débil del objeto: cada canal se aleja del cielo `fondo` (por canal) por
+    1 + cantidad·REALCE_GANANCIA·peso / (1 + (D / REALCE_BRILLO)²), con D lo que el
+    canal mayor tiene sobre el cielo. cantidad 0..1 (0 = nada); peso: el de
+    peso_realce. Devuelve float32 [0, 1].
+    """
+    c = float(np.clip(_float(cantidad, 0.0), 0, 1))
+    if c < 1e-3 or peso is None:
+        return f
+    fondo = np.asarray(fondo, dtype=np.float32).reshape(1, 1, 3)
+    d = np.asarray(f, dtype=np.float32) - fondo
+    D = np.clip(d.max(axis=2), 0.0, None) / REALCE_BRILLO
+    g = 1.0 + c * REALCE_GANANCIA * np.asarray(peso, dtype=np.float32) / (1.0 + D * D)
+    return np.clip(fondo + d * g[..., None], 0, 1).astype(np.float32)
+
+
 def capa_estrellas_base(capa, ajustes):
     """
     La capa de estrellas estirada, lista para los ajustes rápidos: un solo color
@@ -2469,21 +3195,35 @@ def capa_estrellas_base(capa, ajustes):
     return capa, mascara
 
 
-def ajustes_rapidos_capas(f, capa, ajustes, fondo=None):
+def ajustes_rapidos_capas(f, capa, ajustes, fondo=None, peso=None, escala=1.0):
     """
     Los ajustes rápidos con las estrellas aparte, en este orden (el navegador
     hace lo mismo, static/js/retoque.js, modo capas): sobre el objeto,
-    temperatura, brillo, SCNR y saturación general (con el color selectivo del
+    temperatura, brillo, realce de lo débil (ajustes["realce"], con `peso` el mapa
+    del objeto que devuelve procesar_capas; si no viene se mide aquí con
+    peso_realce, a la `escala` de la imagen), SCNR y saturación general (con el color selectivo del
     cuentagotas, que no toca las estrellas); sobre la capa de estrellas,
     temperatura (sobre negro) y brillo, el SCNR si scnr_estrellas, su propia
     saturación y sus propias curvas (curvas_estrellas; el tamaño, 0..100 %, va
     antes de todo: la capa se vuelve a pintar con reducir_estrellas y su
     catálogo); pantalla de las dos y, al final, las curvas de la foto.
     """
+    realce = float(np.clip(_float(ajustes.get("realce"), 0.0), 0, 1))
+    if fondo is None:
+        # Con el peso del realce, el cielo es donde no hay objeto (fondo_cielo); el editor
+        # manda al navegador este mismo nivel
+        fondo = fondo_cielo(f, peso)
+    if realce >= 1e-3 and peso is None:
+        peso = peso_realce(f, fondo, escala)
     f = temperatura_color(f, ajustes.get("temperatura", 0.0), fondo=fondo)
     f = brillo_general(f, ajustes.get("brillo", 0.0))
+    if realce >= 1e-3:
+        # El cielo tras la temperatura (que gira alrededor de él) y el brillo
+        cielo = brillo_general(np.asarray(fondo, dtype=np.float32).reshape(1, 1, 3), ajustes.get("brillo", 0.0)).reshape(3)
+        f = realzar(f, peso, realce, cielo)
     f = scnr_verde(f, ajustes.get("scnr", 0.8))
-    f = saturar(f, ajustes.get("saturacion", 1.5), colores=ajustes.get("colores"))     # el color selectivo, solo en el objeto
+    freno = _bool(ajustes.get("freno_saturacion"), True)
+    f = saturar(f, ajustes.get("saturacion", 1.5), colores=ajustes.get("colores"), freno=freno)     # el color selectivo, solo en el objeto
     try:
         tamano = float(np.clip(float(ajustes.get("tamano_estrellas", TAMANO_ESTRELLAS)), 0, 100)) / 100.0
     except (TypeError, ValueError):
@@ -2494,7 +3234,7 @@ def ajustes_rapidos_capas(f, capa, ajustes, fondo=None):
     if _bool(ajustes.get("scnr_estrellas", True)):
         c = scnr_verde(c, ajustes.get("scnr", 0.8))
     sat_e = ajustes.get("saturacion_estrellas")
-    c = saturar(c, ajustes.get("saturacion", 1.5) if sat_e is None else sat_e)
+    c = saturar(c, ajustes.get("saturacion", 1.5) if sat_e is None else sat_e, freno=freno)
     c = aplicar_curvas(c, ajustes.get("curvas_estrellas"))     # las curvas propias de las estrellas, antes de juntarlas
     out = pantalla(f, c)
     return aplicar_curvas(out, ajustes.get("curvas"))
@@ -2508,8 +3248,9 @@ def procesar_capas(objeto_lineal, capa_U, n_fotos=1, ajustes=None, escala=1.0, p
     balance_estrellas medido en el apilado ORIGINAL (en el objeto ya no hay
     estrellas con que medirlo; None deja el color sin calibrar).
     Devuelve uint8 (h, w, 3) RGB. Con solo_base, (base del objeto float32 [0, 1],
-    capa de estrellas float32 [0, 1], mascara de estrellas): lo que el editor
-    manda al navegador para que haga él los ajustes rápidos y la pantalla.
+    capa de estrellas float32 [0, 1], mascara de estrellas, peso del realce del
+    objeto float32 (h, w) 0..1): lo que el editor manda al navegador para que haga
+    él los ajustes rápidos y la pantalla.
     """
     ajustes = ajustes or leer_config()
     U = np.asarray(capa_U, dtype=np.float32)
@@ -2518,14 +3259,14 @@ def procesar_capas(objeto_lineal, capa_U, n_fotos=1, ajustes=None, escala=1.0, p
     if escala != 1.0:
         h, w = U.shape[:2]
         U = cv2.resize(U, (max(8, int(w * escala)), max(8, int(h * escala))), interpolation=cv2.INTER_AREA)
-    rgbf, curvas = _estirar_objeto(objeto_lineal, ajustes, escala, progreso, balance, sin_estrellas=True)
+    rgbf, curvas, peso = _estirar_objeto(objeto_lineal, ajustes, escala, progreso, balance, sin_estrellas=True)
     capa = estirar_capa_estrellas(U, curvas, balance, intensidad=_float(ajustes.get("intensidad_estrellas"), 0.0),
                                   compresion=_float(ajustes.get("compresion_estrellas"), 0.0))
     f, __, __ = color_base(rgbf, ajustes)
     capa, mascara = capa_estrellas_base(capa, ajustes)
     if solo_base:
-        return f, capa, mascara
-    out = ajustes_rapidos_capas(f, capa, ajustes)
+        return f, capa, mascara, peso
+    out = ajustes_rapidos_capas(f, capa, ajustes, peso=peso, escala=escala)
     return np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8)
 
 
@@ -2539,13 +3280,59 @@ def procesar_capas(objeto_lineal, capa_U, n_fotos=1, ajustes=None, escala=1.0, p
 SUBFASES = (("gradiente", 0.05), ("ruido", 0.35), ("nitidez", 0.10), ("estirando", 0.20), ("contraste", 0.12), ("color", 0.18))
 
 
+def rejilla_gradiente(ajustes, sin_estrellas=False):
+    """
+    Celdas por lado del modelo del gradiente: la del ajuste avanzado «rejilla_gradiente»
+    del editor (REJILLAS_GRADIENTE) o, sin él o con 0, la de serie: REJILLA_SIN_ESTRELLAS
+    con las estrellas aparte y REJILLA_CON_ESTRELLAS con ellas en la foto.
+    """
+    try:
+        pedida = int(float((ajustes or {}).get("rejilla_gradiente") or 0))
+    except (TypeError, ValueError):
+        pedida = 0
+    if pedida >= REJILLAS_GRADIENTE[0]:
+        return min(pedida, REJILLAS_GRADIENTE[1])
+    return REJILLA_SIN_ESTRELLAS if sin_estrellas else REJILLA_CON_ESTRELLAS
+
+
+def escala_resto_gradiente(ajustes):
+    """GRADIENTE_ESCALA_RESTO con la rejilla automática; 0 si se eligió una a mano."""
+    try:
+        pedida = int(float((ajustes or {}).get("rejilla_gradiente") or 0))
+    except (TypeError, ValueError):
+        pedida = 0
+    return 0.0 if pedida >= REJILLAS_GRADIENTE[0] else GRADIENTE_ESCALA_RESTO
+
+
+def _fondo_restado(rgb, sin_gradiente, celdas_objeto, escala):
+    """
+    Lo que enseña «Ver el fondo que se resta» del editor en vez de la foto: el modelo del
+    gradiente (rgb - sin_gradiente) con sus diferencias ampliadas 3 veces y una línea clara
+    alrededor de las celdas que se toman por objeto (las que no dan muestras al modelo). Si
+    ahí se ve la nebulosa, el modelo se la está llevando. Lleva encima el grano fino de la
+    foto: sin grano el estirado, que pone el negro según el ruido, lo dejaría todo blanco o negro.
+    """
+    modelo = rgb - sin_gradiente
+    modelo = (modelo - np.median(modelo[::4, ::4].reshape(-1, 3), axis=0).reshape(1, 1, 3)) * 3.0
+    grano = sin_gradiente - cv2.GaussianBlur(sin_gradiente, (0, 0), max(2.0, 12.0 * escala))
+    fondo = (modelo + np.median(sin_gradiente[::4, ::4].reshape(-1, 3), axis=0).reshape(1, 1, 3) + grano).astype(np.float32)
+    if celdas_objeto is not None and celdas_objeto.any():
+        zona = cv2.resize(celdas_objeto.astype(np.uint8), (fondo.shape[1], fondo.shape[0]), interpolation=cv2.INTER_NEAREST)
+        grosor = max(3, int(round(8 * escala)))
+        linea = cv2.morphologyEx(zona, cv2.MORPH_GRADIENT, np.ones((grosor, grosor), np.uint8)).astype(bool)
+        fondo[linea] += 10.0 * float(grano.std())
+    return fondo
+
+
 def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrellas=False):
     """
     Del cubo lineal a la imagen estirada con el contraste local, en float [0, 1]:
-    los pasos 1 a 4 de la cabecera. Devuelve (rgbf, curvas), con `curvas` el dict
-    de estirar_multiescala(devolver_curvas=True) (None con el STF). sin_estrellas:
-    la imagen es el objeto sin estrellas (procesar_capas): sin nitidez y con el
-    color del fondo suavizado a gran escala.
+    los pasos 1 a 4 de la cabecera. Devuelve (rgbf, curvas, peso), con `curvas` el
+    dict de estirar_multiescala(devolver_curvas=True) (None con el STF) y `peso` el
+    mapa de dónde hay objeto (peso_objeto, medido en lineal con el ruido ya reducido,
+    que es donde mejor se distingue lo débil: estirado, el ruido del cielo se
+    infla) o None con estrellas. sin_estrellas: la imagen es el objeto sin estrellas
+    (procesar_capas): sin nitidez y con el color del fondo suavizado a gran escala.
     """
     inicio = {}
     acumulado = 0.0
@@ -2569,7 +3356,37 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
 
     avisar("gradiente")
     if ajustes.get("gradiente", True):
-        rgb = quitar_gradiente(rgb, rejilla=REJILLA_SIN_ESTRELLAS if sin_estrellas else 12)
+        # Sin estrellas, una rejilla algo más fina (ver REJILLA_SIN_ESTRELLAS). El objeto no da
+        # muestras al modelo (ver quitar_gradiente). Protegerlo además con un halo fijo de
+        # 160 px alrededor (2-dic-2026, la del Mago) dejaba un disco con la forma de ese halo
+        rejilla = rejilla_gradiente(ajustes, sin_estrellas)
+        resto = escala_resto_gradiente(ajustes)
+        modelo = modelo_gradiente(ajustes)
+        con_rejilla = None
+        if modelo == "automatico" and not sin_estrellas:
+            modelo = "rejilla"          # con las estrellas en la foto no se distingue (MODELOS_GRADIENTE)
+        if modelo == "automatico":
+            # La rejilla y, si lo que deja es un campo lleno de nebulosa, el polinomio (MODELOS_GRADIENTE)
+            con_rejilla = quitar_gradiente(rgb, rejilla=rejilla, devolver_objeto=True, escala_resto=resto)
+            r = lleno_de_nebulosa(con_rejilla[0], escala, float(sigma_fondo_referencia(con_rejilla[0], escala)) * 65535.0)
+            zona = float(con_rejilla[1].mean()) if con_rejilla[1] is not None else 0.0
+            modelo = "polinomio" if r >= GRADIENTE_AUTO_LLENO and zona < GRADIENTE_AUTO_ZONA else "rejilla"
+            log.info("gradiente automático: %s (campo lleno de nebulosa %.2f, objeto en el %.0f %% de las celdas; "
+                     "polinomio desde %.2f y con menos del %.0f %%)", modelo, r, 100 * zona, GRADIENTE_AUTO_LLENO, 100 * GRADIENTE_AUTO_ZONA)
+        _ULTIMO.gradiente = modelo
+        if modelo == "polinomio":
+            # Polinomio de grado 4 (MODELOS_GRADIENTE): la rejilla no cuenta
+            sin_gradiente, celdas_objeto = quitar_gradiente_polinomio(rgb, devolver_objeto=True)
+        elif con_rejilla is not None:
+            sin_gradiente, celdas_objeto = con_rejilla
+        else:
+            sin_gradiente, celdas_objeto = quitar_gradiente(rgb, rejilla=rejilla, devolver_objeto=True, escala_resto=resto)
+        if _bool(ajustes.get("ver_fondo_gradiente"), False):
+            rgb = _fondo_restado(rgb, sin_gradiente, celdas_objeto, escala)
+        else:
+            rgb = sin_gradiente
+    else:
+        _ULTIMO.gradiente = None
     # Sin estrellas no se aplana: la rejilla fina ya se lleva las sombras de polvo y el
     # aplanado (pensado para una foto con estrellas) dejaba manchas al guardar (Pacman, 24-oct-2026)
     if ajustes.get("aplanar", False) and not sin_estrellas:
@@ -2591,7 +3408,7 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
         from AutoStrechSTF import calcular_parametros_stf, aplicar_parametros_stf
         parametros_stf = calcular_parametros_stf(neutralizar_fondo(rgb).mean(axis=2), clipping=0.0018, target_median=0.10)
     else:
-        sigma = sigma_fondo(rgb)
+        sigma = sigma_fondo_referencia(rgb, escala)
 
     avisar("ruido")
     rgb = reducir_ruido(rgb, ajustes.get("ruido", 0.5), progreso=lambda f: avisar("ruido", f))
@@ -2600,6 +3417,11 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
     # todo el cielo: Hélice del 13-nov-2026, con y sin estrellas aparte)
     rgb = suavizar_fondo_sin_estrellas(rgb, ajustes.get("ruido", 0.5), escala_imagen=escala,
                                        sigma_px=SIGMA_SUAVIZADO_SIN_ESTRELLAS, con_estrellas=not sin_estrellas)
+    peso = None
+    if sin_estrellas:
+        # El ruido de antes de limpiar, en ADU, para reconocer un campo lleno de nebulosa
+        peso = peso_objeto((rgb - np.median(rgb[::4, ::4].reshape(-1, 3), axis=0).reshape(1, 1, 3)).max(axis=2), escala,
+                           ruido=None if stf else float(sigma) * 65535.0)
 
     # Nitidez (deconvolución) en lineal, con el ruido ya reducido y antes de
     # estirar; 0 (lo normal) no hace nada. Sin estrellas no hay con qué medir la PSF.
@@ -2632,7 +3454,7 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
     avisar("contraste")
     rgbf = contraste_local(rgbf, ajustes.get("contraste", 0.5), proteger_cielo=sin_estrellas)
     avisar("color")
-    return rgbf, curvas
+    return rgbf, curvas, peso
 
 
 def procesar(cubo_lineal, n_fotos=1, ajustes=None, escala=1.0, progreso=None, balance="auto", solo_base=False):
@@ -2649,7 +3471,7 @@ def procesar(cubo_lineal, n_fotos=1, ajustes=None, escala=1.0, progreso=None, ba
     lo que el editor de la galería manda al navegador para que los haga él.
     """
     ajustes = ajustes or leer_config()
-    rgbf, __ = _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance)
+    rgbf, __, __ = _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance)
     if solo_base:
         return color_base(rgbf, ajustes)
     return color(rgbf, ajustes)
