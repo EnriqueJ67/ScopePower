@@ -164,7 +164,7 @@
             </div>
             <div id="estado-actualizar" class="estado mb-2"></div>
             <pre id="act-notas" class="act-notas" hidden></pre>
-            <small class="ayuda">{{ _("Necesita Internet (en casa, no en el campo); no hace falta instalar nada más ni tener cuenta en GitHub. Solo consulta GitHub al pulsar «Comprobar». Al actualizar, ScopePower descarga la versión nueva, se cierra, la instala (con sus dependencias, si han cambiado) y vuelve a arrancar solo: alrededor de un minuto, o varios si cambian las dependencias. Antes guarda la versión que había en la carpeta <code>_backup</code>: si algo falla la deja como estaba, y «Volver a la anterior» deshace la actualización. No toca config.ini, secretos.ini, las calibraciones, las capturas ni la galería. Lo mismo a mano: <code>actualizar_desde_github.bat</code> en la carpeta de ScopePower.")|safe }}</small>
+            <small class="ayuda">{{ _("Necesita Internet (en casa, no en el campo); no hace falta instalar nada más ni tener cuenta en GitHub. Consulta GitHub al pulsar «Comprobar» y, si hay Internet, también sola al arrancar y cada 6 horas para avisar en el Inicio de una versión nueva (se apaga con <code>comprobar_actualizaciones = false</code> en config.ini). Al actualizar, ScopePower descarga la versión nueva, se cierra, la instala (con sus dependencias, si han cambiado) y vuelve a arrancar solo: alrededor de un minuto, o varios si cambian las dependencias. Antes guarda la versión que había en la carpeta <code>_backup</code>: si algo falla la deja como estaba, y «Volver a la anterior» deshace la actualización. No toca config.ini, secretos.ini, las calibraciones, las capturas ni la galería. Lo mismo a mano: <code>actualizar_desde_github.bat</code> en la carpeta de ScopePower.")|safe }}</small>
         </div>
     </div>
 
@@ -398,7 +398,8 @@
     }
 
     // ——— Actualizar desde GitHub ———
-    // Solo se habla con GitHub al pulsar «Comprobar» (en el campo no hay Internet). Al actualizar,
+    // Aquí se habla con GitHub al pulsar «Comprobar», o al llegar desde el aviso de versión nueva
+    // del Inicio (/configuracion?comprobar=1#actualizar). Al actualizar,
     // la app baja y comprueba la versión nueva sin cerrarse (aquí se sigue el avance con
     // /actualizar/estado); después se cierra, lanzar_scopepower.bat ejecuta
     // actualizar_desde_github.bat y la rearranca: se sondea hasta que vuelve y se recarga la página.
@@ -440,8 +441,15 @@
     }
 
     function cargarActualizar() {
-        fetch("/actualizar/estado").then(r => r.json()).then(pintarEstadoActualizar)
-            .catch(err => actMensaje("❌ " + err, "err"));
+        fetch("/actualizar/estado").then(r => r.json()).then(d => {
+            pintarEstadoActualizar(d);
+            // Desde el aviso del Inicio: comprobar ya, para que salgan las notas y el botón «Actualizar»
+            if (new URLSearchParams(location.search).has("comprobar")) {
+                history.replaceState(null, "", location.pathname + location.hash);
+                const ocupada = (d.descarga && ACT_EN_MARCHA.includes(d.descarga.fase)) || d.interrumpida || d.desarrollo;
+                if (!ocupada) comprobarActualizacion();
+            }
+        }).catch(err => actMensaje("❌ " + err, "err"));
     }
     function comprobarActualizacion() {
         const btn = document.getElementById("act-btn-comprobar");

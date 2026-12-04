@@ -14,6 +14,12 @@
             <span class="chip chip-lg chip-icono" id="hero-camara"><svg><use href="#i-foto"/></svg>{{ _("Cámara") }}</span>
         </div>
         <div id="estado-equipo" class="estado mt-1">{{ _("Comprobando el equipo...") }}</div>
+        <!-- Versión instalada y, si la consulta a GitHub (actualizar.py) ha visto otra más nueva,
+             un enlace a Configuración que la busca al llegar y deja listo el botón «Actualizar» -->
+        <div class="hero-version">
+            <span class="texto-2" id="version-instalada">ScopePower {{ VERSION }}</span>
+            <a href="/configuracion?comprobar=1#actualizar" class="chip chip-info chip-icono" id="aviso-version" hidden><svg><use href="#i-guardar"/></svg><span id="aviso-version-texto"></span></a>
+        </div>
     </div>
     <button type="button" class="btn btn-primary" id="btn-conectar"><svg><use href="#i-conectar"/></svg><span id="btn-conectar-texto">{{ _("Conectar equipo") }}</span></button>
 </div>
@@ -97,11 +103,14 @@
     .hero-estado { text-align: center; }
     .hero-estado .fila { justify-content: center; }
     .hero .btn { justify-self: center; min-width: 220px; }
+    .hero-version { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: center; margin-top: 8px; font-size: 13px; }
+    .hero-version a.chip { text-decoration: none; font-weight: 600; }
     @media (min-width: 700px) {
         .hero { grid-template-columns: auto 1fr auto; gap: 20px; }
         .hero-logo img { max-width: 210px; margin: 0; }
         .hero-estado { text-align: left; }
         .hero-estado .fila { justify-content: flex-start; }
+        .hero-version { justify-content: flex-start; }
     }
     /* Móvil apaisado: sin logo, que se vea el menú */
     @media (max-height: 500px) and (orientation: landscape) {
@@ -109,6 +118,7 @@
         .hero { grid-template-columns: 1fr auto; gap: 12px; }
         .hero-estado { text-align: left; }
         .hero-estado .fila { justify-content: flex-start; }
+        .hero-version { justify-content: flex-start; }
     }
 </style>
 
@@ -143,6 +153,25 @@
             ? _("Paso {n} de {total}: {paso}", { n: s.indice + 1, total: s.total, paso: s.pasos[s.indice].titulo })
             : _("Elige y te llevo paso a paso hasta dejarlo listo para empezar");
     });
+
+    // ——— ¿Hay versión nueva? ———
+    // La app pregunta a GitHub sola al poco de arrancar y cada pocas horas (si hay Internet);
+    // aquí solo se lee lo que sabe. Si aún no ha podido preguntar, se vuelve a mirar un rato.
+    let intentosAvisoVersion = 0;
+    function mirarAvisoVersion() {
+        fetch('/actualizar/aviso', { cache: 'no-store' }).then(r => r.json()).then(d => {
+            const a = document.getElementById('aviso-version');
+            if (d.nueva) {
+                document.getElementById('aviso-version-texto').textContent = _("Versión {version} disponible: actualizar", { version: d.ultima });
+                a.title = _("Tienes la {instalada}. Abre Configuración para ver qué trae y actualizar.", { instalada: d.version });
+                a.hidden = false;
+            } else {
+                a.hidden = true;
+                if (!d.comprobado && d.automatico && ++intentosAvisoVersion < 6) setTimeout(mirarAvisoVersion, 15000);
+            }
+        }).catch(() => {});
+    }
+    mirarAvisoVersion();
 
     // ——— Conexión del equipo ———
     function pintarConexion(d) {

@@ -7353,8 +7353,8 @@ msgid "Nebulosas planetarias"
 msgstr "Planetary nebulae"
 
 #: templates/configuracion.html
-msgid "Necesita Internet (en casa, no en el campo); no hace falta instalar nada más ni tener cuenta en GitHub. Solo consulta GitHub al pulsar «Comprobar». Al actualizar, ScopePower descarga la versión nueva, se cierra, la instala (con sus dependencias, si han cambiado) y vuelve a arrancar solo: alrededor de un minuto, o varios si cambian las dependencias. Antes guarda la versión que había en la carpeta <code>_backup</code>: si algo falla la deja como estaba, y «Volver a la anterior» deshace la actualización. No toca config.ini, secretos.ini, las calibraciones, las capturas ni la galería. Lo mismo a mano: <code>actualizar_desde_github.bat</code> en la carpeta de ScopePower."
-msgstr "It needs Internet (at home, not in the field); there is nothing else to install and no GitHub account is needed. It only contacts GitHub when you press “Check”. When updating, ScopePower downloads the new version, closes, installs it (with its dependencies, if they have changed) and starts again by itself: about a minute, or several if the dependencies change. First it saves the previous version in the <code>_backup</code> folder: if anything fails it leaves it as it was, and “Go back to the previous one” undoes the update. It does not touch config.ini, secretos.ini, the calibrations, the captures or the gallery. The same by hand: <code>actualizar_desde_github.bat</code> in the ScopePower folder."
+msgid "Necesita Internet (en casa, no en el campo); no hace falta instalar nada más ni tener cuenta en GitHub. Consulta GitHub al pulsar «Comprobar» y, si hay Internet, también sola al arrancar y cada 6 horas para avisar en el Inicio de una versión nueva (se apaga con <code>comprobar_actualizaciones = false</code> en config.ini). Al actualizar, ScopePower descarga la versión nueva, se cierra, la instala (con sus dependencias, si han cambiado) y vuelve a arrancar solo: alrededor de un minuto, o varios si cambian las dependencias. Antes guarda la versión que había en la carpeta <code>_backup</code>: si algo falla la deja como estaba, y «Volver a la anterior» deshace la actualización. No toca config.ini, secretos.ini, las calibraciones, las capturas ni la galería. Lo mismo a mano: <code>actualizar_desde_github.bat</code> en la carpeta de ScopePower."
+msgstr "It needs Internet (at home, not in the field); there is nothing else to install and no GitHub account is needed. It contacts GitHub when you press “Check” and, if there is Internet, also by itself at start-up and every 6 hours, so that Home can tell you about a new version (turn it off with <code>comprobar_actualizaciones = false</code> in config.ini). When updating, ScopePower downloads the new version, closes, installs it (with its dependencies, if they have changed) and starts again by itself: about a minute, or several if the dependencies change. First it saves the previous version in the <code>_backup</code> folder: if anything fails it leaves it as it was, and “Go back to the previous one” undoes the update. It does not touch config.ini, secretos.ini, the calibrations, the captures or the gallery. The same by hand: <code>actualizar_desde_github.bat</code> in the ScopePower folder."
 
 #. js
 #: plan_sesion.py static/publico/planetario_publico.js
@@ -10711,6 +10711,11 @@ msgstr "Real time"
 msgid "Tienes a medias: {actividad}, paso {n} de {total}."
 msgstr "You have this in progress: {actividad}, step {n} of {total}."
 
+#. js
+#: templates/home.html
+msgid "Tienes la {instalada}. Abre Configuración para ver qué trae y actualizar."
+msgstr "You have {instalada}. Open Settings to see what it brings and update."
+
 #: templates/_guia.html templates/galeria.html templates/imagen.html
 msgid "Timelapse"
 msgstr "Timelapse"
@@ -11354,6 +11359,11 @@ msgstr "View and adjust the tile grid on the sky"
 #: guia.py
 msgid "Ver, editar y compartir tus fotos"
 msgstr "View, edit and share your photos"
+
+#. js
+#: templates/home.html
+msgid "Versión {version} disponible: actualizar"
+msgstr "Version {version} available: update"
 
 #: templates/_asistente.html
 msgid "Viene impresa en el tubo o en el manual (FL, «f=»). Si usas un reductor o una lente de Barlow, pon la focal resultante: un reductor 0,8× en un tubo de 600 mm da 480 mm."

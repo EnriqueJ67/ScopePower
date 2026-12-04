@@ -7,8 +7,10 @@
 #
 #   1. estado():    versión instalada, la anterior guardada (para volver), el resultado de la
 #                   última actualización y cómo va la descarga en curso. No toca la red.
-#   2. comprobar(): pregunta a GitHub cuál es la última release. Solo se llama al pulsar
-#                   «Comprobar»: en el campo no hay Internet y no tiene sentido mirar solo.
+#   2. comprobar(): pregunta a GitHub cuál es la última release, al pulsar «Comprobar».
+#      vigilar_en_segundo_plano() hace lo mismo sola, poco después de arrancar y luego cada
+#      pocas horas, para que el Inicio avise de una versión nueva (aviso()). Sin Internet,
+#      lo normal en el campo, no avisa de nada y vuelve a probar al rato.
 #   3. empezar():   descarga y comprueba la versión nueva en segundo plano, CON LA APP EN
 #                   MARCHA; si falla (sin red, ZIP dañado...) la app sigue como estaba. Si va
 #                   bien, deja el pedido en datos/actualizar_pendiente.txt y cierra la app.
@@ -138,6 +140,7 @@ def comprobar():
         return {"ok": False, "motivo": e.motivo, "mensaje": mensaje_error(e)}
     al_dia = act.clave_version(version.VERSION) >= act.clave_version(release["version"])
     log.info("Comprobada la actualización: instalada %s, última release %s", version.VERSION, release["version"])
+    _anotar_release(release)
     return {"ok": True, "ultima_release": release["version"], "al_dia_release": al_dia,
             "fecha_release": release["fecha"], "notas": "" if al_dia else release["notas"].strip()}
 
@@ -228,3 +231,67 @@ def orden_actualizar_a_mano():
     con el código de salida 5).
     """
     return f'ping -n 3 127.0.0.1 >nul & "{BAT}" /lanzador'
+
+
+# ── Aviso de versión nueva en el Inicio ──────────────────────────────────────────────────
+# Con [General] comprobar_actualizaciones = true (de serie), un hilo pregunta a GitHub al poco
+# de arrancar (para no estorbar a la conexión del equipo) y después cada pocas horas. Sin
+# Internet vuelve a probar cada media hora, por si el PC vuelve a casa con la app abierta, y
+# no llena el log: solo apunta cuando cambia de «sin red» a «con red» o al revés.
+ESPERA_ARRANQUE_S = 20
+CADA_S_CON_RED = 6 * 3600
+CADA_S_SIN_RED = 30 * 60
+
+_aviso = {"comprobado": False, "ultima": None, "fecha": None, "nueva": False}
+_vigilando = threading.Event()
+
+
+def _anotar_release(release):
+    nueva = act.clave_version(release["version"]) > act.clave_version(version.VERSION)
+    with _cerrojo:
+        _aviso.update(comprobado=True, ultima=release["version"], fecha=release["fecha"], nueva=nueva)
+
+
+def aviso():
+    """
+    Lo que enseña el Inicio: la versión instalada y, si la consulta automática (o el botón
+    «Comprobar») ha encontrado una más reciente, cuál es. Sin tocar la red.
+    'comprobado' = False mientras no haya respondido GitHub (sin red o aún sin consultar).
+    """
+    with _cerrojo:
+        a = dict(_aviso)
+    return dict(a, version=version.VERSION, automatico=_vigilando.is_set())
+
+
+def _vigilar():
+    time.sleep(ESPERA_ARRANQUE_S)
+    con_red = None
+    while True:
+        try:
+            release = act.consultar_release()
+            _anotar_release(release)
+            if con_red is not True:
+                if act.clave_version(release["version"]) > act.clave_version(version.VERSION):
+                    log.info("Hay una versión nueva de ScopePower: %s (instalada %s)", release["version"], version.VERSION)
+                else:
+                    log.info("ScopePower %s es la última versión publicada", version.VERSION)
+            con_red = True
+            espera = CADA_S_CON_RED
+        except act.ErrorActualizacion as e:
+            if con_red is not False:
+                log.info("Sin poder consultar si hay versión nueva (%s); se reintenta cada %d min",
+                         e.motivo, CADA_S_SIN_RED // 60)
+            con_red = False
+            espera = CADA_S_SIN_RED
+        except Exception:
+            log.exception("Fallo inesperado al consultar si hay versión nueva")
+            espera = CADA_S_CON_RED
+        time.sleep(espera)
+
+
+def vigilar_en_segundo_plano():
+    """Arranca (una sola vez) la consulta periódica de versión nueva."""
+    if _vigilando.is_set():
+        return
+    _vigilando.set()
+    threading.Thread(target=_vigilar, name="aviso-version", daemon=True).start()

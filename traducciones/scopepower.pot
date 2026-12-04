@@ -7351,7 +7351,7 @@ msgid "Nebulosas planetarias"
 msgstr ""
 
 #: templates/configuracion.html
-msgid "Necesita Internet (en casa, no en el campo); no hace falta instalar nada más ni tener cuenta en GitHub. Solo consulta GitHub al pulsar «Comprobar». Al actualizar, ScopePower descarga la versión nueva, se cierra, la instala (con sus dependencias, si han cambiado) y vuelve a arrancar solo: alrededor de un minuto, o varios si cambian las dependencias. Antes guarda la versión que había en la carpeta <code>_backup</code>: si algo falla la deja como estaba, y «Volver a la anterior» deshace la actualización. No toca config.ini, secretos.ini, las calibraciones, las capturas ni la galería. Lo mismo a mano: <code>actualizar_desde_github.bat</code> en la carpeta de ScopePower."
+msgid "Necesita Internet (en casa, no en el campo); no hace falta instalar nada más ni tener cuenta en GitHub. Consulta GitHub al pulsar «Comprobar» y, si hay Internet, también sola al arrancar y cada 6 horas para avisar en el Inicio de una versión nueva (se apaga con <code>comprobar_actualizaciones = false</code> en config.ini). Al actualizar, ScopePower descarga la versión nueva, se cierra, la instala (con sus dependencias, si han cambiado) y vuelve a arrancar solo: alrededor de un minuto, o varios si cambian las dependencias. Antes guarda la versión que había en la carpeta <code>_backup</code>: si algo falla la deja como estaba, y «Volver a la anterior» deshace la actualización. No toca config.ini, secretos.ini, las calibraciones, las capturas ni la galería. Lo mismo a mano: <code>actualizar_desde_github.bat</code> en la carpeta de ScopePower."
 msgstr ""
 
 #. js
@@ -10709,6 +10709,11 @@ msgstr ""
 msgid "Tienes a medias: {actividad}, paso {n} de {total}."
 msgstr ""
 
+#. js
+#: templates/home.html
+msgid "Tienes la {instalada}. Abre Configuración para ver qué trae y actualizar."
+msgstr ""
+
 #: templates/_guia.html templates/galeria.html templates/imagen.html
 msgid "Timelapse"
 msgstr ""
@@ -11351,6 +11356,11 @@ msgstr ""
 #. js
 #: guia.py
 msgid "Ver, editar y compartir tus fotos"
+msgstr ""
+
+#. js
+#: templates/home.html
+msgid "Versión {version} disponible: actualizar"
 msgstr ""
 
 #: templates/_asistente.html
