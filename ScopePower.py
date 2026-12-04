@@ -1029,6 +1029,12 @@ def actualizar_estado():
     return jsonify(actualizar.estado())
 
 
+# Para el Inicio: versión instalada y, si la consulta automática la ha visto, la nueva
+@app.route('/actualizar/aviso')
+def actualizar_aviso():
+    return jsonify(actualizar.aviso())
+
+
 @app.route('/actualizar/comprobar', methods=['POST'])
 def actualizar_comprobar():
     return jsonify(actualizar.comprobar())
@@ -8894,6 +8900,9 @@ if __name__ == '__main__':
     cuerpos_menores.actualizar_en_segundo_plano()
     # Tabla IERS (rotación de la Tierra) para astropy: renovar si hay red, en un hilo
     datos_iers.actualizar_en_segundo_plano()
+    # ¿Hay versión nueva en GitHub? Para el aviso del Inicio ([General] comprobar_actualizaciones)
+    if config["General"].getboolean("comprobar_actualizaciones", fallback=True):
+        actualizar.vigilar_en_segundo_plano()
     catalogo_offline.precargar()
     if usar_stellarium():
         threading.Thread(target=lanzar_stellarium_si_no_esta_activo, name="stellarium-arranque", daemon=True).start()
