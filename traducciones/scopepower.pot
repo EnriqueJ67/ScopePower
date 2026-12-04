@@ -5,7 +5,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: ScopePower 1.8.1\n"
+"Project-Id-Version: ScopePower 1.9.0\n"
 "Report-Msgid-Bugs-To: https://github.com/EnriqueJ67/ScopePower/issues\n"
 "POT-Creation-Date: 2026-10-15 00:00+0009\n"
 "PO-Revision-Date: 2026-10-15 00:00+0009\n"
@@ -15075,6 +15075,10 @@ msgstr ""
 msgid "Última toma {hora} · {exp} s"
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Última versión guardada"
+msgstr ""
+
 #: templates/configuracion.html
 msgid "Última versión publicada"
 msgstr ""
@@ -15214,6 +15218,11 @@ msgstr ""
 #. js
 #: templates/apilado.html
 msgid "⏳ Aplicando y regenerando la vista previa..."
+msgstr ""
+
+#. js
+#: templates/editar_foto.html
+msgid "⏳ Cargando la vista previa..."
 msgstr ""
 
 #. js
@@ -15771,6 +15780,11 @@ msgstr ""
 #. js
 #: templates/configuracion.html
 msgid "✅ Ubicación guardada y en Stellarium"
+msgstr ""
+
+#. js
+#: templates/editar_foto.html
+msgid "✅ Vista previa de la última vez, sin volver a procesar · color y curvas al instante · toca «Original» para comparar"
 msgstr ""
 
 #. js

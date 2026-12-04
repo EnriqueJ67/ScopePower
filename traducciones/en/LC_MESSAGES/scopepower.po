@@ -15080,6 +15080,10 @@ msgstr "Latest frame"
 msgid "Última toma {hora} · {exp} s"
 msgstr "Latest frame {hora} · {exp} s"
 
+#: templates/editar_foto.html
+msgid "Última versión guardada"
+msgstr "Last saved version"
+
 #: templates/configuracion.html
 msgid "Última versión publicada"
 msgstr "Latest published version"
@@ -15220,6 +15224,11 @@ msgstr "⏳ Adjusting..."
 #: templates/apilado.html
 msgid "⏳ Aplicando y regenerando la vista previa..."
 msgstr "⏳ Applying and regenerating the preview..."
+
+#. js
+#: templates/editar_foto.html
+msgid "⏳ Cargando la vista previa..."
+msgstr "⏳ Loading the preview..."
 
 #. js
 #: templates/editar_foto.html
@@ -15777,6 +15786,11 @@ msgstr "✅ Location saved (Stellarium wasn't open)"
 #: templates/configuracion.html
 msgid "✅ Ubicación guardada y en Stellarium"
 msgstr "✅ Location saved, also in Stellarium"
+
+#. js
+#: templates/editar_foto.html
+msgid "✅ Vista previa de la última vez, sin volver a procesar · color y curvas al instante · toca «Original» para comparar"
+msgstr "✅ Preview from last time, no reprocessing · colour and curves are instant · tap “Original” to compare"
 
 #. js
 #: templates/luna_3d.html

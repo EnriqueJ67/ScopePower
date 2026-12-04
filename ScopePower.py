@@ -7129,14 +7129,27 @@ def galeria_editar_original(nombre):
     return r
 
 
+@app.route("/galeria/editar/<nombre>/guardada")
+def galeria_editar_guardada(nombre):
+    """La foto tal como está ahora en la galería, reducida: lo primero que enseña el editor de una foto ya editada."""
+    try:
+        jpg = editor_fotos.jpg_guardado(nombre)
+    except editor_fotos.ErrorEditor as e:
+        return str(e), 404
+    r = Response(jpg, mimetype="image/jpeg")
+    r.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return r
+
+
 @app.route("/galeria/editar/<nombre>/vista", methods=["POST"])
 def galeria_editar_vista(nombre):
     """
     Vista previa del FITS reprocesado con los ajustes que manda la web, hasta la
     base de color: un solo cuerpo binario con el JPEG de la base, el PNG de las
     máscaras de estrellas y el PNG de la firma seguidos; la cabecera X-Vista
-    (JSON) dice cuánto mide cada parte y el nivel del cielo. Los ajustes rápidos
-    (brillo, temperatura, SCNR, saturación, curvas) los hace el navegador
+    (JSON) dice cuánto mide cada parte, el nivel del cielo y si la base es la
+    guardada de la última vez (sin procesar). Los ajustes rápidos (brillo,
+    temperatura, SCNR, saturación, curvas) los hace el navegador
     (static/js/retoque.js).
     """
     datos = request.get_json(silent=True) or {}
@@ -7149,7 +7162,8 @@ def galeria_editar_vista(nombre):
         return jsonify({"error": _("No se pudo procesar: {e}", e=e)}), 500
     partes = ("base", "mascaras", "firma", "estrellas", "catalogo", "realce")   # las tres últimas: estrellas aparte, o vacías
     cabecera = {k: len(paquete[k]) for k in partes}
-    cabecera.update(fondo=paquete["fondo"], ancho=paquete["ancho"], alto=paquete["alto"], gradiente=paquete.get("gradiente"))
+    cabecera.update(fondo=paquete["fondo"], ancho=paquete["ancho"], alto=paquete["alto"], guardada=bool(paquete.get("guardada")),
+                    gradiente=paquete.get("gradiente"))
     r = Response(b"".join(paquete[k] for k in partes), mimetype="application/octet-stream")
     r.headers["X-Vista"] = json.dumps(cabecera)
     r.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"

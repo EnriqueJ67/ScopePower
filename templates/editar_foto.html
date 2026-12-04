@@ -34,21 +34,23 @@
     <!-- ─── Columna principal: la imagen, con el conmutador original / reprocesada ─── -->
     <div class="columna">
         <div class="visor">
-            <img id="imagen" src="/galeria/editar/{{ info.nombre }}/original" alt="{{ info.objeto }}">
+            <!-- Al abrir una foto ya editada, la última versión guardada (reducida); el original
+                 del apilado se pide al tocar «Original» -->
+            <img id="imagen" src="/galeria/editar/{{ info.nombre }}/{{ 'guardada' if info.hay_original else 'original' }}" alt="{{ info.objeto }}">
             <!-- La vista reprocesada: la base que manda el servidor con los ajustes rápidos
                  (color, curvas) aplicados aquí mismo (static/js/retoque.js) -->
             <canvas id="lienzo" style="display: none;"></canvas>
             <!-- «Anterior»: la vista previa tal como estaba antes del último cambio -->
             <canvas id="lienzo-anterior" style="display: none;"></canvas>
             <div class="visor-overlay">
-                <span class="chip" id="chip-vista">{{ _("Original") }}</span>
+                <span class="chip" id="chip-vista">{{ _("Última versión guardada") if info.hay_original else _("Original") }}</span>
                 <span class="chip" id="chip-tiempo" style="display: none;"></span>
             </div>
         </div>
 
         <div class="fila entre" style="gap: 8px; flex-wrap: wrap;">
             <div class="segmentado" id="vista-seg">
-                <button type="button" class="activo" data-vista="original" onclick="mostrarVista('original')">{{ _("Original") }}</button>
+                <button type="button"{% if not info.hay_original %} class="activo"{% endif %} data-vista="original" onclick="mostrarVista('original')">{{ _("Original") }}</button>
                 <button type="button" data-vista="anterior" onclick="mostrarVista('anterior')" id="btn-vista-anterior" disabled title="{{ _('La vista previa antes del último cambio, para compararlo con el anterior') }}">{{ _("Anterior") }}</button>
                 <button type="button" data-vista="nueva" onclick="mostrarVista('nueva')" id="btn-vista-nueva" disabled>{{ _("Reprocesada") }}</button>
             </div>
@@ -1019,10 +1021,20 @@
         return a;
     }
 
+    // Qué JPG hay en #imagen: al abrir una foto ya editada, la última versión guardada; el
+    // original del apilado se pide la primera vez que se toca «Original» ("" = hay que pedirlo)
+    let jpgCargado = {{ ('guardada' if info.hay_original else 'original')|tojson }};
+    function cargarOriginal() {
+        if (jpgCargado === "original") return;
+        jpgCargado = "original";
+        document.getElementById("imagen").src = `/galeria/editar/${encodeURIComponent(NOMBRE)}/original?t=${Date.now()}`;
+    }
+
     function mostrarVista(cual) {
         const img = document.getElementById("imagen"), lienzo = document.getElementById("lienzo");
         if (cual === "nueva" && !hayNueva) return;
         if (cual === "anterior" && document.getElementById("btn-vista-anterior").disabled) return;
+        if (cual === "original") cargarOriginal();
         document.querySelectorAll("#vista-seg button").forEach(b => b.classList.toggle("activo", b.dataset.vista === cual));
         img.style.display = cual === "original" ? "" : "none";
         lienzo.style.display = cual === "nueva" ? "" : "none";
@@ -1103,8 +1115,13 @@
         const boton = document.getElementById("btn-preview");
         boton.disabled = true;
         const inicio = Date.now();
+        // Al abrir, si el mini PC guarda la vista previa de la última vez llega enseguida: no se
+        // anuncia un procesado hasta que se ve que tarda
+        const abriendo = !manual && !hayNueva;
+        if (abriendo) estado.textContent = _("⏳ Cargando la vista previa...");
         const cuenta = setInterval(() => {
             const t = (Date.now() - inicio) / 1000;
+            if (abriendo && t < 1.5) return;
             const restante = ultimaDuracion ? Math.max(0, ultimaDuracion - t) : null;
             const tiempo = restante !== null ? `≈ ${Math.ceil(restante)} s` : `${Math.floor(t)} s`;
             estado.textContent = _("⚙️ Procesando la vista previa · {t}...", { t: tiempo });
@@ -1138,9 +1155,12 @@
             if (toqueArmado) document.getElementById("estado-centro").textContent = _("👆 Toca el objeto en la foto para dejarlo en el centro");
             if (cuentagotasArmado) document.getElementById("estado-color").textContent = _("👆 Toca en la foto el color que quieras ajustar");
             document.getElementById("btn-vista-nueva").disabled = false;
-            ultimaDuracion = (Date.now() - inicio) / 1000;
+            // La guardada de la última vez no dice cuánto tarda un procesado: no cuenta para la cuenta atrás
+            if (!cab.guardada) ultimaDuracion = (Date.now() - inicio) / 1000;
             mostrarVista("nueva");
-            estado.textContent = _("✅ Vista previa lista en {s} s · color y curvas al instante · toca «Original» o «Anterior» para comparar", { s: fmtNum(ultimaDuracion, 1) });
+            estado.textContent = cab.guardada
+                ? _("✅ Vista previa de la última vez, sin volver a procesar · color y curvas al instante · toca «Original» para comparar")
+                : _("✅ Vista previa lista en {s} s · color y curvas al instante · toca «Original» o «Anterior» para comparar", { s: fmtNum(ultimaDuracion, 1) });
         } catch (e) {
             estado.textContent = "❌ " + e.message;
         } finally {
@@ -1189,8 +1209,10 @@
                         // Renombrada: la página nueva ya sabe su nombre
                         setTimeout(() => location.href = "/galeria/editar/" + encodeURIComponent(e.nombre_nuevo), 800);
                     } else {
-                        // «Original» es la foto del apilado, que el primer guardado aparta: se recarga y ya se puede restaurar
-                        document.getElementById("imagen").src = `/galeria/editar/${encodeURIComponent(NOMBRE)}/original?t=${Date.now()}`;
+                        // «Original» es la foto del apilado, que el primer guardado aparta: se vuelve a pedir
+                        // (ahora si se está viendo, si no al tocar «Original») y ya se puede restaurar
+                        jpgCargado = "";
+                        if (document.querySelector('#vista-seg button.activo[data-vista="original"]')) cargarOriginal();
                         document.getElementById("btn-restaurar").style.display = "";
                     }
                 }

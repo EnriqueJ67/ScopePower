@@ -46,7 +46,9 @@
 
 import os
 import re
+import json
 import math
+import hashlib
 import shutil
 import logging
 import tempfile
@@ -87,6 +89,14 @@ CLAVES_FLOAT = ("fondo_objetivo", "compresion", "ruido", "nitidez", "contraste",
 CLAVES_BOOL = ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme", "estrellas_aparte", "halo_saturadas", "freno_saturacion")
 ESTIRADOS = ("multiescala", "stf")
 ZOOMS = (0, 25, 50, 75)
+
+# Ajustes que no entran en la base de la vista previa: los aplica el navegador sobre ella
+# (static/js/retoque.js) o solo cambian la firma, que se pinta aparte. Los demás la cambian y
+# piden procesar de nuevo. herramientas/probar_editor_vista.py comprueba que la base no depende
+# de ninguno de estos.
+CLAVES_NAVEGADOR = ("brillo", "temperatura", "saturacion", "saturacion_estrellas", "scnr", "scnr_estrellas", "freno_saturacion",
+                    "tamano_estrellas", "halo_estrellas", "curvas", "curvas_estrellas", "colores", "firma", "realce")
+VISTAS_GUARDADAS = 80       # cuántas vistas previas se conservan en disco (hasta dos por foto, ~1 MB cada una)
 
 EDICION = {"en_curso": False, "mensaje": "", "ok": None, "archivo": "", "nombre_nuevo": ""}
 _lock_preview = threading.Lock()
@@ -583,7 +593,7 @@ def procesar_foto(nombre, opciones, completa=False, progreso=None, solo_base=Fal
     aj = ajustes_desde(opciones)
     if not solo_base:
         aj["ver_fondo_gradiente"] = False       # solo se mira en la vista previa: la foto que se guarda es la foto
-    objeto = " ".join(str(opciones.get("objeto", "")).split())[:60] or partes_nombre(nombre)[0].replace("_", " ")
+    objeto = _objeto_pedido(nombre, opciones)
     # Cometa: la pareja de apilados permite procesar el otro o la composición de los dos
     pareja = pareja_cometa(nombre)
     if pareja is None:
@@ -701,6 +711,155 @@ def desempaquetar_catalogo(datos):
     return np.hstack([u16[:, :2] / 16.0, u16[:, 2:3] / 100.0, rgb, A]).astype(np.float32)
 
 
+# ── La última vista previa de cada foto, guardada ───────────────────────────
+# Abrir el editor pedía siempre una vista previa nueva (17 s o más en el mini PC) aunque la
+# foto ya se hubiera editado con esos mismos ajustes. La base de la vista previa se guarda en
+# static/fotos/vistas/ y se sirve tal cual mientras no cambie nada de lo que la produce: el
+# FITS, las capas de estrellas, los ajustes que procesa el servidor o el código. De cada foto
+# se guardan dos: la última que se pidió (.vista) y la de los ajustes con que se guardó en la
+# galería (.guardada.vista), para que probar algo y salir sin guardar no cueste un procesado
+# la próxima vez. La firma no se guarda: se pinta cada vez con los datos de ese momento.
+def _sello_codigo():
+    """Huella de los .py de la app (nombre, tamaño y fecha): al actualizarla, las vistas guardadas caducan."""
+    carpeta = os.path.dirname(os.path.abspath(__file__))
+    sellos = []
+    try:
+        for n in sorted(os.listdir(carpeta)):
+            if n.endswith(".py"):
+                e = os.stat(os.path.join(carpeta, n))
+                sellos.append((n, e.st_size, e.st_mtime_ns))
+    except OSError:
+        pass
+    return hashlib.sha256(repr(sellos).encode("utf-8")).hexdigest()[:16]
+
+
+# Al arrancar: el código que procesa es el que se cargó entonces, no el que haya después en el disco
+_SELLO_CODIGO = _sello_codigo()
+
+
+def _sello_fichero(ruta):
+    try:
+        e = os.stat(ruta)
+        return [e.st_size, e.st_mtime_ns]
+    except OSError:
+        return None
+
+
+def _ruta_vista(base, guardada=False):
+    """Fichero de la vista previa de la foto de base `base` (sin extensión): la última o la de la foto guardada."""
+    return os.path.join(CARPETA_FOTOS, "vistas", os.path.basename(base) + (".guardada.vista" if guardada else ".vista"))
+
+
+def _clave_vista(nombre, aj):
+    """Huella de todo lo que decide la base de la vista previa de la foto con los ajustes `aj`."""
+    __, __, ruta_fits, __ = rutas(nombre)
+    ficheros = [_sello_fichero(ruta_fits)]
+    pareja = pareja_cometa(nombre)
+    if pareja:
+        ficheros += [_sello_fichero(pareja["estrellas"]), _sello_fichero(pareja["cometa"]), pareja["es_nucleo"]]
+    if aj.get("estrellas_aparte"):
+        ficheros += [_sello_fichero(r) for r in estrellas_aparte.rutas_capas(ruta_fits)]
+    procesa = {k: v for k, v in aj.items() if k not in CLAVES_NAVEGADOR}
+    # Igual que al guardarla en el JSON: sin curva del estirado es la gamma (así la clave de unos
+    # ajustes y la de esos mismos ajustes leídos del JSON de la foto coinciden)
+    procesa["curva"] = str(procesa.get("curva") or "gamma").lower()
+    texto = json.dumps([_SELLO_CODIGO, ANCHO_PREVIEW, CALIDAD_PREVIEW, ficheros, procesa], sort_keys=True, default=str)
+    return hashlib.sha256(texto.encode("utf-8")).hexdigest()
+
+
+_PARTES_VISTA = ("base", "mascaras", "estrellas", "catalogo", "realce")
+
+
+def _clave_de_fichero(ruta):
+    """La clave con que se guardó una vista previa, o None si no hay fichero o no se entiende."""
+    try:
+        with open(ruta, "rb") as f:
+            return json.loads(f.readline().decode("utf-8")).get("clave")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def _leer_vista_guardada(nombre, clave):
+    """El paquete guardado de la foto si alguno es de esta `clave` (sin la firma, con n_fotos y exposicion), o None."""
+    base = rutas(nombre)[0]
+    for guardada in (False, True):
+        paquete = _leer_vista(_ruta_vista(base, guardada), clave)
+        if paquete is not None:
+            return paquete
+    return None
+
+
+def _leer_vista(ruta, clave):
+    try:
+        with open(ruta, "rb") as f:
+            cab = json.loads(f.readline().decode("utf-8"))
+            if cab.get("clave") != clave:
+                return None
+            paquete = {k: f.read(int(cab[k])) for k in _PARTES_VISTA}
+        if any(len(paquete[k]) != int(cab[k]) for k in _PARTES_VISTA):
+            return None
+        paquete.update(fondo=cab["fondo"], ancho=int(cab["ancho"]), alto=int(cab["alto"]),
+                       n_fotos=cab["n_fotos"], exposicion=cab["exposicion"], gradiente=cab.get("gradiente"))
+        return paquete
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _guardar_vista(nombre, clave, paquete, meta):
+    """Deja en disco el paquete de la vista previa (sin la firma) y quita las más antiguas si sobran."""
+    ruta = _ruta_vista(rutas(nombre)[0])
+    try:
+        os.makedirs(os.path.dirname(ruta), exist_ok=True)
+        cab = {"clave": clave, "fondo": paquete["fondo"], "ancho": paquete["ancho"], "alto": paquete["alto"],
+               "n_fotos": meta.get("n_fotos", 0), "exposicion": meta.get("exposicion", 0), "gradiente": paquete.get("gradiente")}
+        cab.update({k: len(paquete[k]) for k in _PARTES_VISTA})
+        with open(ruta + ".tmp", "wb") as f:
+            f.write(json.dumps(cab).encode("utf-8") + b"\n")
+            for k in _PARTES_VISTA:
+                f.write(paquete[k])
+        os.replace(ruta + ".tmp", ruta)
+        carpeta = os.path.dirname(ruta)
+        vistas = [os.path.join(carpeta, n) for n in os.listdir(carpeta) if n.endswith(".vista")]
+        if len(vistas) > VISTAS_GUARDADAS:
+            vistas.sort(key=os.path.getmtime)
+            for vieja in vistas[:len(vistas) - VISTAS_GUARDADAS]:
+                os.remove(vieja)
+    except OSError as e:
+        log.warning("No se pudo guardar la vista previa de %s: %s", nombre, e)
+
+
+def _clave_de_la_guardada(nombre):
+    """
+    La clave de la vista previa de la foto tal como está guardada en la galería (los
+    ajustes de su JSON), o None si nunca se ha editado.
+    """
+    ajustes = firma.meta_de_archivo(rutas(nombre)[1]).get("ajustes")
+    return _clave_vista(nombre, ajustes_desde(ajustes)) if ajustes else None
+
+
+def _fijar_vista_guardada(nombre, clave):
+    """
+    Si la última vista previa es la de `clave` (la de los ajustes con que la foto está
+    guardada en la galería), se aparta como la de la foto guardada; si no (se guardó antes
+    de que llegara), la apartada de antes ya no vale y se quita.
+    """
+    base = rutas(nombre)[0]
+    ultima, fija = _ruta_vista(base), _ruta_vista(base, guardada=True)
+    try:
+        if clave and _clave_de_fichero(ultima) == clave:
+            shutil.copyfile(ultima, fija + ".tmp")
+            os.replace(fija + ".tmp", fija)
+        elif os.path.isfile(fija):
+            os.remove(fija)
+    except OSError as e:
+        log.warning("No se pudo apartar la vista previa de %s: %s", nombre, e)
+
+
+def _objeto_pedido(nombre, opciones):
+    """El nombre del objeto que manda la web o, si viene vacío, el del nombre del fichero."""
+    return " ".join(str((opciones or {}).get("objeto", "")).split())[:60] or partes_nombre(nombre)[0].replace("_", " ")
+
+
 def vista_previa(nombre, opciones):
     """
     Paquete de la vista previa para el navegador: dict con "base" (JPEG, bytes),
@@ -712,11 +871,22 @@ def vista_previa(nombre, opciones):
     y "catalogo" (procesado.catalogo_estrellas de esa capa, para que el navegador
     pinte las estrellas reducidas, empaquetar_catalogo) y "realce" (PNG gris con el
     peso del realce del objeto, procesado.peso_objeto, a la mitad del tamaño de la
-    base); b"" los tres si no. Solo una a la vez.
+    base); b"" los tres si no. Solo una a la vez. "guardada" dice si el paquete es
+    el de la última vez, leído del disco sin procesar (ver _clave_vista).
     """
     if not _lock_preview.acquire(blocking=False):
         raise ErrorEditor(_("Hay otra vista previa en marcha; espera a que termine"))
     try:
+        clave = _clave_vista(nombre, ajustes_desde(opciones))
+        paquete = _leer_vista_guardada(nombre, clave)
+        if paquete is not None:
+            __, ruta_jpg, ruta_fits, __ = rutas(nombre)
+            meta = _meta_firma(ruta_jpg, ruta_fits, _objeto_pedido(nombre, opciones),
+                               paquete.pop("n_fotos"), paquete.pop("exposicion"))
+            ok, png_f = cv2.imencode(".png", capa_firma(paquete["ancho"], paquete["alto"], meta), [cv2.IMWRITE_PNG_COMPRESSION, 6])
+            if ok:
+                paquete.update(firma=png_f.tobytes(), guardada=True)
+                return paquete
         base, estrellas, pequenas, meta, capa = procesar_foto(nombre, opciones, completa=False, solo_base=True)
         gradiente = procesado.modelo_gradiente_usado()       # el que eligió el automático, para el editor
         # Con las estrellas aparte, `pequenas` es el peso del realce: el cielo es donde no hay objeto
@@ -747,9 +917,15 @@ def vista_previa(nombre, opciones):
         ok3, png_f = cv2.imencode(".png", capa_firma(ancho, alto, meta), [cv2.IMWRITE_PNG_COMPRESSION, 6])
         if not (ok1 and ok2 and ok3):
             raise ErrorEditor(_("No se pudo codificar la vista previa"))
-        return {"base": jpg.tobytes(), "mascaras": png_m.tobytes(), "firma": png_f.tobytes(), "estrellas": jpg_capa,
-                "catalogo": catalogo, "realce": png_realce, "fondo": [round(float(v), 5) for v in fondo], "ancho": int(ancho), "alto": int(alto),
-                "gradiente": gradiente}
+        paquete = {"base": jpg.tobytes(), "mascaras": png_m.tobytes(), "firma": png_f.tobytes(), "estrellas": jpg_capa,
+                   "catalogo": catalogo, "realce": png_realce, "fondo": [round(float(v), 5) for v in fondo],
+                   "ancho": int(ancho), "alto": int(alto), "guardada": False, "gradiente": gradiente}
+        _guardar_vista(nombre, clave, paquete, meta)
+        # Si es la de los ajustes con que la foto está guardada (la que se pide al abrirla),
+        # se aparta también: tras actualizar la app, la primera apertura la rehace una vez
+        if clave == _clave_de_la_guardada(nombre):
+            _fijar_vista_guardada(nombre, clave)
+        return paquete
     finally:
         _lock_preview.release()
 
@@ -966,6 +1142,9 @@ def _renombrar(base, objeto_nuevo):
             if os.path.isfile(vieja + ext):
                 os.replace(vieja + ext, nueva + ext)
         estrellas_aparte.renombrar_capas(vieja, nueva)
+        for guardada in (False, True):
+            if os.path.isfile(_ruta_vista(vieja, guardada)):
+                os.replace(_ruta_vista(vieja, guardada), _ruta_vista(nueva, guardada))
         orig = ruta_original(vieja)
         if os.path.isfile(orig):
             os.replace(orig, ruta_original(nueva))
@@ -998,6 +1177,7 @@ def guardar(nombre, opciones):
             _apartar_original(base, ruta_jpg, ruta_json)
             cv2.imwrite(ruta_jpg, imagen, [cv2.IMWRITE_JPEG_QUALITY, CALIDAD_GUARDADO])
             firma.guardar_meta(ruta_jpg, meta)
+            _fijar_vista_guardada(nombre, _clave_vista(nombre, ajustes_desde(opciones)))
             nuevo = _renombrar(base, meta["objeto"])
             EDICION.update({"ok": True, "nombre_nuevo": nuevo,
                             "mensaje": _("Foto guardada como {nombre}", nombre=nuevo) if nuevo != nombre else _("Foto guardada")})
@@ -1028,12 +1208,31 @@ def restaurar(nombre):
 
 
 def borrar_original(base):
-    """Al eliminar una foto de la galería, quitar también su original apartado y sus capas de estrellas."""
+    """Al eliminar una foto de la galería, quitar también su original apartado, sus capas de estrellas y su vista previa guardada."""
     for ext in (".jpg", ".json"):
         ruta = os.path.splitext(ruta_original(base))[0] + ext
         if os.path.isfile(ruta):
             os.remove(ruta)
+    for guardada in (False, True):
+        if os.path.isfile(_ruta_vista(base, guardada)):
+            os.remove(_ruta_vista(base, guardada))
     estrellas_aparte.borrar_capas(base)
+
+
+def jpg_guardado(nombre):
+    """
+    La foto tal como está ahora en la galería (la última versión guardada), en JPEG y
+    con el lado mayor a ANCHO_PREVIEW: lo primero que enseña el editor al abrir, ligero
+    para el wifi del campo.
+    """
+    __, ruta_jpg, __, __ = rutas(nombre)
+    imagen = cv2.imread(ruta_jpg, cv2.IMREAD_COLOR) if os.path.isfile(ruta_jpg) else None
+    if imagen is None:
+        raise ErrorEditor(_("Imagen no encontrada"))
+    ok, jpg = cv2.imencode(".jpg", _reducir(imagen, ANCHO_PREVIEW), [cv2.IMWRITE_JPEG_QUALITY, CALIDAD_PREVIEW])
+    if not ok:
+        raise ErrorEditor(_("No se pudo codificar la vista previa"))
+    return jpg.tobytes()
 
 
 def jpg_original(nombre):
