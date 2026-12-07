@@ -923,7 +923,17 @@ def quitar_gradiente(rgb, rejilla=12, devolver_objeto=False, escala_resto=0.0):
 # eso lo separa la zona de objeto. Solo con las estrellas aparte: con ellas en la foto la zona de
 # objeto sale en el 18-21 % en las cuatro (Mago y Norteamérica, 18 %) y no las distingue; ahí el
 # automático es la rejilla, como antes.
-MODELOS_GRADIENTE = ("automatico", "rejilla", "polinomio")
+#
+# «sin_muestras» no elige trozos de cielo: ajusta el fondo a toda la foto reducida y, vuelta a vuelta,
+# aparta lo que no es fondo (ver quitar_gradiente_sin_muestras). Se elige a mano; el automático no lo usa.
+MODELOS_GRADIENTE = ("automatico", "rejilla", "polinomio", "sin_muestras")
+SM_REDUCCION = 4            # se trabaja a 1/4 de lado: sobra para un fondo de gran escala
+SM_ESCALA = 0.08            # tamaño de lo que el fondo puede seguir, en fracción del lado menor
+SM_GRADO = 2                # la superficie suave de la primera capa
+SM_K = (2.0, 4.0)           # sigmas por encima y por debajo del fondo que todavía cuentan como fondo
+SM_VUELTAS = 15
+SM_MARGEN = 0.5             # lo que se agranda lo protegido, en fracciones de la escala
+SM_PROTEGER = 3.0           # sigmas del residuo suavizado desde los que algo destaca (objeto o halo)
 GRADIENTE_POLI_GRADO = 4
 GRADIENTE_POLI_REJILLA = 64
 GRADIENTE_POLI_K = (3.0, 5.4)       # sigmas (MAD de las celdas) por encima y por debajo de la mediana que se aceptan
@@ -942,7 +952,7 @@ def modelo_gradiente(ajustes):
 
 
 def modelo_gradiente_usado():
-    """«rejilla» o «polinomio»: el que usó el último procesado de este hilo (None si no quitó el gradiente)."""
+    """«rejilla», «polinomio» o «sin_muestras»: el que usó el último procesado de este hilo (None si no quitó el gradiente)."""
     return getattr(_ULTIMO, "gradiente", None)
 
 
@@ -1011,6 +1021,118 @@ def quitar_gradiente_polinomio(rgb, devolver_objeto=False):
     nivel = modelo.reshape(-1, 3).mean(axis=0)
     salida = rgb - modelo + nivel
     return (salida, None) if devolver_objeto else salida
+
+
+def _sm_ajustar_poli(img, fondo, grado):
+    """Superficie de grado `grado` ajustada por mínimos cuadrados a los píxeles de fondo, por canal."""
+    h, w = img.shape[:2]
+    terminos = [(i, j) for i in range(grado + 1) for j in range(grado + 1 - i)]
+    u = (np.arange(w, dtype=np.float64) + 0.5) / w * 2.0 - 1.0
+    v = (np.arange(h, dtype=np.float64) + 0.5) / h * 2.0 - 1.0
+    U, V = np.meshgrid(u, v)
+    base = np.stack([U ** i * V ** j for i, j in terminos], axis=-1)
+    coef = np.linalg.lstsq(base[fondo], img[fondo].astype(np.float64), rcond=None)[0]
+    return (base.reshape(-1, len(terminos)) @ coef).reshape(h, w, -1).astype(np.float32)
+
+
+def _sm_rellenar(img, fondo, sigma):
+    """
+    Lo que no es fondo, rellenado desde el fondo de alrededor y todo suavizado a `sigma` px:
+    convolución normalizada (media gaussiana de solo los píxeles de fondo). Donde no llega
+    ningún fondo cercano se repite con un sigma mayor.
+    """
+    peso = fondo.astype(np.float32)
+    salida = None
+    for s_ in (sigma, 2 * sigma, 4 * sigma, 8 * sigma):
+        num = cv2.GaussianBlur(img * peso[..., None], (0, 0), s_)
+        den = cv2.GaussianBlur(peso, (0, 0), s_)[..., None]
+        este = num / np.maximum(den, 1e-6)
+        if salida is None:
+            salida, cubierto = este, den > 1e-3
+        else:
+            salida = np.where(cubierto, salida, este)
+            cubierto = cubierto | (den > 1e-3)
+        if cubierto.all():
+            break
+    return salida.astype(np.float32)
+
+
+def _sm_vueltas(img, valido, ajustar, radio, ya_protegido=None):
+    """
+    Ajusta el fondo con `ajustar(fondo)` y, vuelta a vuelta, deja fuera lo que se aparta de él:
+    más de SM_K[0] sigmas por encima o SM_K[1] por debajo píxel a píxel, y lo que destaca más de
+    SM_PROTEGER sigmas en el residuo suavizado a la escala del objeto, agrandado con un margen
+    para que su halo débil tampoco cuente como cielo. ya_protegido: lo que se aparta desde el
+    principio y en todas las vueltas (lo que protegió la etapa anterior: empezando de cero, el
+    primer ajuste ya sigue la nebulosa y el residuo no la deja ver). Devuelve (modelo, protegido).
+    """
+    previo = np.zeros(valido.shape, dtype=bool) if ya_protegido is None else ya_protegido
+    fondo = valido & ~previo
+    modelo = ajustar(fondo)
+    protegido = previo
+    minimo = max(64, int(0.05 * np.count_nonzero(valido)))
+    m_ = max(1, int(round(SM_MARGEN * radio)))
+    margen = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * m_ + 1, 2 * m_ + 1))
+    anterior = np.count_nonzero(fondo)
+    for __ in range(SM_VUELTAS):
+        res = (img - modelo).mean(axis=2)
+        r = res[fondo]
+        m = float(np.median(r))
+        s_ = 1.4826 * float(np.median(np.abs(r - m))) + 1e-6
+        # La dispersión del residuo suavizado se mide solo por debajo de su mediana: la nebulosa
+        # solo suma, así que no la infla, y lo que queda de gradiente sí cuenta. Medida a los dos
+        # lados no destacaba nada; deducida del ruido de un píxel lo protegía casi todo y oscilaba
+        # de una vuelta a otra (Mago, 7-dic-2026)
+        suave = cv2.GaussianBlur(res, (0, 0), max(1.0, radio / 3.0))
+        ms = float(np.median(suave[fondo]))
+        abajo = ms - suave[fondo & (suave < ms)]
+        ss = 1.4826 * float(np.median(abajo)) + 1e-6 if abajo.size else 1e-6
+        destaca = (suave > ms + SM_PROTEGER * ss) & valido
+        protegido = cv2.dilate(destaca.astype(np.uint8), margen).astype(bool) | previo
+        nuevo = valido & (res <= m + SM_K[0] * s_) & (res >= m - SM_K[1] * s_) & ~protegido
+        if np.count_nonzero(nuevo) < minimo:
+            # Casi todo destaca: lo más bajo del residuo sigue siendo fondo. Parar aquí dejaba el
+            # modelo de una vuelta anterior, y agrandar el margen protegía menos en vez de más
+            corte = float(np.partition(res[valido], minimo)[minimo])
+            nuevo = valido & (res <= corte)
+        modelo = ajustar(nuevo)
+        cambio = abs(np.count_nonzero(nuevo) - anterior) / valido.size
+        fondo, anterior = nuevo, np.count_nonzero(nuevo)
+        if cambio < 1e-4:
+            break
+    return modelo, protegido
+
+
+def quitar_gradiente_sin_muestras(rgb, devolver_objeto=False):
+    """
+    Quita el gradiente sin elegir trozos de cielo (MODELOS_GRADIENTE «sin_muestras»): con la
+    foto reducida a 1/SM_REDUCCION, primero una superficie de grado SM_GRADO y después, sobre lo
+    que queda, un fondo que sigue lo de tamaño SM_ESCALA del lado menor o mayor, rellenado desde
+    el cielo de alrededor donde hay objeto (_sm_rellenar). Las dos capas se ajustan dejando fuera,
+    vuelta a vuelta, lo que no es fondo (_sm_vueltas): estrellas, objeto y su halo. Se conserva
+    el nivel medio del fondo. Con devolver_objeto, (imagen, zona protegida a la resolución
+    reducida), como quitar_gradiente.
+    """
+    rgb = np.asarray(rgb, dtype=np.float32)
+    h, w = rgb.shape[:2]
+    f = SM_REDUCCION if min(h, w) >= 64 * SM_REDUCCION else 1
+    peq = cv2.resize(rgb, (w // f, h // f), interpolation=cv2.INTER_AREA) if f > 1 else rgb.copy()
+    peq = np.nan_to_num(peq)
+    lum = peq.mean(axis=2)
+    valido = lum > 0.3 * float(np.median(lum))          # sin el borde negro que deja el alineado
+    if np.count_nonzero(valido) < 1000:
+        return (rgb, None) if devolver_objeto else rgb
+    radio = max(2, int(round(SM_ESCALA * min(peq.shape[:2]))))
+    poli, prot1 = _sm_vueltas(peq, valido, lambda fondo: _sm_ajustar_poli(peq, fondo, SM_GRADO), radio)
+    plano = peq - poli
+    sigma = radio / 2.0
+    resto, prot2 = _sm_vueltas(plano, valido, lambda fondo: _sm_rellenar(plano, fondo, sigma), radio, ya_protegido=prot1)
+    resto = cv2.GaussianBlur(resto, (0, 0), sigma)
+    modelo_peq = poli + resto
+    modelo = cv2.resize(modelo_peq, (w, h), interpolation=cv2.INTER_CUBIC) if f > 1 else modelo_peq
+    nivel = modelo_peq[valido].mean(axis=0)
+    salida = (rgb - modelo + nivel).astype(np.float32)
+    return (salida, prot1 | prot2) if devolver_objeto else salida
 
 
 def aplanar_fondo(rgb, escala=0.16):
@@ -3377,6 +3499,8 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
         if modelo == "polinomio":
             # Polinomio de grado 4 (MODELOS_GRADIENTE): la rejilla no cuenta
             sin_gradiente, celdas_objeto = quitar_gradiente_polinomio(rgb, devolver_objeto=True)
+        elif modelo == "sin_muestras":
+            sin_gradiente, celdas_objeto = quitar_gradiente_sin_muestras(rgb, devolver_objeto=True)
         elif con_rejilla is not None:
             sin_gradiente, celdas_objeto = con_rejilla
         else:
