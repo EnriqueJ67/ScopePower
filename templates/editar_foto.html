@@ -273,8 +273,9 @@
                             <option value="automatico">{{ _("Automático") }}</option>
                             <option value="rejilla">{{ _("Rejilla (ScopePower)") }}</option>
                             <option value="polinomio">{{ _("Polinomio de grado 4") }}</option>
+                            <option value="sin_muestras">{{ _("Sin muestras de cielo") }}</option>
                         </select>
-                        <small class="ayuda">{{ _("«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. «Automático» usa el polinomio cuando la foto es un campo lleno de nebulosa y la rejilla en las demás; solo lo distingue con las estrellas aparte, y con ellas en la foto usa la rejilla. El de serie se cambia en config.ini ([Procesado] modelo_gradiente).") }}</small>
+                        <small class="ayuda">{{ _("«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. «Automático» usa el polinomio cuando la foto es un campo lleno de nebulosa y la rejilla en las demás; solo lo distingue con las estrellas aparte, y con ellas en la foto usa la rejilla. «Sin muestras de cielo» no elige trozos de cielo: ajusta el fondo a toda la foto y, vuelta a vuelta, aparta lo que destaca (estrellas, nebulosa y su halo); suele dejar más nebulosa débil que la rejilla. El de serie se cambia en config.ini ([Procesado] modelo_gradiente).") }}</small>
                         <small class="ayuda" data-fija id="nota-modelo_gradiente"></small>
                     </div>
                     <div class="campo mt-2" id="campo-rejilla_gradiente">
@@ -535,7 +536,7 @@
         }
         if (inicial || a.modelo_gradiente !== undefined) {
             const m = String(a.modelo_gradiente || "automatico").replace("á", "a");
-            document.getElementById("c-modelo_gradiente").value = ["rejilla", "polinomio"].includes(m) ? m : "automatico";
+            document.getElementById("c-modelo_gradiente").value = ["rejilla", "polinomio", "sin_muestras"].includes(m) ? m : "automatico";
             pintarModeloGradiente();
         }
         if (inicial) document.getElementById("c-ver_fondo_gradiente").checked = false;       // solo se mira un momento: no se guarda con la foto
@@ -677,11 +678,11 @@
     //     El gradiente se quita sobre el recorte del encuadre, no sobre la foto entera
     const REJILLA_SERIE = {{ info.rejilla_serie|tojson }};
     const LADO_FITS = {{ [info.fits.ancho or 0, info.fits.alto or 0]|max }};
-    // Con el polinomio la rejilla no cuenta: se esconde
+    // Con el polinomio y sin muestras la rejilla no cuenta: se esconde
     let gradienteUsado = null;      // el que usó la última vista previa (con «Automático», el que eligió)
     function pintarModeloGradiente() {
         const modelo = document.getElementById("c-modelo_gradiente").value;
-        document.getElementById("campo-rejilla_gradiente").hidden = modelo === "polinomio";
+        document.getElementById("campo-rejilla_gradiente").hidden = modelo === "polinomio" || modelo === "sin_muestras";
         const nombres = { rejilla: _("la rejilla"), polinomio: _("el polinomio (campo lleno de nebulosa)") };
         document.getElementById("nota-modelo_gradiente").textContent = modelo === "automatico" && gradienteUsado
             ? _("En la última vista previa ha usado {modelo}", { modelo: nombres[gradienteUsado] || gradienteUsado }) : "";

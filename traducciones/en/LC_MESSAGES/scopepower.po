@@ -10279,6 +10279,10 @@ msgstr "Without a mount, GoTo, the pad and centering won't work. You can choose 
 msgid "Sin montura: podrás hacer las fotos, pero no mover el telescopio desde aquí"
 msgstr "No mount: you can take the shots, but not move the telescope from here"
 
+#: templates/editar_foto.html
+msgid "Sin muestras de cielo"
+msgstr "No sky samples"
+
 #. js
 #: templates/imagen.html
 msgid "Sin plate solving: se usa la orientación de la cámara del último que salió bien ({orientacion})."
@@ -14855,8 +14859,8 @@ msgid "«Configurar el driver en el PC» abre el selector de ASCOM <b>en la pant
 msgstr "“Set up the driver on the PC” opens the ASCOM chooser <b>on the PC screen</b>: its <i>Properties</i> button lets you pick the COM port, IP address or model. Use it only if you're in front of the PC; the wizard waits until you close that window."
 
 #: templates/editar_foto.html
-msgid "«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. «Automático» usa el polinomio cuando la foto es un campo lleno de nebulosa y la rejilla en las demás; solo lo distingue con las estrellas aparte, y con ellas en la foto usa la rejilla. El de serie se cambia en config.ini ([Procesado] modelo_gradiente)."
-msgstr "«Grid» also follows mid-sized changes in the background and protects what it recognizes as the object. «Polynomial» is a very smooth surface: it only removes the large gradient and leaves in the photo all the nebula that fills the field, including what the grid takes as background. «Automatic» uses the polynomial when the photo is a field full of nebula and the grid for the rest; it can only tell them apart with the stars separated, and with the stars in the photo it uses the grid. The default is changed in config.ini ([Procesado] modelo_gradiente)."
+msgid "«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. «Automático» usa el polinomio cuando la foto es un campo lleno de nebulosa y la rejilla en las demás; solo lo distingue con las estrellas aparte, y con ellas en la foto usa la rejilla. «Sin muestras de cielo» no elige trozos de cielo: ajusta el fondo a toda la foto y, vuelta a vuelta, aparta lo que destaca (estrellas, nebulosa y su halo); suele dejar más nebulosa débil que la rejilla. El de serie se cambia en config.ini ([Procesado] modelo_gradiente)."
+msgstr "«Grid» also follows mid-sized changes in the background and protects what it recognizes as the object. «Polynomial» is a very smooth surface: it only removes the large gradient and leaves in the photo all the nebula that fills the field, including what the grid takes as background. «Automatic» uses the polynomial when the photo is a field full of nebula and the grid for the rest; it can only tell them apart with the stars separated, and with the stars in the photo it uses the grid. «No sky samples» does not pick patches of sky: it fits the background to the whole photo and, round after round, sets aside whatever stands out (stars, nebula and its halo); it usually keeps more faint nebula than the grid. The default is changed in config.ini ([Procesado] modelo_gradiente)."
 
 #: editor_fotos.py
 msgid "«{objeto}» no está en el catálogo y la foto no tiene coordenadas; toca la foto para elegir el centro"

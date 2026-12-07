@@ -5,7 +5,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: ScopePower 1.9.0\n"
+"Project-Id-Version: ScopePower 1.9.1\n"
 "Report-Msgid-Bugs-To: https://github.com/EnriqueJ67/ScopePower/issues\n"
 "POT-Creation-Date: 2026-10-15 00:00+0009\n"
 "PO-Revision-Date: 2026-10-15 00:00+0009\n"
@@ -10277,6 +10277,10 @@ msgstr ""
 msgid "Sin montura: podrás hacer las fotos, pero no mover el telescopio desde aquí"
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Sin muestras de cielo"
+msgstr ""
+
 #. js
 #: templates/imagen.html
 msgid "Sin plate solving: se usa la orientación de la cámara del último que salió bien ({orientacion})."
@@ -14853,7 +14857,7 @@ msgid "«Configurar el driver en el PC» abre el selector de ASCOM <b>en la pant
 msgstr ""
 
 #: templates/editar_foto.html
-msgid "«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. «Automático» usa el polinomio cuando la foto es un campo lleno de nebulosa y la rejilla en las demás; solo lo distingue con las estrellas aparte, y con ellas en la foto usa la rejilla. El de serie se cambia en config.ini ([Procesado] modelo_gradiente)."
+msgid "«Rejilla» sigue también los cambios de tamaño medio del fondo y protege lo que reconoce como objeto. «Polinomio» es una superficie muy suave: solo quita el gradiente grande y deja en la foto toda la nebulosa que llena el campo, también la que la rejilla toma por fondo. «Automático» usa el polinomio cuando la foto es un campo lleno de nebulosa y la rejilla en las demás; solo lo distingue con las estrellas aparte, y con ellas en la foto usa la rejilla. «Sin muestras de cielo» no elige trozos de cielo: ajusta el fondo a toda la foto y, vuelta a vuelta, aparta lo que destaca (estrellas, nebulosa y su halo); suele dejar más nebulosa débil que la rejilla. El de serie se cambia en config.ini ([Procesado] modelo_gradiente)."
 msgstr ""
 
 #: editor_fotos.py

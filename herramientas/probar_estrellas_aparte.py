@@ -53,6 +53,8 @@
 #      rejilla con un objeto con cielo alrededor, con un cielo vacío y con las estrellas en la foto.
 #  27. el freno de la saturación: lo poco saturado sube igual, lo muy saturado no llega a 1, nunca
 #      baja de lo que traía la foto y se puede quitar.
+#  28. el modelo del gradiente «sin_muestras»: quita un gradiente, deja una nebulosa difusa grande
+#      (más que la rejilla), no deja huecos oscuros a su alrededor y el editor lo lee y lo guarda.
 
 import os
 import sys
@@ -1093,6 +1095,49 @@ def prueba_modelo_polinomio():
     comprobar(len(llamadas) == 2, "el procesado lo usa al pedirlo, también para «ver el fondo»")
 
 
+def prueba_sin_muestras():
+    print("28. Modelo del gradiente «sin_muestras»")
+    import editor_fotos
+    rng = np.random.default_rng(11)
+    h = w = 768
+    yy, xx = np.mgrid[0:h, 0:w]
+    u, v = xx / w * 2 - 1, yy / h * 2 - 1
+    gradiente = 2000.0 + 50.0 * u + 35.0 * v + 40.0 * (u ** 2 + v ** 2) - 20.0 * u * v
+    color = np.array([1.0, 1.6, 1.1], dtype=np.float32)
+    # Nebulosa difusa grande (un tercio del campo) y débil, y estrellas
+    nebulosa = 10.0 * np.exp(-(((xx - 430) / 130.0) ** 2 + ((yy - 360) / 110.0) ** 2))
+    img = gradiente[..., None] * color + nebulosa[..., None] * np.array([1.0, 0.4, 0.5]) + rng.normal(0, 3.0, (h, w, 3))
+    for __ in range(300):
+        y, x = rng.integers(0, h), rng.integers(0, w)
+        img[max(0, y - 1):y + 2, max(0, x - 1):x + 2] += rng.uniform(50, 2000)
+    img = img.astype(np.float32)
+    sm, zona = procesado.quitar_gradiente_sin_muestras(img, devolver_objeto=True)
+    rej = procesado.quitar_gradiente(img, rejilla=16, escala_resto=procesado.GRADIENTE_ESCALA_RESTO)
+    r = np.hypot((xx - 430) / 130.0, (yy - 360) / 110.0)
+    lejos = (r > 2.3)[40:-40, 40:-40]
+    def suave(sal):
+        return cv2.medianBlur(np.ascontiguousarray(sal[..., 1]), 5)
+    fondo = cv2.GaussianBlur(suave(sm), (0, 0), 8)[40:-40, 40:-40]
+    desigual = float(np.percentile(fondo[lejos], 99) - np.percentile(fondo[lejos], 1))
+    comprobar(desigual < 6.0, f"quita el gradiente (de {float(np.ptp(gradiente * 1.6)):.0f} ADU a {desigual:.1f})")
+    def pico(sal):
+        s = cv2.GaussianBlur(cv2.medianBlur(np.ascontiguousarray(sal[..., 0]), 5), (0, 0), 8)
+        return float(s[360, 430] - np.median(s[40:-40, 40:-40][lejos]))
+    comprobar(pico(sm) > 7.0 and pico(sm) >= pico(rej) - 0.5,
+              f"conserva la nebulosa difusa ({pico(sm):.1f} ADU de 10; rejilla {pico(rej):.1f})")
+    anillo = ((r > 1.3) & (r < 2.0))
+    s0 = cv2.GaussianBlur(cv2.medianBlur(np.ascontiguousarray(sm[..., 0]), 5), (0, 0), 8)
+    hueco = float(np.median(s0[anillo]) - np.median(s0[40:-40, 40:-40][lejos]))
+    comprobar(hueco > -2.0, f"sin hueco oscuro alrededor ({hueco:+.1f} ADU)")
+    comprobar(zona is not None and bool(zona[360 // procesado.SM_REDUCCION, 430 // procesado.SM_REDUCCION]),
+              "marca la nebulosa como objeto (para «ver el fondo que se resta»)")
+    comprobar(procesado.modelo_gradiente({"modelo_gradiente": "sin_muestras"}) == "sin_muestras", "se puede pedir")
+    j = editor_fotos._ajustes_para_json(editor_fotos.ajustes_desde({"modelo_gradiente": "sin_muestras"}))
+    comprobar(j.get("modelo_gradiente") == "sin_muestras", "el editor lo guarda con la foto")
+    procesado._estirar_objeto(img, dict(procesado.leer_config(), modelo_gradiente="sin_muestras"), 1.0, None, None, sin_estrellas=True)
+    comprobar(procesado.modelo_gradiente_usado() == "sin_muestras", "el procesado lo usa al pedirlo")
+
+
 def prueba_gradiente_automatico():
     print("26. Modelo del gradiente «automatico»")
     rng = np.random.default_rng(5)
@@ -1250,6 +1295,7 @@ if __name__ == "__main__":
     prueba_modelo_polinomio()
     prueba_gradiente_automatico()
     prueba_freno_saturacion()
+    prueba_sin_muestras()
     print()
     if FALLOS:
         print(f"❌ {len(FALLOS)} fallo(s):")
