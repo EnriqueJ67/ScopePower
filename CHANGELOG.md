@@ -3,6 +3,17 @@
 Formato: una entrada por versión, con lo nuevo, lo cambiado y lo arreglado. Las fechas son del
 día de la release. El número de versión vive en `version.py`.
 
+## 1.10.0 · 2026-12-07
+
+Nebulosas que llenan todo el campo sin perder el fondo al quitar el gradiente.
+
+- Nuevo: «Sin muestras de cielo», cuarto modelo para quitar el gradiente en el editor (pestaña Detalle, en «Más ajustes», junto a
+  Automático, Rejilla y Polinomio). No busca trozos de cielo limpio: ajusta un fondo suave a toda la foto y
+  aparta en cada vuelta lo que sobresale, con un margen alrededor. En campos llenos de nebulosa, donde la
+  rejilla y el polinomio toman nebulosa por cielo y la restan, conserva mucha más nebulosa difusa (con la
+  Norteamérica unas 4 veces y con la Trompa unas 10) con el cielo igual de plano. Se elige a mano; el
+  Automático no lo usa todavía. También en `config.ini`, `[Procesado] modelo_gradiente = sin_muestras`.
+
 ## 1.9.1 · 2026-12-04
 
 Revisión de la 1.9.0: el editor de la galería abre al momento las fotos ya editadas.
