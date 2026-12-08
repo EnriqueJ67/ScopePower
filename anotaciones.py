@@ -69,12 +69,62 @@ def resolver_wcs(ruta_fits, timeout=TIMEOUT_ASTAP_S, ruta_mono=None):
     """
     ruta_mono = ruta_mono or os.path.splitext(ruta_fits)[0] + "_mono.fits"
     ruta_ini = os.path.splitext(ruta_mono)[0] + ".ini"
+    res = _wcs_del_mosaico(ruta_fits, ruta_ini)
+    if res is not None:
+        wcs, escala_arcsec, angulo_cam = res
+        return wcs, escala_arcsec, angulo_cam, ruta_ini
     generar_fits_monocromo_para_platesolve(ruta_fits, ruta_mono)
     res = resolver_ini(ruta_mono, ruta_ini, timeout, nombre=os.path.basename(ruta_fits))
     if res is None:
         return None
     wcs, escala_arcsec, angulo_cam = res
     return wcs, escala_arcsec, angulo_cam, ruta_ini
+
+
+CLAVES_WCS = ("CRPIX1", "CRPIX2", "CRVAL1", "CRVAL2", "CD1_1", "CD1_2", "CD2_1", "CD2_2")
+
+
+def _wcs_del_mosaico(ruta_fits, ruta_ini):
+    """
+    El WCS que deja mosaico.py en la cabecera de un mosaico, escrito en ruta_ini como si
+    fuera la solución de ASTAP (lo lee SIMBAD), o None si el FITS no es un mosaico con WCS.
+
+    Un mosaico no se puede dar a ASTAP: abarca varios grados (el Alma y el Corazón en 2×3
+    ocupa 6,8° × 4,7°) y ASTAP no lo resuelve de una vez ni con la escala bien puesta, que
+    además la cabecera no trae (XPIXSZ y FOCALLEN son los de una tesela, y el mosaico está
+    reducido). Tampoco hace falta: la fusión ya resolvió cada tesela, y su WCS coincide con
+    el de ASTAP sobre trozos del mosaico con 1–3 px de diferencia.
+    """
+    try:
+        hdr = fits.getheader(ruta_fits)
+    except (OSError, ValueError):
+        return None
+    if "MOSAICO" not in hdr or not all(k in hdr for k in CLAVES_WCS):
+        return None
+    try:
+        v = {k: float(hdr[k]) for k in CLAVES_WCS}
+    except (TypeError, ValueError):
+        return None
+    det = v["CD1_1"] * v["CD2_2"] - v["CD1_2"] * v["CD2_1"]
+    if not all(math.isfinite(x) for x in v.values()) or det == 0:
+        return None
+    # CDELT y CROTA2 como los escribe ASTAP: obtener_objetos_simbad saca de ellos el radio de búsqueda
+    cdelt1 = math.copysign(math.hypot(v["CD1_1"], v["CD2_1"]), det)
+    cdelt2 = math.hypot(v["CD1_2"], v["CD2_2"])
+    crota2 = math.degrees(math.atan2(-v["CD1_2"], v["CD2_2"]))
+    lineas = ["PLTSOLVD=T"] + [f"{k}={v[k]!r}" for k in CLAVES_WCS] + [
+        f"CDELT1={cdelt1!r}", f"CDELT2={cdelt2!r}", f"CROTA1={crota2!r}", f"CROTA2={crota2!r}",
+        "COMMENT=WCS del mosaico de ScopePower, sin ASTAP"]
+    try:
+        with open(ruta_ini, "w") as f:
+            f.write("\n".join(lineas) + "\n")
+    except OSError as e:
+        log.warning("No se pudo escribir la solución del mosaico %s: %s", os.path.basename(ruta_fits), e)
+        return None
+    res = wcs_desde_ini(ruta_ini)
+    if res is not None:
+        log.info("%s es un mosaico: se usa su WCS, sin ASTAP", os.path.basename(ruta_fits))
+    return res
 
 
 def resolver_ini(ruta_mono, ruta_ini, timeout=TIMEOUT_ASTAP_S, nombre=None, ruta_astap=None):
