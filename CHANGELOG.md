@@ -3,6 +3,20 @@
 Formato: una entrada por versión, con lo nuevo, lo cambiado y lo arreglado. Las fechas son del
 día de la release. El número de versión vive en `version.py`.
 
+## 1.11.2 · 2026-12-08
+
+Bajar el brillo del fondo de cielo ya no apaga la nebulosa, y las estrellas brillantes pierden su halo azul.
+
+- Arreglado: en el editor y en el apilado, bajar «Brillo del fondo de cielo» oscurecía toda la foto, también
+  la nebulosa (en el Alma y Corazón, al llevar el cielo de 0,10 a 0,02). El deslizador cambiaba la forma de
+  toda la curva del estirado. Ahora la forma la da el estilo y, por debajo de su valor, el deslizador baja
+  solo el cielo: lo que pasa del doble del cielo no cambia. Subirlo por encima del estilo sigue aclarando todo.
+- Arreglado: con las estrellas aparte, alrededor de las estrellas brillantes quedaban bolas azules (la luz
+  desenfocada del refractor). Solo se quitaba el halo de las saturadas, y en el mosaico del Alma y Corazón
+  ninguna llegaba a saturar. Ahora se quita también el de las brillantes, midiéndolo más cerca de la
+  estrella para no llevarse la nebulosa de alrededor. La casilla pasa a llamarse «Quitar el halo de las
+  estrellas brillantes»; desmárcala si alrededor de ellas hay nebulosa de verdad, como en las Pléyades.
+
 ## 1.11.1 · 2026-12-08
 
 Los mosaicos y los objetos de SIMBAD vuelven a salir anotados en la galería.
