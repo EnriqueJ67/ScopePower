@@ -2030,6 +2030,10 @@ msgstr ""
 msgid "Compensación de la exposición automática"
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Completa"
+msgstr ""
+
 #: templates/luna_3d.html
 msgid "Compone el montaje a su tamaño y lo deja en la galería como una foto nueva; la foto original no se toca"
 msgstr ""
@@ -4397,6 +4401,10 @@ msgstr ""
 msgid "Espera a que termine el trabajo de {otro}"
 msgstr ""
 
+#: editor_fotos.py
+msgid "Espera a que termine la foto a resolución completa"
+msgstr ""
+
 #: static/js/guia.js
 msgid "Espera a que terminen los darks."
 msgstr ""
@@ -6257,6 +6265,10 @@ msgstr ""
 msgid "La foto de la webcam no terminó a tiempo"
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "La foto entera a resolución completa, tal como quedará al guardarla"
+msgstr ""
+
 #: luna_anotada.py
 msgid "La foto no es de la Luna"
 msgstr ""
@@ -7891,7 +7903,7 @@ msgstr ""
 msgid "No se pudo codificar el JPG"
 msgstr ""
 
-#: ScopePower.py
+#: ScopePower.py editor_fotos.py
 msgid "No se pudo codificar la imagen"
 msgstr ""
 
@@ -8069,7 +8081,12 @@ msgstr ""
 msgid "No se pudo preparar la galería pública: {e}"
 msgstr ""
 
-#: ScopePower.py
+#. js
+#: templates/editar_foto.html
+msgid "No se pudo procesar"
+msgstr ""
+
+#: ScopePower.py editor_fotos.py
 msgid "No se pudo procesar: {e}"
 msgstr ""
 
@@ -8904,6 +8921,11 @@ msgstr ""
 msgid "Procesa el apilado acumulado a resolución completa y lo guarda en la galería"
 msgstr ""
 
+#: templates/editar_foto.html
+#, python-format
+msgid "Procesa la foto entera a resolución completa con estos ajustes, como al guardar pero sin guardarla, para mirarla al 100 % con el zoom (unos 20-30 s en el mini PC)"
+msgstr ""
+
 #: templates/apilado.html
 msgid "Procesado de la vista previa"
 msgstr ""
@@ -9540,6 +9562,20 @@ msgstr ""
 
 #: templates/apilado.html
 msgid "Reserva su hueco cuando esté más alto (paso por el meridiano); los demás objetos se reparten alrededor"
+msgstr ""
+
+#. js
+#: templates/editar_foto.html
+msgid "Resolución completa"
+msgstr ""
+
+#. js
+#: templates/editar_foto.html
+msgid "Resolución completa (con los ajustes de antes)"
+msgstr ""
+
+#: editor_fotos.py
+msgid "Resolución completa lista ({ancho}×{alto})"
 msgstr ""
 
 #: ScopePower.py
@@ -11764,6 +11800,10 @@ msgid "Ya se está montando un vídeo"
 msgstr ""
 
 #: editor_fotos.py
+msgid "Ya se está procesando la foto a resolución completa"
+msgstr ""
+
+#: editor_fotos.py
 msgid "Ya se está resolviendo la foto; espera a que termine"
 msgstr ""
 
@@ -11847,6 +11887,11 @@ msgstr ""
 
 #: templates/apilado.html templates/editar_foto.html
 msgid "activas"
+msgstr ""
+
+#. js
+#: templates/editar_foto.html
+msgid "acércate con la rueda del ratón o los botones + y −"
 msgstr ""
 
 #. js
@@ -15350,6 +15395,11 @@ msgid "⏳ Descargando del Minor Planet Center..."
 msgstr ""
 
 #. js
+#: templates/editar_foto.html
+msgid "⏳ Descargando la foto a resolución completa..."
+msgstr ""
+
+#. js
 #: templates/apagar.html
 msgid "⏳ Desconectando el equipo..."
 msgstr ""
@@ -15392,7 +15442,8 @@ msgstr ""
 msgid "⏳ Probando el hosting..."
 msgstr ""
 
-#: ScopePower.py
+#. js
+#: ScopePower.py templates/editar_foto.html
 msgid "⏳ Procesando a resolución completa..."
 msgstr ""
 
@@ -15543,6 +15594,11 @@ msgstr ""
 
 #: ScopePower.py
 msgid "⚠️ Advertencia: El objeto está por debajo de altura mínima. Proceso cancelado."
+msgstr ""
+
+#. js
+#: templates/editar_foto.html
+msgid "⚠️ El mini PC no contesta"
 msgstr ""
 
 #. js
@@ -16051,6 +16107,11 @@ msgstr ""
 #. js
 #: templates/calibracion.html
 msgid "❌ No se pudo borrar."
+msgstr ""
+
+#. js
+#: templates/editar_foto.html
+msgid "❌ No se pudo descargar la foto"
 msgstr ""
 
 #: static/js/humor.js

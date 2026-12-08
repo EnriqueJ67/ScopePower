@@ -80,6 +80,10 @@ CARPETA_ORIGINALES = os.path.join(CARPETA_FOTOS, "originales")
 # Lado mayor de la vista previa que se manda a la tablet (en el campo el wifi del
 # SynScan da 0,5-2 Mbit/s: 1200 px a calidad 85 son ~350 KB)
 ANCHO_PREVIEW = 1200
+# En una pantalla grande (el PC de casa, no la tablet por el wifi del campo) la web pide la
+# vista previa a este lado: la media resolución a la que se procesa, sin reducirla más
+# (~2000 px en una foto de 4006, 1504 en una de 3008; ~1 MB). Ver lado_vista().
+ANCHO_PREVIEW_GRANDE = 2400
 CALIDAD_PREVIEW = 85
 CALIDAD_GUARDADO = 92
 
@@ -99,6 +103,10 @@ CLAVES_NAVEGADOR = ("brillo", "temperatura", "saturacion", "saturacion_estrellas
 VISTAS_GUARDADAS = 80       # cuántas vistas previas se conservan en disco (hasta dos por foto, ~1 MB cada una)
 
 EDICION = {"en_curso": False, "mensaje": "", "ok": None, "archivo": "", "nombre_nuevo": ""}
+# «Resolución completa» del editor: la foto procesada entera como al guardar, sin guardarla,
+# para mirarla al 100 % con el zoom. El JPG se queda en memoria (solo el último).
+COMPLETA = {"en_curso": False, "mensaje": "", "ok": None, "archivo": "", "id": 0}
+_jpg_completa = {"id": 0, "jpg": b""}
 _lock_preview = threading.Lock()
 _lock_cubo = threading.Lock()
 _cache_cubo = {"ruta": None, "mtime": None, "cubo": None, "n": 0, "exposicion": 0.0, "zona": None, "balance": None,
@@ -657,6 +665,18 @@ def procesar_foto(nombre, opciones, completa=False, progreso=None, solo_base=Fal
     return imagen, meta
 
 
+def lado_vista(opciones):
+    """
+    Lado mayor de la vista previa que pide la web en `opciones` ("lado_vista"): ANCHO_PREVIEW
+    (la tablet, ligero para el wifi del campo) o ANCHO_PREVIEW_GRANDE (pantalla grande).
+    """
+    try:
+        pedido = int((opciones or {}).get("lado_vista") or 0)
+    except (TypeError, ValueError):
+        pedido = 0
+    return ANCHO_PREVIEW_GRANDE if pedido > ANCHO_PREVIEW else ANCHO_PREVIEW
+
+
 def _reducir(imagen, lado):
     """La imagen (H, W[, C]) con el lado mayor a `lado` px como mucho (INTER_AREA)."""
     h, w = imagen.shape[:2]
@@ -750,8 +770,8 @@ def _ruta_vista(base, guardada=False):
     return os.path.join(CARPETA_FOTOS, "vistas", os.path.basename(base) + (".guardada.vista" if guardada else ".vista"))
 
 
-def _clave_vista(nombre, aj):
-    """Huella de todo lo que decide la base de la vista previa de la foto con los ajustes `aj`."""
+def _clave_vista(nombre, aj, lado=ANCHO_PREVIEW):
+    """Huella de todo lo que decide la base de la vista previa de la foto con los ajustes `aj` a `lado` px."""
     __, __, ruta_fits, __ = rutas(nombre)
     ficheros = [_sello_fichero(ruta_fits)]
     pareja = pareja_cometa(nombre)
@@ -763,7 +783,7 @@ def _clave_vista(nombre, aj):
     # Igual que al guardarla en el JSON: sin curva del estirado es la gamma (así la clave de unos
     # ajustes y la de esos mismos ajustes leídos del JSON de la foto coinciden)
     procesa["curva"] = str(procesa.get("curva") or "gamma").lower()
-    texto = json.dumps([_SELLO_CODIGO, ANCHO_PREVIEW, CALIDAD_PREVIEW, ficheros, procesa], sort_keys=True, default=str)
+    texto = json.dumps([_SELLO_CODIGO, lado, CALIDAD_PREVIEW, ficheros, procesa], sort_keys=True, default=str)
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()
 
 
@@ -828,13 +848,13 @@ def _guardar_vista(nombre, clave, paquete, meta):
         log.warning("No se pudo guardar la vista previa de %s: %s", nombre, e)
 
 
-def _clave_de_la_guardada(nombre):
+def _clave_de_la_guardada(nombre, lado=ANCHO_PREVIEW):
     """
-    La clave de la vista previa de la foto tal como está guardada en la galería (los
-    ajustes de su JSON), o None si nunca se ha editado.
+    La clave de la vista previa a `lado` px de la foto tal como está guardada en la galería
+    (los ajustes de su JSON), o None si nunca se ha editado.
     """
     ajustes = firma.meta_de_archivo(rutas(nombre)[1]).get("ajustes")
-    return _clave_vista(nombre, ajustes_desde(ajustes)) if ajustes else None
+    return _clave_vista(nombre, ajustes_desde(ajustes), lado) if ajustes else None
 
 
 def _fijar_vista_guardada(nombre, clave):
@@ -866,7 +886,7 @@ def vista_previa(nombre, opciones):
     "mascaras" (PNG gris con las dos máscaras lado a lado, estrellas | pequeñas,
     a la mitad del tamaño de la base, bytes), "firma"
     (PNG BGRA con transparencia, bytes) y "fondo" ([r, g, b] del cielo, 0..1),
-    todo con el lado mayor a ANCHO_PREVIEW. Con las estrellas aparte, además
+    todo con el lado mayor a lado_vista(opciones). Con las estrellas aparte, además
     "estrellas" (JPEG de la capa de estrellas sobre negro, del tamaño de la base)
     y "catalogo" (procesado.catalogo_estrellas de esa capa, para que el navegador
     pinte las estrellas reducidas, empaquetar_catalogo) y "realce" (PNG gris con el
@@ -877,7 +897,8 @@ def vista_previa(nombre, opciones):
     if not _lock_preview.acquire(blocking=False):
         raise ErrorEditor(_("Hay otra vista previa en marcha; espera a que termine"))
     try:
-        clave = _clave_vista(nombre, ajustes_desde(opciones))
+        lado = lado_vista(opciones)
+        clave = _clave_vista(nombre, ajustes_desde(opciones), lado)
         paquete = _leer_vista_guardada(nombre, clave)
         if paquete is not None:
             __, ruta_jpg, ruta_fits, __ = rutas(nombre)
@@ -891,17 +912,17 @@ def vista_previa(nombre, opciones):
         gradiente = procesado.modelo_gradiente_usado()       # el que eligió el automático, para el editor
         # Con las estrellas aparte, `pequenas` es el peso del realce: el cielo es donde no hay objeto
         fondo = procesado.fondo_cielo(base, pequenas if capa is not None else None)
-        base = _reducir(base, ANCHO_PREVIEW)
+        base = _reducir(base, lado)
         alto, ancho = base.shape[:2]
         jpg_capa = catalogo = png_realce = b""
         if capa is not None:
             # El peso del realce: suave, así que basta la mitad del lado; en 8 bits, no en 16
             # niveles como las máscaras (multiplica la ganancia y se verían los escalones)
-            peso8 = np.clip(_reducir(pequenas, ANCHO_PREVIEW // 2) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+            peso8 = np.clip(_reducir(pequenas, lado // 2) * 255.0 + 0.5, 0, 255).astype(np.uint8)
             ok, png_realce = cv2.imencode(".png", peso8, [cv2.IMWRITE_PNG_COMPRESSION, 6])
             png_realce = png_realce.tobytes() if ok else b""
             pequenas = estrellas
-            capa = _reducir(capa, ANCHO_PREVIEW)
+            capa = _reducir(capa, lado)
             capa8 = np.clip(capa * 255.0 + 0.5, 0, 255).astype(np.uint8)
             ok, jpg_capa = cv2.imencode(".jpg", cv2.cvtColor(capa8, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, CALIDAD_PREVIEW])
             jpg_capa = jpg_capa.tobytes() if ok else b""
@@ -909,7 +930,7 @@ def vista_previa(nombre, opciones):
         # Máscaras: las dos lado a lado en un solo gris (estrellas | pequeñas), a la
         # mitad del lado de la base y en 16 niveles: son pesos de mezcla suaves y
         # así pesan ~100 KB en vez de 650 KB (el wifi del campo da 0,5-2 Mbit/s)
-        mascaras = _reducir(np.hstack([estrellas, pequenas]), ANCHO_PREVIEW)
+        mascaras = _reducir(np.hstack([estrellas, pequenas]), lado)
         mascaras = (np.clip(mascaras * 15.0 + 0.5, 0, 15).astype(np.uint8)) * 17
         base8 = np.clip(base * 255.0 + 0.5, 0, 255).astype(np.uint8)
         ok1, jpg = cv2.imencode(".jpg", cv2.cvtColor(base8, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, CALIDAD_PREVIEW])
@@ -923,7 +944,7 @@ def vista_previa(nombre, opciones):
         _guardar_vista(nombre, clave, paquete, meta)
         # Si es la de los ajustes con que la foto está guardada (la que se pide al abrirla),
         # se aparta también: tras actualizar la app, la primera apertura la rehace una vez
-        if clave == _clave_de_la_guardada(nombre):
+        if clave == _clave_de_la_guardada(nombre, lado):
             _fijar_vista_guardada(nombre, clave)
         return paquete
     finally:
@@ -1162,6 +1183,8 @@ def guardar(nombre, opciones):
     """
     if EDICION["en_curso"]:
         raise ErrorEditor(_("Ya hay un guardado en curso"))
+    if COMPLETA["en_curso"]:
+        raise ErrorEditor(_("Espera a que termine la foto a resolución completa"))
     base, ruta_jpg, ruta_fits, ruta_json = rutas(nombre)
     if not os.path.isfile(ruta_fits):
         raise ErrorEditor(_("Esta foto no tiene FITS guardado; no se puede reprocesar"))
@@ -1177,7 +1200,7 @@ def guardar(nombre, opciones):
             _apartar_original(base, ruta_jpg, ruta_json)
             cv2.imwrite(ruta_jpg, imagen, [cv2.IMWRITE_JPEG_QUALITY, CALIDAD_GUARDADO])
             firma.guardar_meta(ruta_jpg, meta)
-            _fijar_vista_guardada(nombre, _clave_vista(nombre, ajustes_desde(opciones)))
+            _fijar_vista_guardada(nombre, _clave_vista(nombre, ajustes_desde(opciones), lado_vista(opciones)))
             nuevo = _renombrar(base, meta["objeto"])
             EDICION.update({"ok": True, "nombre_nuevo": nuevo,
                             "mensaje": _("Foto guardada como {nombre}", nombre=nuevo) if nuevo != nombre else _("Foto guardada")})
@@ -1190,6 +1213,50 @@ def guardar(nombre, opciones):
 
     threading.Thread(target=_trabajo, name="editor-guardar", daemon=True).start()
     return dict(EDICION)
+
+
+def resolucion_completa(nombre, opciones):
+    """
+    Lanza en un hilo el procesado de la foto entera a resolución completa con `opciones`,
+    igual que al guardar (con firma), pero sin tocar la galería: el JPG se queda en memoria
+    (jpg_completa) para que el editor lo enseñe y se mire al 100 % con el zoom. Estado en
+    COMPLETA; su "id" cambia con cada una, para que la web no enseñe una vieja.
+    """
+    if COMPLETA["en_curso"]:
+        raise ErrorEditor(_("Ya se está procesando la foto a resolución completa"))
+    if EDICION["en_curso"]:
+        raise ErrorEditor(_("Ya hay un guardado en curso"))
+    __, __, ruta_fits, __ = rutas(nombre)
+    if not os.path.isfile(ruta_fits):
+        raise ErrorEditor(_("Esta foto no tiene FITS guardado; no se puede reprocesar"))
+    COMPLETA.update({"en_curso": True, "ok": None, "archivo": nombre, "id": COMPLETA["id"] + 1,
+                     "mensaje": _("Procesando a resolución completa...")})
+    ident = COMPLETA["id"]
+
+    def _trabajo():
+        try:
+            def progreso(subfase, fraccion):
+                COMPLETA["mensaje"] = _("Procesando a resolución completa ({p} %)...", p=int(fraccion * 100))
+            imagen, __ = procesar_foto(nombre, opciones, completa=True, progreso=progreso)
+            ok, jpg = cv2.imencode(".jpg", imagen, [cv2.IMWRITE_JPEG_QUALITY, CALIDAD_GUARDADO])
+            if not ok:
+                raise ErrorEditor(_("No se pudo codificar la imagen"))
+            alto, ancho = imagen.shape[:2]
+            _jpg_completa.update(id=ident, jpg=jpg.tobytes())
+            COMPLETA.update({"ok": True, "mensaje": _("Resolución completa lista ({ancho}×{alto})", ancho=ancho, alto=alto)})
+        except Exception as e:
+            log.exception("Error procesando la foto a resolución completa")
+            COMPLETA.update({"ok": False, "mensaje": _("No se pudo procesar: {e}", e=e)})
+        finally:
+            COMPLETA["en_curso"] = False
+
+    threading.Thread(target=_trabajo, name="editor-completa", daemon=True).start()
+    return dict(COMPLETA)
+
+
+def jpg_completa(ident):
+    """El JPG de la última «Resolución completa» si es la `ident`, o None."""
+    return _jpg_completa["jpg"] if _jpg_completa["jpg"] and _jpg_completa["id"] == ident else None
 
 
 def restaurar(nombre):
@@ -1219,17 +1286,17 @@ def borrar_original(base):
     estrellas_aparte.borrar_capas(base)
 
 
-def jpg_guardado(nombre):
+def jpg_guardado(nombre, lado=ANCHO_PREVIEW):
     """
     La foto tal como está ahora en la galería (la última versión guardada), en JPEG y
-    con el lado mayor a ANCHO_PREVIEW: lo primero que enseña el editor al abrir, ligero
-    para el wifi del campo.
+    con el lado mayor a `lado` (ANCHO_PREVIEW, ligero para el wifi del campo, o
+    ANCHO_PREVIEW_GRANDE en una pantalla grande): lo primero que enseña el editor al abrir.
     """
     __, ruta_jpg, __, __ = rutas(nombre)
     imagen = cv2.imread(ruta_jpg, cv2.IMREAD_COLOR) if os.path.isfile(ruta_jpg) else None
     if imagen is None:
         raise ErrorEditor(_("Imagen no encontrada"))
-    ok, jpg = cv2.imencode(".jpg", _reducir(imagen, ANCHO_PREVIEW), [cv2.IMWRITE_JPEG_QUALITY, CALIDAD_PREVIEW])
+    ok, jpg = cv2.imencode(".jpg", _reducir(imagen, lado), [cv2.IMWRITE_JPEG_QUALITY, CALIDAD_PREVIEW])
     if not ok:
         raise ErrorEditor(_("No se pudo codificar la vista previa"))
     return jpg.tobytes()
