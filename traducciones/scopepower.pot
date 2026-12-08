@@ -5,7 +5,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: ScopePower 1.9.1\n"
+"Project-Id-Version: ScopePower 1.10.0\n"
 "Report-Msgid-Bugs-To: https://github.com/EnriqueJ67/ScopePower/issues\n"
 "POT-Creation-Date: 2026-10-15 00:00+0009\n"
 "PO-Revision-Date: 2026-10-15 00:00+0009\n"
@@ -486,6 +486,10 @@ msgstr ""
 
 #: ScopePower.py
 msgid "Acción no válida"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Aceptar todas las fotos"
 msgstr ""
 
 #: templates/apilado.html
@@ -9739,6 +9743,11 @@ msgstr ""
 msgid "Saltar este paso"
 msgstr ""
 
+#. js
+#: templates/apilado.html
+msgid "Salvadas"
+msgstr ""
+
 #: templates/apilado.html templates/editar_foto.html
 msgid "Saturación"
 msgstr ""
@@ -9817,6 +9826,10 @@ msgstr ""
 
 #: ScopePower.py
 msgid "ScopePower: reinicio pedido desde el movil"
+msgstr ""
+
+#: ScopePower.py
+msgid "Se aceptan todas las fotos"
 msgstr ""
 
 #: templates/imagen.html
@@ -10457,6 +10470,10 @@ msgstr ""
 msgid "Solo para pruebas con simuladores: la noche empieza ahora y dura 6 h"
 msgstr ""
 
+#: templates/apilado.html
+msgid "Solo se pierden las que no se pueden alinear. Para acabar la sesión con la lente empañada o nubes finas: sin umbral de calidad ni descartes por luz parásita. Los rastros de satélites se quitan igual."
+msgstr ""
+
 #. js
 #: templates/imagen.html
 msgid "Solo se ve en pantalla; no se guarda nada."
@@ -10900,7 +10917,7 @@ msgid "Todavía no hay objetos. Busca uno arriba, pulsa \"Messier completo\" o a
 msgstr ""
 
 #: templates/rastros.html
-msgid "Todavía no hay rastros. Cuando un avión, un satélite o un meteoro cruce una foto del apilado, la foto se descartará y aparecerá aquí."
+msgid "Todavía no hay rastros. Cuando un avión, un satélite o un meteoro cruce una foto del apilado, se quitará del apilado la franja del rastro y la foto aparecerá aquí."
 msgstr ""
 
 #. js
@@ -11501,6 +11518,10 @@ msgstr ""
 msgid "Vuelve al recorte central de siempre"
 msgstr ""
 
+#: ScopePower.py
+msgid "Vuelven los descartes por calidad"
+msgstr ""
+
 #. js
 #: templates/_guia.html templates/galeria.html templates/imagen.html
 #: templates/seguimiento.html templates/timelapse.html
@@ -11766,6 +11787,15 @@ msgstr ""
 #. js
 #: camara_toupcam.py
 msgid "acceso denegado"
+msgstr ""
+
+#: apilado.py
+msgid "aceptada igualmente"
+msgstr ""
+
+#. js
+#: templates/apilado.html
+msgid "aceptando todas"
 msgstr ""
 
 #: templates/apilado.html templates/editar_foto.html
@@ -13509,6 +13539,10 @@ msgstr ""
 msgid "rastro de satélite"
 msgstr ""
 
+#: apilado.py
+msgid "rastro quitado de la foto"
+msgstr ""
+
 #. js
 #: templates/apilado.html
 msgid "redondas"
@@ -14185,6 +14219,13 @@ msgid_plural "{n} accidentes con nombre"
 msgstr[0] ""
 msgstr[1] ""
 
+#. js
+#: templates/apilado.html
+msgid "{n} aceptada igualmente"
+msgid_plural "{n} aceptadas igualmente"
+msgstr[0] ""
+msgstr[1] ""
+
 #: apilado.py
 msgid "{n} apartada, se sumará después"
 msgid_plural "{n} apartadas, se sumarán después"
@@ -14298,16 +14339,16 @@ msgid_plural "{n} fotos"
 msgstr[0] ""
 msgstr[1] ""
 
-#: static/publico/galeria_publica.js
-msgid "{n} foto del cielo"
-msgid_plural "{n} fotos del cielo"
+#. js
+#: templates/rastros.html
+msgid "{n} foto con un rastro."
+msgid_plural "{n} fotos con un rastro."
 msgstr[0] ""
 msgstr[1] ""
 
-#. js
-#: templates/rastros.html
-msgid "{n} foto descartada del apilado por un rastro."
-msgid_plural "{n} fotos descartadas del apilado por un rastro."
+#: static/publico/galeria_publica.js
+msgid "{n} foto del cielo"
+msgid_plural "{n} fotos del cielo"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -14532,6 +14573,13 @@ msgstr ""
 #: static/js/puesta_estacion.js templates/apilado.html
 msgid "{n} sin resolver"
 msgstr ""
+
+#. js
+#: templates/apilado.html
+msgid "{n} sin su rastro"
+msgid_plural "{n} sin su rastro"
+msgstr[0] ""
+msgstr[1] ""
 
 #: templates/galeria.html
 msgid "{n} timelapse."

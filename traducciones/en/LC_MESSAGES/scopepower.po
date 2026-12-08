@@ -491,6 +491,10 @@ msgid "Acción no válida"
 msgstr "Invalid action"
 
 #: templates/apilado.html
+msgid "Aceptar todas las fotos"
+msgstr "Accept every frame"
+
+#: templates/apilado.html
 msgid "Aceptar, ya está tapado"
 msgstr "OK, it's covered"
 
@@ -9741,6 +9745,11 @@ msgstr "Skipped {objeto}"
 msgid "Saltar este paso"
 msgstr "Skip this step"
 
+#. js
+#: templates/apilado.html
+msgid "Salvadas"
+msgstr "Saved"
+
 #: templates/apilado.html templates/editar_foto.html
 msgid "Saturación"
 msgstr "Saturation"
@@ -9820,6 +9829,10 @@ msgstr "ScopePower: shutdown requested from the phone"
 #: ScopePower.py
 msgid "ScopePower: reinicio pedido desde el movil"
 msgstr "ScopePower: restart requested from the phone"
+
+#: ScopePower.py
+msgid "Se aceptan todas las fotos"
+msgstr "Every frame is now accepted"
 
 #: templates/imagen.html
 msgid "Se activa cuando hay una foto nueva"
@@ -10459,6 +10472,10 @@ msgstr "Only for the stars, before putting them back with the object: lowering t
 msgid "Solo para pruebas con simuladores: la noche empieza ahora y dura 6 h"
 msgstr "Only for testing with simulators: the night starts now and lasts 6 h"
 
+#: templates/apilado.html
+msgid "Solo se pierden las que no se pueden alinear. Para acabar la sesión con la lente empañada o nubes finas: sin umbral de calidad ni descartes por luz parásita. Los rastros de satélites se quitan igual."
+msgstr "Only frames that can't be aligned are lost. To finish the session with a dewed lens or thin clouds: no quality threshold and no stray light rejection. Satellite trails are still removed."
+
 #. js
 #: templates/imagen.html
 msgid "Solo se ve en pantalla; no se guarda nada."
@@ -10902,8 +10919,8 @@ msgid "Todavía no hay objetos. Busca uno arriba, pulsa \"Messier completo\" o a
 msgstr "No objects yet. Search for one above, press “Full Messier” or add them from the planetarium and Tonight. Whatever can't be done tonight is left for another night."
 
 #: templates/rastros.html
-msgid "Todavía no hay rastros. Cuando un avión, un satélite o un meteoro cruce una foto del apilado, la foto se descartará y aparecerá aquí."
-msgstr "No trails yet. When a plane, a satellite or a meteor crosses a stacking shot, the shot will be rejected and will show up here."
+msgid "Todavía no hay rastros. Cuando un avión, un satélite o un meteoro cruce una foto del apilado, se quitará del apilado la franja del rastro y la foto aparecerá aquí."
+msgstr "No trails yet. When a plane, a satellite or a meteor crosses a stacking frame, the strip with the trail will be left out of the stack and the frame will show up here."
 
 #. js
 #: templates/imagen.html
@@ -11503,6 +11520,10 @@ msgstr "Redevelops the latest night shot with the Stacking processing and preset
 msgid "Vuelve al recorte central de siempre"
 msgstr "Goes back to the usual central crop"
 
+#: ScopePower.py
+msgid "Vuelven los descartes por calidad"
+msgstr "Quality rejection is back on"
+
 #. js
 #: templates/_guia.html templates/galeria.html templates/imagen.html
 #: templates/seguimiento.html templates/timelapse.html
@@ -11769,6 +11790,15 @@ msgstr "ends inside"
 #: camara_toupcam.py
 msgid "acceso denegado"
 msgstr "access denied"
+
+#: apilado.py
+msgid "aceptada igualmente"
+msgstr "accepted anyway"
+
+#. js
+#: templates/apilado.html
+msgid "aceptando todas"
+msgstr "accepting every frame"
 
 #: templates/apilado.html templates/editar_foto.html
 msgid "activas"
@@ -13511,6 +13541,10 @@ msgstr "plane trail"
 msgid "rastro de satélite"
 msgstr "satellite trail"
 
+#: apilado.py
+msgid "rastro quitado de la foto"
+msgstr "trail removed from the frame"
+
 #. js
 #: templates/apilado.html
 msgid "redondas"
@@ -14187,6 +14221,13 @@ msgid_plural "{n} accidentes con nombre"
 msgstr[0] "{n} named feature"
 msgstr[1] "{n} named features"
 
+#. js
+#: templates/apilado.html
+msgid "{n} aceptada igualmente"
+msgid_plural "{n} aceptadas igualmente"
+msgstr[0] "{n} accepted anyway"
+msgstr[1] "{n} accepted anyway"
+
 #: apilado.py
 msgid "{n} apartada, se sumará después"
 msgid_plural "{n} apartadas, se sumarán después"
@@ -14300,18 +14341,18 @@ msgid_plural "{n} fotos"
 msgstr[0] "{n} photo"
 msgstr[1] "{n} photos"
 
+#. js
+#: templates/rastros.html
+msgid "{n} foto con un rastro."
+msgid_plural "{n} fotos con un rastro."
+msgstr[0] "{n} frame with a trail."
+msgstr[1] "{n} frames with a trail."
+
 #: static/publico/galeria_publica.js
 msgid "{n} foto del cielo"
 msgid_plural "{n} fotos del cielo"
 msgstr[0] "{n} photo of the sky"
 msgstr[1] "{n} photos of the sky"
-
-#. js
-#: templates/rastros.html
-msgid "{n} foto descartada del apilado por un rastro."
-msgid_plural "{n} fotos descartadas del apilado por un rastro."
-msgstr[0] "{n} shot rejected from stacking because of a trail."
-msgstr[1] "{n} shots rejected from stacking because of a trail."
 
 #. js
 #: templates/imagen.html
@@ -14534,6 +14575,13 @@ msgstr "{n} not aligned"
 #: static/js/puesta_estacion.js templates/apilado.html
 msgid "{n} sin resolver"
 msgstr "{n} unsolved"
+
+#. js
+#: templates/apilado.html
+msgid "{n} sin su rastro"
+msgid_plural "{n} sin su rastro"
+msgstr[0] "{n} without its trail"
+msgstr[1] "{n} without their trails"
 
 #: templates/galeria.html
 msgid "{n} timelapse."

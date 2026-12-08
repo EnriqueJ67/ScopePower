@@ -291,6 +291,12 @@ def leer_config_calidad():
         "correccion_cosmetica": str(c.get("correccion_cosmetica", "true")).lower() in ("1", "true", "si", "sí", "yes"),
         "detectar_luces": str(c.get("detectar_luces", "true")).lower() in ("1", "true", "si", "sí", "yes"),
         "penalizacion_defectos": float(c.get("penalizacion_defectos", 0.1)),
+        # Rastros: en vez de tirar la foto, se quita del apilado la franja del rastro (rastros.poligono_banda)
+        "reparar_rastros": str(c.get("reparar_rastros", "true")).lower() in ("1", "true", "si", "sí", "yes"),
+        # Aceptar todas las fotos: solo se pierden las que no se pueden alinear (ASTAP) o no tienen
+        # estrellas. Para acabar la sesión con la lente empañada, nubes finas o mucha nebulosa,
+        # que hunden la puntuación o parecen luces parásitas. Los rastros se siguen quitando.
+        "aceptar_todas": str(c.get("aceptar_todas", "false")).lower() in ("1", "true", "si", "sí", "yes"),
         # Las fotos descartadas por rastro se guardan aparte (static/fotos/rastros)
         # para revisar si alguno era un meteoro; como mucho max_rastros
         "guardar_rastros": str(c.get("guardar_rastros", "true")).lower() in ("1", "true", "si", "sí", "yes"),
@@ -313,16 +319,20 @@ def leer_config_calidad():
     }
 
 
-def apilar_sigma_clip(planos, sigma=2.0, filas_por_bloque=128):
+def apilar_sigma_clip(planos, sigma=2.0, filas_por_bloque=128, excluir=None):
     """
     Media con sigma-clipping de una lista de planos (H, W) uint16/float.
     Procesa por bloques de filas para no materializar N copias completas en
     memoria (con 35 fotogramas de 9 Mpx eso eran varios GB).
+    excluir: lista (una por plano) de máscaras bool (H, W) con los píxeles que no
+    cuentan (la franja de un rastro), o None en las fotos sin nada que quitar.
     Devuelve float32 (H, W).
     """
     n = len(planos)
     h, w = planos[0].shape
     salida = np.empty((h, w), dtype=np.float32)
+    if excluir is not None and any(m is not None for m in excluir):
+        return _apilar_con_exclusiones(planos, excluir, sigma, filas_por_bloque)
 
     if n < 3:
         acum = np.zeros((h, w), dtype=np.float32)
@@ -341,6 +351,34 @@ def apilar_sigma_clip(planos, sigma=2.0, filas_por_bloque=128):
         suma = np.where(mascara, bloque, 0.0).sum(axis=0)
         salida[y0:y1] = np.where(cuenta > 0, suma / np.maximum(cuenta, 1), media)
     return salida
+
+
+def _apilar_con_exclusiones(planos, excluir, sigma, filas_por_bloque):
+    """apilar_sigma_clip cuando alguna foto tiene píxeles que no cuentan (apilado_incremental._clip)."""
+    h, w = planos[0].shape
+    salida = np.empty((h, w), dtype=np.float32)
+    unos = np.ones((h, w), dtype=bool)
+    validas = [unos if m is None else ~m for m in excluir]
+    for y0 in range(0, h, filas_por_bloque):
+        y1 = min(h, y0 + filas_por_bloque)
+        bloque = np.stack([p[y0:y1] for p in planos], axis=0).astype(np.float32)
+        valida = np.stack([v[y0:y1] for v in validas], axis=0)
+        if len(planos) < 3:
+            suma, cuenta = np.where(valida, bloque, 0.0).sum(axis=0), valida.sum(axis=0)
+        else:
+            suma, cuenta, __, __ = apilado_incremental._clip(bloque, valida, sigma)
+        # Un píxel sin ningún valor aceptado (todas las fotos con rastro ahí): la media de todas
+        salida[y0:y1] = np.where(cuenta > 0, suma / np.maximum(cuenta, 1), bloque.mean(axis=0))
+    return salida
+
+
+def _con_exclusion(fotograma):
+    """El fotograma con "excluir": la máscara de la franja de su rastro (o None), para apilarlo."""
+    banda = fotograma.get("banda")
+    if banda is None:
+        return dict(fotograma, excluir=None)
+    alto, ancho = fotograma["g"].shape
+    return dict(fotograma, excluir=rastros.rasterizar(banda, ancho, alto))
 
 
 def esquinas_transformadas(M, ancho, alto):
@@ -606,6 +644,8 @@ class ApiladorEnTiempoReal:
         self.descartadas = 0           # sin resolver / error
         self.descartadas_calidad = 0   # peores que las N guardadas
         self.descartadas_rastros = 0   # con rastro de satélite/avión o luz parásita
+        self.reparadas_rastros = 0     # con rastro quitado (entran sin la franja del rastro)
+        self.aceptadas_igualmente = 0  # habrían salido por calidad o luz, con «Aceptar todas»
         # Fondo por zonas de las últimas fotos (para ver si se enciende una luz)
         self.historial_fondo = []
         self.exposicion_fondo = None
@@ -831,9 +871,16 @@ class ApiladorEnTiempoReal:
                 if rastro:
                     try:
                         clase = rastros.clasificar_rastro(peq, rastro)
+                        confirmado = rastros.confirmar(rastro, clase)
                     except Exception as e:
                         print(f"⚠️ No se pudo clasificar el rastro: {e}")
                         clase = dict(rastros.TIPOS_RASTRO["satelite"], tipo="satelite", rasgos={})
+                        confirmado = True      # sin poder mirarlo, mejor quitarlo
+                    if not confirmado:
+                        # Una recta sin luz a lo largo: el borde del resplandor de una nebulosa o de
+                        # la lente empañada (Orión, 7-dic), no un rastro. La foto sigue como limpia.
+                        print(f"ℹ️ Recta de {rastro['longitud']} px a {round(rastro['angulo'])}° sin luz a lo largo: no es un rastro")
+                        return None
                     longitud = (clase.get("rasgos") or {}).get("longitud", rastro["longitud"])
                     if clase["tipo"] == "meteoro":
                         texto, aviso = _("posible meteoro"), _("¡Posible meteoro!")
@@ -1384,7 +1431,12 @@ class ApiladorEnTiempoReal:
             # apilado: la puntuación se hunde y la foto no entra
             defecto = self._buscar_defectos(g, EXPOSICION, calidad)
             puntuacion_limpia = puntuacion
-            if defecto:
+            # Un rastro se quita de la foto (la franja no cuenta en el apilado) y la foto sigue con su
+            # puntuación; una luz parásita la descarta, salvo con «Aceptar todas las fotos»
+            con_rastro = bool(defecto and defecto[2] is not None)
+            reparar = con_rastro and (calidad["reparar_rastros"] or calidad["aceptar_todas"])
+            aceptar_defecto = bool(defecto) and (reparar or calidad["aceptar_todas"])
+            if defecto and not aceptar_defecto:
                 puntuacion *= calidad["penalizacion_defectos"]
             with self.lock:
                 self.ultima_puntuacion = round(puntuacion, 3)
@@ -1398,12 +1450,13 @@ class ApiladorEnTiempoReal:
                     "exposicion": EXPOSICION, "desplazamiento": None,
                     "resultado": "midiendo", "motivo": "",
                     "defecto": defecto[0] if defecto else "",
-                    "puntuacion_sin_defecto": round(puntuacion_limpia, 3) if defecto else None,
+                    "puntuacion_sin_defecto": round(puntuacion_limpia, 3) if defecto and not aceptar_defecto else None,
                 }
             print(f"⭐ {nombre_fits}: {n_estrellas} estrellas, nitidez {nitidez:.3f}, puntuación {puntuacion:.3f}"
                   + (f", FWHM {fwhm_foto:.1f} px" if fwhm_foto else "")
                   + (f", alargamiento {alargamiento_foto:.2f}" if alargamiento_foto else "")
-                  + (f" ({defecto[0]}; sin él {puntuacion_limpia:.3f})" if defecto else ""))
+                  + (f" ({defecto[0]}; sin él {puntuacion_limpia:.3f})" if defecto and not aceptar_defecto
+                     else f" ({defecto[0]})" if defecto else ""))
             if fwhm_foto:
                 with self.lock:
                     self.fwhms.append(fwhm_foto)
@@ -1418,6 +1471,7 @@ class ApiladorEnTiempoReal:
 
             # Antes del umbral relativo: la puntuación hundida no debe entrar en
             # la media de las mejores, y las primeras fotos (que entran siempre) también se filtran
+            rastro = clase = None
             if defecto:
                 texto, aviso, rastro, clase = defecto
                 if rastro and calidad["guardar_rastros"]:
@@ -1426,6 +1480,21 @@ class ApiladorEnTiempoReal:
                         texto += " · " + _("guardada en Rastros")
                         if clase["tipo"] == "meteoro":
                             aviso += " " + _("Foto guardada en rastros")
+            if defecto and aceptar_defecto:
+                # Sigue: el rastro se quita al alinear; la luz entra (el apilado incremental
+                # rechaza por píxel lo que se aparta mucho de la referencia)
+                texto += " · " + (_("rastro quitado de la foto") if reparar else _("aceptada igualmente"))
+                with self.lock:
+                    if reparar:
+                        self.reparadas_rastros += 1
+                    else:
+                        self.aceptadas_igualmente += 1
+                    if self.ultima_detalle is not None:
+                        self.ultima_detalle["defecto"] = texto
+                print(f"🩹 {nombre_fits}: {texto}")
+                if clase and clase["tipo"] == "meteoro":
+                    voz.decir(aviso)
+            elif defecto:
                 with self.lock:
                     self.descartadas_rastros += 1
                     self._anotar_resultado("descartada", texto)
@@ -1435,6 +1504,8 @@ class ApiladorEnTiempoReal:
                 print(f"ℹ️ {self.ultimo_mensaje}")
                 voz.decir(aviso)
                 return
+            if not reparar:
+                rastro = clase = None
 
             # ── Umbral relativo (regla de la versión de junio): se guardan las
             #    mejores `top_para_umbral` puntuaciones vistas; una foto por debajo
@@ -1447,7 +1518,11 @@ class ApiladorEnTiempoReal:
                     self.mejores_puntuaciones[self.mejores_puntuaciones.index(min(self.mejores_puntuaciones))] = puntuacion
                 self.umbral = calidad["umbral_relativo"] * (sum(self.mejores_puntuaciones) / len(self.mejores_puntuaciones))
                 umbral = self.umbral
-            if puntuacion < umbral:
+            if puntuacion < umbral and calidad["aceptar_todas"]:
+                with self.lock:
+                    self.aceptadas_igualmente += 1
+                print(f"🩹 {nombre_fits} ({puntuacion:.2f}) por debajo del umbral ({umbral:.2f}): aceptada igualmente")
+            elif puntuacion < umbral:
                 with self.lock:
                     self._anotar_resultado("descartada", _("por debajo del umbral ({u})", u=fmt_num(umbral, 2)))
                 with self.lock:
@@ -1510,7 +1585,7 @@ class ApiladorEnTiempoReal:
 
             esquinas = esquinas_transformadas(M, r.shape[1], r.shape[0])
 
-            crudos = (r, g, b) if self.seguidor_cometa is not None else None
+            crudos = (r, g, b) if self.seguidor_cometa is not None and rastro is None else None
             if metodo != "REF":
                 self._fase("alineando")
                 r = self.aplicar_transformacion(r, M, metodo)
@@ -1520,6 +1595,9 @@ class ApiladorEnTiempoReal:
             # ya alineada por las estrellas). Los planos se suman cuando la foto entra.
             planos_cometa = self._alinear_por_nucleo(crudos, g, M, metodo, ruta_fits) if crudos is not None else None
             del crudos
+            # Franja del rastro ya alineada: esos píxeles de esta foto no cuentan
+            banda = (rastros.poligono_banda(rastro, clase, r.shape[1], r.shape[0], None if metodo == "REF" else M)
+                     if rastro is not None else None)
 
             fotograma = {
                 "nombre": nombre_fits,
@@ -1529,6 +1607,7 @@ class ApiladorEnTiempoReal:
                 "fondo": fondo,
                 "exposicion": EXPOSICION,
                 "esquinas": esquinas,
+                "banda": banda,
             }
 
             # Incremental: con la referencia ya fijada la foto se suma al acumulador
@@ -1542,7 +1621,8 @@ class ApiladorEnTiempoReal:
                 self.fotos_referencia = n_referencia if incremental else 0
             if acumulador is not None:
                 self._fase("apilando")
-                suma = acumulador.anadir(r, g, b, None if metodo == "REF" else M)
+                suma = acumulador.anadir(r, g, b, None if metodo == "REF" else M,
+                                         excluir=None if banda is None else rastros.rasterizar(banda, r.shape[1], r.shape[0]))
                 del r, g, b
                 with self.lock:
                     if self.acumulador is not acumulador:
@@ -1594,7 +1674,7 @@ class ApiladorEnTiempoReal:
                     # forma con las primeras fotos, así que una mala del principio puede
                     # haber entrado; se repasa con el umbral de ahora y se espera a tener
                     # n_referencia que lo superen
-                    malas = [f for f in self.fotogramas if f["puntuacion"] < umbral]
+                    malas = [] if calidad["aceptar_todas"] else [f for f in self.fotogramas if f["puntuacion"] < umbral]
                     if malas:
                         self.fotogramas = [f for f in self.fotogramas if f["puntuacion"] >= umbral]
                         self.descartadas_calidad += len(malas)
@@ -1607,7 +1687,7 @@ class ApiladorEnTiempoReal:
                     # n_referencia que sí lleguen. Como mucho se apartan n_referencia/2
                     # (memoria y para no retrasar la referencia con mal seeing).
                     apartadas = []
-                    if len(self.fotogramas) >= n_referencia and calidad["umbral_referencia"] > 0:
+                    if len(self.fotogramas) >= n_referencia and calidad["umbral_referencia"] > 0 and not calidad["aceptar_todas"]:
                         mejores = sorted((f["puntuacion"] for f in self.fotogramas), reverse=True)[:n_referencia // 2]
                         umbral_ref = calidad["umbral_referencia"] * sum(mejores) / len(mejores)
                         hueco = n_referencia // 2 - len(self.apartadas)
@@ -1668,7 +1748,8 @@ class ApiladorEnTiempoReal:
             if incremental and len(fotogramas_actuales) >= n_referencia:
                 # Ya hay fotos buenas suficientes: su sigma-clip es la referencia y
                 # desde la siguiente foto se suma sin reapilar. Los planos se sueltan.
-                acumulador = apilado_incremental.Acumulador(fotogramas_actuales, k=calidad["sigma_incremental"])
+                acumulador = apilado_incremental.Acumulador([_con_exclusion(f) for f in fotogramas_actuales],
+                                                            k=calidad["sigma_incremental"])
                 with self.lock:
                     if not any(f is fotograma for f in self.fotogramas):
                         return      # el apilado se ha reiniciado mientras tanto
@@ -1684,7 +1765,7 @@ class ApiladorEnTiempoReal:
                     apartadas = list(self.apartadas)
                     self.apartadas.clear()
                 for f in apartadas:
-                    suma = acumulador.anadir(f["r"], f["g"], f["b"], f.get("M"))
+                    suma = acumulador.anadir(f["r"], f["g"], f["b"], f.get("M"), excluir=_con_exclusion(f).get("excluir"))
                     for clave in ("r", "g", "b", "M"):
                         f.pop(clave, None)
                     with self.lock:
@@ -1698,7 +1779,9 @@ class ApiladorEnTiempoReal:
                 zona = zona_cobertura(*acumulador.cobertura())
             else:
                 # ── Apilado (sigma-clipping por bloques, memoria acotada) ──
-                planos = tuple(apilar_sigma_clip([f[c] for f in fotogramas_actuales]) for c in ("r", "g", "b"))
+                excluir = [_con_exclusion(f).get("excluir") for f in fotogramas_actuales]
+                planos = tuple(apilar_sigma_clip([f[c] for f in fotogramas_actuales], excluir=excluir) for c in ("r", "g", "b"))
+                del excluir
                 # Zona cubierta por todas las fotos: fuera de ella solo hay unas pocas
                 # (rotación de campo, dithering) y se ven bandas en los bordes
                 zona = zona_comun([f["esquinas"] for f in fotogramas_actuales if f.get("esquinas") is not None],
@@ -1767,6 +1850,8 @@ def reiniciar_apilado_global():
             apilador_global.descartadas = 0
             apilador_global.descartadas_calidad = 0
             apilador_global.descartadas_rastros = 0
+            apilador_global.reparadas_rastros = 0
+            apilador_global.aceptadas_igualmente = 0
             apilador_global.historial_fondo = []
             apilador_global.exposicion_fondo = None
             apilador_global.ultimo_error = ""
@@ -1869,7 +1954,9 @@ def obtener_estado_apilado():
     a = apilador_global
     if not a:
         return {"total": 0, "ultima": "Ninguna", "maximo": 0, "descartadas": 0,
-                "descartadas_calidad": 0, "descartadas_rastros": 0, "ultimo_error": "", "mensaje": "",
+                "descartadas_calidad": 0, "descartadas_rastros": 0, "reparadas_rastros": 0,
+                "aceptadas_igualmente": 0, "aceptar_todas": leer_config_calidad()["aceptar_todas"],
+                "ultimo_error": "", "mensaje": "",
                 "referencia": False, "procesando": False,
                 "puntuacion_ultima": None, "puntuacion_minima": None,
                 "puntuacion_maxima": None, "puntuacion_mediana": None,
@@ -1894,6 +1981,9 @@ def obtener_estado_apilado():
             "descartadas": a.descartadas,
             "descartadas_calidad": a.descartadas_calidad,
             "descartadas_rastros": a.descartadas_rastros,
+            "reparadas_rastros": a.reparadas_rastros,
+            "aceptadas_igualmente": a.aceptadas_igualmente,
+            "aceptar_todas": leer_config_calidad()["aceptar_todas"],
             "ultimo_error": a.ultimo_error,
             "mensaje": a.ultimo_mensaje,
             "referencia": a.ref_info is not None,

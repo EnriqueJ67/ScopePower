@@ -215,7 +215,8 @@ class Acumulador:
     def __init__(self, fotogramas, k=3.0, sigma_inicial=2.0):
         """
         fotogramas: dicts con los planos alineados "r", "g", "b" y su matriz "M"
-        (None o identidad para la foto de referencia del alineado).
+        (None o identidad para la foto de referencia del alineado); "excluir",
+        opcional: máscara bool de píxeles que no cuentan (la franja de un rastro).
         k: umbral de rechazo de las fotos siguientes, en sigmas.
         """
         self.alto, self.ancho = fotogramas[0]["g"].shape
@@ -223,6 +224,7 @@ class Acumulador:
         self.n = len(fotogramas)
         self.suma, self.cuenta, self.sigma = {}, {}, {}
         mascaras = [mascara_valida(f.get("M"), self.ancho, self.alto) for f in fotogramas]
+        mascaras = [m if f.get("excluir") is None else m & ~f["excluir"] for m, f in zip(mascaras, fotogramas)]
         for c in self.CANALES:
             planos = [f[c] for f in fotogramas]
             suma, cuenta, std, n_validas = estadistica_inicial(planos, mascaras, sigma_inicial,
@@ -230,13 +232,16 @@ class Acumulador:
             self.suma[c], self.cuenta[c] = suma, cuenta
             self.sigma[c] = sigma_referencia(suma / np.maximum(cuenta, 1), std, n_validas)
 
-    def anadir(self, r, g, b, M):
+    def anadir(self, r, g, b, M, excluir=None):
         """
-        Suma una foto alineada (planos H×W). Devuelve un dict con la fracción de
-        píxeles rechazados, el cambio de fondo respecto a la referencia (ADU del
-        verde) y el factor de ruido aplicado al umbral.
+        Suma una foto alineada (planos H×W). excluir: máscara bool de píxeles que
+        no se suman (la franja de un rastro), o None. Devuelve un dict con la
+        fracción de píxeles rechazados, el cambio de fondo respecto a la
+        referencia (ADU del verde) y el factor de ruido aplicado al umbral.
         """
         valida = mascara_valida(M, self.ancho, self.alto)
+        if excluir is not None:
+            valida &= ~excluir
         n_validos = max(int(valida.sum()), 1)
         rechazados, niveles, ruidos = [], {}, {}
         for c, plano in zip(self.CANALES, (r, g, b)):

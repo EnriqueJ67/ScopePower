@@ -438,6 +438,19 @@ def apilado_dithering():
     return jsonify({"ok": True, "bucle": bucle.estado()})
 
 
+@app.route('/apilado/aceptar-todas', methods=["POST"])
+def apilado_aceptar_todas():
+    """
+    Aceptar todas las fotos (apilado.leer_config_calidad, [Apilado] aceptar_todas): solo se pierden
+    las que no se pueden alinear. Se lee en cada foto, así que vale en caliente.
+    """
+    activado = bool((request.get_json(silent=True) or {}).get("activado"))
+    _guardar_en_config("Apilado", {"aceptar_todas": "true" if activado else "false"})
+    log.info("Aceptar todas las fotos: %s", "sí" if activado else "no")
+    voz.decir(_("Se aceptan todas las fotos") if activado else _("Vuelven los descartes por calidad"))
+    return jsonify({"ok": True, "aceptar_todas": activado})
+
+
 @app.route('/apilado/detener', methods=["POST"])
 def apilado_detener():
     # El botón Detener de la cabecera para también el plan de la noche (guarda lo apilado del objeto en curso)

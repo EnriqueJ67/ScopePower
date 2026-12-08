@@ -217,6 +217,8 @@
                     <input type="number" id="dither-cada" class="corto" min="1" max="20" value="3" style="width: 64px;" onchange="cambiarDithering()"> <span class="texto-2" style="font-size: 14px;">{{ _("fotos") }}</span>
                 </div>
                 <div id="dither-estado" class="texto-3 mt-1" style="font-size: 13px;"></div>
+                <label class="switch mt-2"><input type="checkbox" id="aceptar-todas" onchange="cambiarAceptarTodas()"> {{ _("Aceptar todas las fotos") }}</label>
+                <small class="ayuda">{{ _("Solo se pierden las que no se pueden alinear. Para acabar la sesión con la lente empañada o nubes finas: sin umbral de calidad ni descartes por luz parásita. Los rastros de satélites se quitan igual.") }}</small>
                 <label class="switch mt-2"><input type="checkbox" id="voz-bucle-silencio" onchange="cambiarVozBucle()"> {{ _("Voz: callar los avisos de cada foto") }}</label>
                 <small class="ayuda">{{ _("Sin «empieza exposición», «exposición terminada» ni «foto añadida» en cada vuelta. Se sigue oyendo la mejor y la peor foto, las descartadas, la referencia y los errores.") }}</small>
             </div>
@@ -1329,6 +1331,8 @@
 
                 mostrarEstadoCaptura(d.captura, d.procesando, d);
                 pintarDithering(d);
+                const chkTodas = document.getElementById("aceptar-todas");
+                if (document.activeElement !== chkTodas) chkTodas.checked = !!d.aceptar_todas;
                 return d;
             })
             .catch(err => {
@@ -1394,6 +1398,10 @@
             if (d.descartadas) desc.push(_("{n} sin resolver", { n: d.descartadas }));
             if (d.descartadas_calidad) desc.push(_("{n} por calidad", { n: d.descartadas_calidad }));
             if (d.descartadas_rastros) desc.push(_("{n} por rastros o luces", { n: d.descartadas_rastros }));
+            // Fotos que entraron con algo quitado o pese a todo («Aceptar todas»)
+            const salvadas = [];
+            if (d.reparadas_rastros) salvadas.push(ngettext("{n} sin su rastro", "{n} sin su rastro", d.reparadas_rastros));
+            if (d.aceptadas_igualmente) salvadas.push(ngettext("{n} aceptada igualmente", "{n} aceptadas igualmente", d.aceptadas_igualmente));
             const std = d.desplazamiento_std;
             pintarKV("datos-apilado", [
                 [_("Fotos"), d.modo === "incremental"
@@ -1408,7 +1416,8 @@
                 [_("Forma de las estrellas"), textoForma(d), d.alargamiento && d.alargamiento.aviso ? "warn" : ""],
                 [_("Fondo de cielo"), hayNum(d.fondo_medio) ? `${Math.round(d.fondo_medio)} ADU` : ""],
                 [_("Deriva"), std ? `±${std[0]} / ±${std[1]} px (` + ngettext("{n} foto", "{n} fotos", d.desplazamientos_n) + ")" : ""],
-                [_("Descartadas"), desc.length ? desc.join(" · ") : _("ninguna"), desc.length ? "warn" : ""],
+                [_("Descartadas"), (desc.length ? desc.join(" · ") : _("ninguna")) + (d.aceptar_todas ? " · " + _("aceptando todas") : ""), desc.length ? "warn" : ""],
+                [_("Salvadas"), salvadas.join(" · ")],
                 [_("Tamaño"), d.dimensiones ? `${d.dimensiones[0]} × ${d.dimensiones[1]} px` : ""],
                 [_("Recorte"), d.zona_comun ? (d.referencia_fijada ? _("{w} × {h} px (zona con al menos la mitad de las fotos)", { w: d.zona_comun[2], h: d.zona_comun[3] }) : _("{w} × {h} px (zona con todas las fotos)", { w: d.zona_comun[2], h: d.zona_comun[3] })) : (d.dimensiones ? _("sin recortar") : "")],
                 [_("Giro"), textoEncuadre(d.encuadre)],
@@ -1588,6 +1597,15 @@
             .then(e => document.getElementById("voz-bucle-silencio").checked = !!e.silenciar_bucle_apilado)
             .catch(err => console.warn("voz:", err));
     }
+    // ——— Aceptar todas las fotos ([Apilado] aceptar_todas): solo se pierden las que no se alinean ———
+    function cambiarAceptarTodas() {
+        const chk = document.getElementById("aceptar-todas");
+        fetch("/apilado/aceptar-todas", { method: "POST", headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify({ activado: chk.checked }) })
+            .then(r => r.json()).then(d => chk.checked = !!d.aceptar_todas)
+            .catch(err => console.warn("aceptar todas:", err));
+    }
+
     function cambiarVozBucle() {
         const chk = document.getElementById("voz-bucle-silencio");
         fetch("/voz/config", { method: "POST", headers: { "Content-Type": "application/json" },
