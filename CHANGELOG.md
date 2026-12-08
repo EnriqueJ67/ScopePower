@@ -3,6 +3,31 @@
 Formato: una entrada por versión, con lo nuevo, lo cambiado y lo arreglado. Las fechas son del
 día de la release. El número de versión vive en `version.py`.
 
+## 1.12.0 · 2026-12-08
+
+El editor de fotos aprovecha la pantalla grande y deja acercarse a la foto, y la ubicación del móvil
+funciona en el campo sin Internet.
+
+- Nuevo: en una pantalla de 1400 px de ancho o más, el editor de fotos y el de día ocupan todo el ancho:
+  la foto se hace tan grande como quepa a lo alto de la pantalla y los controles quedan en una columna
+  fija a la derecha. En la tablet y el móvil todo sigue igual.
+- Nuevo: zoom en el visor de los editores, hasta ×8: rueda del ratón hacia el puntero, arrastrar para
+  moverse, pellizco en la tablet, doble clic o doble toque, y botones − / + / foto entera. El zoom se
+  mantiene al cambiar entre Original, Anterior y Reprocesada, para comparar la misma zona. El cuentagotas
+  y el centro del encuadre siguen marcando el punto que se toca.
+- Nuevo: en una pantalla grande, la vista previa del editor llega a la media resolución a la que se
+  calcula (unos 2000 px en una foto de 4006, 1504 en una de 3008) en vez de a 1200. En la tablet por el
+  wifi del campo sigue a 1200.
+- Nuevo: botón «Resolución completa» en el editor. Procesa la foto entera como al guardar, sin guardarla,
+  y la enseña como la vista «Completa» para revisarla al 100 % con el zoom. Si después se tocan los
+  ajustes, avisa de que es la de los ajustes de antes.
+- Arreglado: en el campo, «Usar la ubicación de este móvil» fallaba siempre a los 25 s: sin Internet en la
+  wifi del mini PC solo queda el GPS en frío, que tarda minutos. Ahora, con el permiso ya concedido, cada
+  pantalla escucha el GPS en segundo plano hasta 10 minutos sin bloquear nada. Si la posición queda a más
+  de 1 km de la guardada, sale un chip en la cabecera con la distancia; un toque la guarda, nunca cambia
+  sola. En Alineación sale un aviso con «Usar la del GPS», y el botón de Configuración espera hasta 3
+  minutos.
+
 ## 1.11.2 · 2026-12-08
 
 Bajar el brillo del fondo de cielo ya no apaga la nebulosa, y las estrellas brillantes pierden su halo azul.
