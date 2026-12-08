@@ -813,13 +813,17 @@ def prueba_halos_saturadas():
     objeto = (objeto + rng.normal(0, 4.0, objeto.shape)).astype(np.float32)
     U = np.zeros((3, h, w), np.float32)
     U += np.clip(1.5 * np.exp(-r ** 2 / (2 * 3.0 ** 2)), 0, 1)                          # núcleo a tope: saturada
-    U += 0.5 * np.exp(-((xx - 200) ** 2 + (yy - 700) ** 2) / (2 * 2.0 ** 2))            # una estrella normal
+    U += 0.5 * np.exp(-((xx - 200) ** 2 + (yy - 700) ** 2) / (2 * 2.0 ** 2))            # una brillante sin saturar
+    U += 0.2 * np.exp(-((xx - 800) ** 2 + (yy - 200) ** 2) / (2 * 2.0 ** 2))            # una normal
     U = np.clip(U, 0, 1)
     sat = procesado.estrellas_saturadas(U)
     comprobar(len(sat) == 1 and abs(sat[0][0] - ex) < 1 and abs(sat[0][1] - ey) < 1, f"una estrella saturada, en su sitio ({[(round(a), round(b), n) for a, b, n in sat]})")
+    con_halo = procesado.estrellas_con_halo(U)
+    comprobar([(round(a), round(b), r) for a, b, r in con_halo] == [(430, 470, procesado.HALO_RADIO_PX), (200, 700, procesado.HALO_RADIO_BRILLANTE_PX)],
+              f"halo de la saturada (320 px) y de la brillante (160 px), la normal no ({[(round(a), round(b), r) for a, b, r in con_halo]})")
     copia = objeto.copy()
     limpio, n = procesado.quitar_halos_saturadas(objeto, U)
-    comprobar(n == 1 and limpio is not objeto and np.array_equal(objeto, copia), "se resta un halo y la capa de entrada no cambia")
+    comprobar(n == 2 and limpio is not objeto and np.array_equal(objeto, copia), "se restan dos halos y la capa de entrada no cambia")
     lejos_neb = np.hypot(xx - nx, yy - ny) > 150
 
     def queda(img, a, b, canal):
@@ -832,10 +836,12 @@ def prueba_halos_saturadas():
     zona_neb = np.hypot(xx - nx, yy - ny) < 25
     pico0, pico1 = float(np.median(objeto[0][zona_neb])) - cielo[0], float(np.median(limpio[0][zona_neb])) - cielo[0]
     comprobar(pico1 > 0.9 * pico0, f"y la nebulosa de al lado se queda ({pico0:.1f} → {pico1:.1f} ADU de rojo)")
-    comprobar(float(np.abs(limpio - objeto)[:, r > procesado.HALO_RADIO_PX + 2].max()) == 0.0, "más allá del radio del halo no cambia nada")
-    sin_saturadas = np.clip(U, 0, 0.6)
-    igual, n0 = procesado.quitar_halos_saturadas(objeto, sin_saturadas)
-    comprobar(n0 == 0 and igual is objeto, "sin estrellas saturadas la capa se devuelve tal cual")
+    lejos_brillante = np.hypot(xx - 200, yy - 700) > procesado.HALO_RADIO_BRILLANTE_PX + 2
+    comprobar(float(np.abs(limpio - objeto)[:, (r > procesado.HALO_RADIO_PX + 2) & lejos_brillante].max()) == 0.0,
+              "más allá del radio de cada halo no cambia nada")
+    sin_brillantes = np.clip(U, 0, 0.25)
+    igual, n0 = procesado.quitar_halos_saturadas(objeto, sin_brillantes)
+    comprobar(n0 == 0 and igual is objeto, "sin estrellas saturadas ni brillantes la capa se devuelve tal cual")
 
 
 def prueba_gradiente():

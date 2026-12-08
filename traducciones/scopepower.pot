@@ -5,7 +5,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: ScopePower 1.10.0\n"
+"Project-Id-Version: ScopePower 1.11.1\n"
 "Report-Msgid-Bugs-To: https://github.com/EnriqueJ67/ScopePower/issues\n"
 "POT-Creation-Date: 2026-10-15 00:00+0009\n"
 "PO-Revision-Date: 2026-10-15 00:00+0009\n"
@@ -668,7 +668,7 @@ msgid "Al llegar a un objeto con GoTo, el móvil lee su descripción (sin Intern
 msgstr ""
 
 #: templates/editar_foto.html
-msgid "Al separar las estrellas, el resplandor de las más brillantes (las saturadas) se queda en la capa del objeto y sale como una bola de color, casi siempre azul, alrededor de la estrella. Con la casilla marcada se le resta a cada una. Desmárcala si alrededor de las estrellas brillantes hay nebulosa de verdad, como en las Pléyades."
+msgid "Al separar las estrellas, el resplandor de las más brillantes (estén saturadas o no) se queda en la capa del objeto y sale como una bola de color, casi siempre azul, alrededor de la estrella. Con la casilla marcada se le resta a cada una. Desmárcala si alrededor de las estrellas brillantes hay nebulosa de verdad, como en las Pléyades."
 msgstr ""
 
 #: templates/editar_foto.html
@@ -9162,7 +9162,7 @@ msgid "Quitar dominante verde (SCNR)"
 msgstr ""
 
 #: templates/editar_foto.html
-msgid "Quitar el halo de las estrellas saturadas"
+msgid "Quitar el halo de las estrellas brillantes"
 msgstr ""
 
 #. js
