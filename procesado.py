@@ -3099,45 +3099,84 @@ SIGMA_COLOR_CAPA = 1.5
 # solo ocupa parte del anillo, así que la nebulosa de al lado se queda. Lo que sí
 # se llevaría es una nebulosa de reflexión redonda alrededor de la propia estrella
 # (las Pléyades): para esos casos se apaga con halo_saturadas = false.
+#
+# No hace falta que la estrella esté saturada. En el mosaico del Alma y Corazón del
+# 7-dic ninguna llegaba a 0,9 en 6 píxeles (las más brillantes, 0,8-0,99 de pico) y
+# no se quitaba ningún halo, pero alrededor de las brillantes quedaban 5-10 ADU de
+# verde y azul (2 de rojo) hasta unos 100 px, con un ruido de 3,8: las bolas azules.
+# Ahora cuentan también las brillantes (HALO_BRILLANTE), con un radio menor: medidas
+# hasta 320 px, las que están dentro de la nebulosa se la llevaban, porque la nebulosa
+# alrededor de una estrella también baja hacia fuera (tres en el borde del Alma: un
+# millón de ADU·px de rojo cada una); hasta 160 px, cuatro o cinco veces menos, y el
+# halo se va igual (queda menos de 1 ADU).
 
 HALO_SATURADA = 0.9         # fracción de la capa de estrellas desde la que un píxel está saturado
-HALO_MIN_PX = 6             # píxeles saturados juntos para contar como estrella saturada
-HALO_RADIO_PX = 320         # px a resolución completa: hasta dónde se mide y se resta el halo
+HALO_BRILLANTE = 0.3        # desde aquí la estrella es brillante: su halo también se resta, hasta HALO_RADIO_BRILLANTE_PX
+HALO_MIN_PX = 6             # píxeles juntos por encima del umbral para contar como estrella saturada (o brillante)
+HALO_RADIO_PX = 320         # px a resolución completa: hasta dónde se mide y se resta el halo de una saturada
+HALO_RADIO_BRILLANTE_PX = 160   # lo mismo para una brillante sin saturar
 HALO_PASO_PX = 4            # anchura de cada anillo
 HALO_RADIO_MIN_PX = 6       # por dentro de este radio el perfil es el del primer anillo
-HALO_MAX_ESTRELLAS = 40     # como mucho, las más saturadas
+HALO_MAX_ESTRELLAS = 40     # como mucho, las más saturadas y después las más brillantes
 
 
-def estrellas_saturadas(capa_U):
-    """
-    [(x, y, píxeles saturados), ...] de las estrellas saturadas de la capa de estrellas
-    (3, H, W) o (H, W, 3), fracción 0..1; las más saturadas primero.
-    """
+def _tope_capa(capa_U):
     U = np.asarray(capa_U)
-    tope = U.max(axis=0) if (U.ndim == 3 and U.shape[0] == 3 and U.shape[-1] != 3) else U.max(axis=2)
-    n, __, datos, centros = cv2.connectedComponentsWithStats((tope >= HALO_SATURADA).astype(np.uint8), connectivity=8)
+    return U.max(axis=0) if (U.ndim == 3 and U.shape[0] == 3 and U.shape[-1] != 3) else U.max(axis=2)
+
+
+def estrellas_saturadas(capa_U, umbral=None):
+    """
+    [(x, y, píxeles por encima), ...] de las estrellas de la capa de estrellas (3, H, W)
+    o (H, W, 3), fracción 0..1, con al menos HALO_MIN_PX píxeles juntos por encima de
+    `umbral` (HALO_SATURADA si no se da: las saturadas); las mayores primero.
+    """
+    umbral = HALO_SATURADA if umbral is None else float(umbral)
+    n, __, datos, centros = cv2.connectedComponentsWithStats((_tope_capa(capa_U) >= umbral).astype(np.uint8), connectivity=8)
     lista = [(float(centros[i][0]), float(centros[i][1]), int(datos[i, 4])) for i in range(1, n) if datos[i, 4] >= HALO_MIN_PX]
     lista.sort(key=lambda e: -e[2])
     return lista[:HALO_MAX_ESTRELLAS]
 
 
+def estrellas_con_halo(capa_U):
+    """
+    [(x, y, radio en px a resolución completa), ...] de las estrellas a las que se les
+    resta el halo: primero las saturadas (HALO_RADIO_PX) y después las brillantes
+    (HALO_RADIO_BRILLANTE_PX), las mayores primero; como mucho HALO_MAX_ESTRELLAS.
+    """
+    tope = _tope_capa(capa_U)
+    n, etiquetas, datos, centros = cv2.connectedComponentsWithStats((tope >= HALO_BRILLANTE).astype(np.uint8), connectivity=8)
+    if n <= 1:
+        return []
+    saturados = np.bincount(etiquetas.ravel(), weights=(tope >= HALO_SATURADA).ravel().astype(np.float64), minlength=n)
+    lista = []
+    for i in range(1, n):
+        if datos[i, 4] < HALO_MIN_PX:
+            continue
+        saturada = saturados[i] >= HALO_MIN_PX
+        lista.append((not saturada, -int(saturados[i]), -int(datos[i, 4]), float(centros[i][0]), float(centros[i][1]),
+                      float(HALO_RADIO_PX if saturada else HALO_RADIO_BRILLANTE_PX)))
+    lista.sort()
+    return [(x, y, r) for __, __, __, x, y, r in lista[:HALO_MAX_ESTRELLAS]]
+
+
 def quitar_halos_saturadas(objeto, capa_U, escala=1.0):
     """
     Resta de la capa sin estrellas `objeto` (3, H, W), lineal, el halo de cada estrella
-    saturada de `capa_U` (ver arriba). Devuelve (objeto nuevo, número de halos
-    restados); el mismo `objeto` si no hay ninguna. escala: la de las capas.
+    saturada o brillante de `capa_U` (ver arriba). Devuelve (objeto nuevo, número de
+    halos restados); el mismo `objeto` si no hay ninguna. escala: la de las capas.
     """
-    estrellas = estrellas_saturadas(capa_U)
+    estrellas = estrellas_con_halo(capa_U)
     if not estrellas:
         return objeto, 0
     salida = np.array(objeto, dtype=np.float32, copy=True)
     h, w = salida.shape[1:]
-    r_max = max(24.0, HALO_RADIO_PX * float(escala))
     paso = max(2.0, HALO_PASO_PX * float(escala))
     r_min = max(3.0, HALO_RADIO_MIN_PX * float(escala))
-    bordes = np.arange(r_min, r_max + paso, paso, dtype=np.float32)
-    radios = 0.5 * (bordes[:-1] + bordes[1:])
-    for x, y, __ in estrellas:
+    for x, y, radio in estrellas:
+        r_max = max(24.0, radio * float(escala))
+        bordes = np.arange(r_min, r_max + paso, paso, dtype=np.float32)
+        radios = 0.5 * (bordes[:-1] + bordes[1:])
         x0, x1 = int(max(0, x - r_max)), int(min(w, x + r_max + 1))
         y0, y1 = int(max(0, y - r_max)), int(min(h, y + r_max + 1))
         yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)

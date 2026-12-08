@@ -670,8 +670,8 @@ msgid "Al llegar a un objeto con GoTo, el móvil lee su descripción (sin Intern
 msgstr "When a GoTo reaches an object, the phone reads its description (without Internet, catalogue objects only)"
 
 #: templates/editar_foto.html
-msgid "Al separar las estrellas, el resplandor de las más brillantes (las saturadas) se queda en la capa del objeto y sale como una bola de color, casi siempre azul, alrededor de la estrella. Con la casilla marcada se le resta a cada una. Desmárcala si alrededor de las estrellas brillantes hay nebulosa de verdad, como en las Pléyades."
-msgstr "When the stars are separated, the glow of the brightest ones (the saturated ones) stays in the object layer and shows up as a ball of colour, usually blue, around the star. With the box ticked it is subtracted from each of them. Untick it if there is real nebulosity around the bright stars, as in the Pleiades."
+msgid "Al separar las estrellas, el resplandor de las más brillantes (estén saturadas o no) se queda en la capa del objeto y sale como una bola de color, casi siempre azul, alrededor de la estrella. Con la casilla marcada se le resta a cada una. Desmárcala si alrededor de las estrellas brillantes hay nebulosa de verdad, como en las Pléyades."
+msgstr "When the stars are separated, the glow of the brightest ones (saturated or not) stays in the object layer and shows up as a ball of colour, usually blue, around the star. With the box ticked it is subtracted from each of them. Untick it if there is real nebulosity around the bright stars, as in the Pleiades."
 
 #: templates/editar_foto.html
 msgid "Al subir la saturación, los colores que ya estaban bastante saturados se acercan poco a poco a un tope en vez de llegar a la saturación total, donde los morados y los rojos quedan chillones y sin matices. Los colores suaves suben igual. Nunca quita color a lo que ya traía la foto."
@@ -9164,8 +9164,8 @@ msgid "Quitar dominante verde (SCNR)"
 msgstr "Remove green cast (SCNR)"
 
 #: templates/editar_foto.html
-msgid "Quitar el halo de las estrellas saturadas"
-msgstr "Remove the halo of saturated stars"
+msgid "Quitar el halo de las estrellas brillantes"
+msgstr "Remove the halo of bright stars"
 
 #. js
 #: templates/imagen.html

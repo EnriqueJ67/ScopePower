@@ -517,7 +517,7 @@ def cargar_capas(ruta_fits, sin_halos=False):
             try:
                 c["sin_halos"], n = procesado.quitar_halos_saturadas(c["capas"][0], c["capas"][1])
                 if n:
-                    log.info("%s: halo de %d estrellas saturadas restado de la capa sin estrellas", os.path.basename(ruta_fits), n)
+                    log.info("%s: halo de %d estrellas saturadas o brillantes restado de la capa sin estrellas", os.path.basename(ruta_fits), n)
             except Exception:
                 log.exception("No se pudieron quitar los halos de las estrellas saturadas de %s", os.path.basename(ruta_fits))
                 c["sin_halos"] = c["capas"][0]
