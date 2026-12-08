@@ -906,6 +906,8 @@
             })
             .catch(err => { est.className = "estado err mt-1"; est.textContent = "❌ " + err; });
     }
+    // Cambiada desde el chip del GPS de la cabecera
+    document.addEventListener("observatorio-cambiado", ev => pintarObservatorio(ev.detail));
     // ——— Ubicación del móvil (static/js/ubicacion_movil.js, la misma que usa el asistente) ———
     function usarUbicacionMovil() {
         const est = document.getElementById("estado-obs");

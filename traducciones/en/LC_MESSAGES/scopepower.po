@@ -1429,6 +1429,10 @@ msgstr "Finding the disc and centering it..."
 msgid "Buscando la descripción del objeto..."
 msgstr "Looking up the object description..."
 
+#: static/js/ubicacion_movil.js
+msgid "Buscando la posición con el GPS del móvil ({s} s)..."
+msgstr "Looking for the position with the phone's GPS ({s} s)..."
+
 #: templates/_guia.html
 msgid "Buscando tus últimas fotos..."
 msgstr "Looking for your latest photos..."
@@ -3057,6 +3061,10 @@ msgstr "The FITS file is not a ScopePower RGB stack"
 msgid "El GPS no encuentra señal: sal al aire libre y comprueba que la ubicación de Android está activada."
 msgstr "The GPS can't find a signal: go outdoors and check that Android location is turned on."
 
+#: static/js/ubicacion_movil.js
+msgid "El GPS no ha encontrado la posición en {min} minutos. Sin Internet el primer arranque puede tardar más: déjalo al aire libre con la pantalla encendida y vuelve a probar, o escribe la posición a mano."
+msgstr "The GPS has not found the position in {min} minutes. Without Internet the first start can take longer: leave it outdoors with the screen on and try again, or type the position by hand."
+
 #: mosaico.py
 msgid "El GoTo al centro ha fallado ({motivo}); la rejilla va con el giro previsto"
 msgstr "The GoTo to the center failed ({motivo}); the grid uses the expected rotation"
@@ -3436,10 +3444,6 @@ msgstr "The mosaic needs between 2 and 36 tiles (rows × columns from 1 to 6)"
 #: templates/editar_foto.html
 msgid "El multiescala levanta el fondo con una ganancia local: las estrellas y los núcleos de las galaxias conservan el perfil y el color. El STF es la curva global de siempre, para comparar."
 msgstr "Multiscale lifts the background with a local gain: stars and galaxy cores keep their profile and color. STF is the usual global curve, for comparison."
-
-#: static/js/ubicacion_movil.js
-msgid "El móvil no ha encontrado la posición a tiempo. Prueba al aire libre, con la ubicación de Android activada."
-msgstr "The phone didn't find its position in time. Try outdoors, with Android location turned on."
 
 #: static/js/ubicacion_movil.js
 msgid "El navegador no da la ubicación en esta dirección (http)."
@@ -5535,6 +5539,10 @@ msgstr "Saves the plan and its progress to a file"
 msgid "Guarda la foto que se ve, a resolución completa, en la galería. De noche, con el procesado y el preset de Apilado."
 msgstr "Saves the shot on screen, at full resolution, to the gallery. At night, with the Stacking processing and preset."
 
+#: static/js/ubicacion_movil.js
+msgid "Guardada"
+msgstr "Saved"
+
 #: ScopePower.py
 msgid "Guardada en la galería como {archivo}"
 msgstr "Saved to the gallery as {archivo}"
@@ -6473,6 +6481,15 @@ msgstr "Star separation needs an RGB stack"
 #: static/js/ayuda_voz.js
 msgid "La ubicación del móvil no está disponible"
 msgstr "The phone's location isn't available"
+
+#: static/js/ubicacion_movil.js
+msgid "La ubicación guardada del observatorio está a {km} de donde estás (GPS de este móvil, ±{m} m). Toca para usar la del GPS."
+msgstr "The saved observatory location is {km} from where you are (this phone's GPS, ±{m} m). Tap to use the GPS one."
+
+#. js
+#: templates/alineacion.html
+msgid "La ubicación guardada del observatorio está a {km} km de donde estás, según el GPS de este móvil. Conviene cambiarla antes de alinear."
+msgstr "The saved observatory location is {km} km from where you are, according to this phone's GPS. Better change it before aligning."
 
 #: templates/editar_foto.html
 msgid "La vista previa antes del último cambio, para compararlo con el anterior"
@@ -7934,8 +7951,9 @@ msgid "No se pudo grabar"
 msgstr "Could not record"
 
 #. js
-#: static/js/asistente.js templates/configuracion.html
-#: templates/editar_dia.html templates/editar_foto.html templates/luna_3d.html
+#: static/js/asistente.js static/js/ubicacion_movil.js
+#: templates/configuracion.html templates/editar_dia.html
+#: templates/editar_foto.html templates/luna_3d.html
 msgid "No se pudo guardar"
 msgstr "Couldn't save"
 
@@ -7950,6 +7968,15 @@ msgstr "Could not save the mosaic to the gallery: {e}"
 #: luna_3d.py
 msgid "No se pudo guardar la foto en la galería"
 msgstr "Could not save the photo to the gallery"
+
+#. js
+#: templates/alineacion.html
+msgid "No se pudo guardar la ubicación del GPS."
+msgstr "Could not save the GPS location."
+
+#: static/js/ubicacion_movil.js
+msgid "No se pudo guardar la ubicación: {e}"
+msgstr "Could not save the location: {e}"
 
 #: ScopePower.py static/js/asistente.js
 msgid "No se pudo guardar: {e}"
@@ -8620,10 +8647,6 @@ msgstr "Worst"
 #: static/js/seguimiento.js
 msgid "Perdido"
 msgstr "Lost"
-
-#: static/js/ubicacion_movil.js
-msgid "Pidiendo la posición al móvil (puede tardar unos segundos al aire libre)..."
-msgstr "Asking the phone for its position (it may take a few seconds outdoors)..."
 
 #: static/js/plan.js templates/apilado.html
 msgid "Plan"
@@ -10152,6 +10175,10 @@ msgstr "Without ASTAP, centering after GoTo, syncing by photo and stacking align
 msgid "Sin FITS (había poco disco)"
 msgstr "No FITS (disk space was low)"
 
+#: static/js/ubicacion_movil.js
+msgid "Sin Internet el GPS puede tardar unos minutos en encontrar los satélites: mejor al aire libre y con la pantalla encendida. Puedes seguir usando la app mientras tanto."
+msgstr "Without Internet the GPS can take a few minutes to find the satellites: best outdoors with the screen on. You can keep using the app meanwhile."
+
 #. js
 #: templates/constelacion.html
 msgid "Sin Internet en el móvil para reconocer la voz."
@@ -11039,6 +11066,10 @@ msgstr "Observatory location"
 msgid "Ubicación del observatorio actualizada"
 msgstr "Observatory location updated"
 
+#: static/js/ubicacion_movil.js
+msgid "Ubicación del observatorio cambiada a la del GPS de este móvil."
+msgstr "Observatory location changed to this phone's GPS one."
+
 #: templates/configuracion.html
 msgid "Ubicación y hora"
 msgstr "Location and time"
@@ -11160,6 +11191,10 @@ msgstr "Use the existing dark"
 #: templates/apilado.html
 msgid "Usar el último dark"
 msgstr "Use the latest dark"
+
+#: templates/alineacion.html
+msgid "Usar la del GPS"
+msgstr "Use the GPS one"
 
 #: templates/_asistente.html templates/configuracion.html
 msgid "Usar la ubicación de este móvil"

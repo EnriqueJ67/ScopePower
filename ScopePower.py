@@ -1854,6 +1854,9 @@ def estado_conexion():
         "dark_temperatura": darks.aviso_temperatura.estado(),
         # Con el apilado en marcha el chip lleva a Apilado, a «Pausar y hacer darks»
         "apilado_activo": bucle.activo,
+        # Ubicación guardada: el móvil la compara con su GPS y, si está lejos, ofrece cambiarla con un chip
+        "observatorio": {"latitud": LATITUD_OBSERVATORIO, "longitud": LONGITUD_OBSERVATORIO,
+                         "altitud": ALTITUD_OBSERVATORIO},
     })
 
 
