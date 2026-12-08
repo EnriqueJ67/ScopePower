@@ -55,6 +55,11 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python herramientas/probar_mosaico.py
 
+      - name: Prueba del espejo de SIMBAD (cambio a Harvard si el CDS falla, sin red)
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python herramientas/probar_simbad_espejo.py
+
       - name: Prueba del seguimiento de objetos (montura y cámara simuladas)
         env:
           PYTHONIOENCODING: utf-8
