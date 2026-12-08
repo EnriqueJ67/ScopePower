@@ -10,6 +10,7 @@
 #   - no quedan escalones de fondo en las costuras (diferencia entre teselas
 #     vecinas en el solape por debajo del ruido),
 #   - la nebulosa que cruza varias teselas sale continua,
+#   - las anotaciones usan el WCS del mosaico sin llamar a ASTAP,
 # y mide lo que tarda. Se ejecuta en una copia aislada (%TEMP%\scopepower_prueba_mosaico)
 # para no tocar static\ ni config.ini.
 #
@@ -106,6 +107,44 @@ def render(wcs, ancho, alto, cielo, fwhm_px=3.0):
         for c, gan in enumerate((0.9, 1.0, 1.1)):
             img[yi - radio:yi + radio + 1, xi - radio:xi + radio + 1, c] += k * gan
     return img
+
+
+def probar_anotaciones(mosaico, wcs_out, W, H):
+    """
+    Las anotaciones (galería, editor, vista previa) toman el WCS de la cabecera del mosaico
+    sin llamar a ASTAP, que no resuelve campos de varios grados, y dejan un .ini que SIMBAD
+    entiende (centro y tamaño de píxel).
+    """
+    import anotaciones
+    from ScopePower_ObjetosAnotados import extraer_coordenadas_ini
+    fallos = []
+
+    def sin_astap(*a, **k):
+        raise AssertionError("se llamó a ASTAP con un mosaico")
+    original = anotaciones._lanzar_astap
+    anotaciones._lanzar_astap = sin_astap
+    try:
+        res = anotaciones.resolver_wcs(os.path.abspath(mosaico.RUTA_FITS),
+                                       ruta_mono=os.path.join(COPIA, "anotar_mono.fits"))
+    except AssertionError as e:
+        return [str(e)]
+    finally:
+        anotaciones._lanzar_astap = original
+    if res is None:
+        return ["las anotaciones no leen el WCS del mosaico"]
+    wcs, escala, __, ruta_ini = res
+    esquinas = np.array([[0, 0], [W - 1, 0], [0, H - 1], [W - 1, H - 1], [W / 2, H / 2]], dtype=np.float64)
+    dif = np.abs(wcs.all_world2pix(wcs_out.all_pix2world(esquinas, 0), 0) - esquinas).max()
+    escala_hdr = math.sqrt(abs(np.linalg.det(wcs_out.wcs.cd))) * 3600.0
+    coords = extraer_coordenadas_ini(ruta_ini)
+    print(f"Anotaciones: WCS del mosaico sin ASTAP, diferencia {dif:.4f} px, escala {escala:.3f}\"/px; "
+          f"SIMBAD buscaría en {coords[0]:.3f}, {coords[1]:.3f} con {coords[3] * 3600.0 if coords else 0:.3f}\"/px"
+          if coords else "Anotaciones: SIMBAD no entiende el .ini del mosaico")
+    if dif > 0.01 or abs(escala / escala_hdr - 1.0) > 1e-6:
+        fallos.append("las anotaciones no usan el WCS del mosaico")
+    if not coords or coords[3] is None or abs(coords[3] * 3600.0 / escala_hdr - 1.0) > 1e-3:
+        fallos.append("el .ini del mosaico no le sirve a SIMBAD")
+    return fallos
 
 
 def probar_prevision(mosaico):
@@ -268,6 +307,7 @@ def main():
     if corr < 0.95:
         fallos.append("la nebulosa no sale continua")
     cv2.imwrite(os.path.join(COPIA, "static", "verdad.png"), np.clip(s_v / s_v.max() * 255, 0, 255).astype(np.uint8))
+    fallos += probar_anotaciones(mosaico, wcs_out, W, H)
     fallos += probar_prevision(mosaico)
     if fallos:
         print("❌ FALLOS: " + "; ".join(fallos))
