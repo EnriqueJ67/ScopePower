@@ -150,6 +150,11 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python herramientas/probar_rastros.py
 
+      - name: Prueba del apilado con rastros y «Aceptar todas las fotos» (apilador de verdad, fotos sintéticas, sin ASTAP)
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python herramientas/probar_rastros_apilado.py
+
       - name: Prueba de la corrección cosmética y del borde del apilado (mosaico sintético con píxeles calientes, saturados y fríos)
         env:
           PYTHONIOENCODING: utf-8
