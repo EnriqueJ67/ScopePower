@@ -810,6 +810,17 @@ a.yendo:not(nav.barra a) { animation: pulso 0.9s ease-in-out infinite; }
 .grid-2 { display: grid; grid-template-columns: 1fr; gap: 14px; }
 @media (min-width: 760px) { .grid-2 { grid-template-columns: 1fr 1fr; } .grid-2.ancha { grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); } }
 .oculto-movil { display: none; }
+/* Pantalla grande (editores de fotos, .ancho-completo): la página deja el tope de 1080 px, la foto
+   se queda con todo el ancho que sobra y la columna de controles con un ancho fijo cómodo; la foto
+   cabe entera en alto sin bajar la página. El ancho sale de la proporción que apunta
+   static/js/visor_ancho.js (--aspecto): sin object-fit, la caja es la foto y los toques sobre ella,
+   como el cuentagotas, siguen cayendo donde se toca */
+@media (min-width: 1400px) {
+    main.contenido.ancho-completo { max-width: none; }
+    .ancho-completo .grid-2.ancha { grid-template-columns: minmax(0, 1fr) minmax(380px, 460px); gap: 20px; }
+    .ancho-completo .visor img, .ancho-completo .visor canvas {
+        width: min(100%, calc((100vh - var(--header-h) - 230px) * var(--aspecto, 1.5))); height: auto; margin: 0 auto; }
+}
 @media (min-width: 700px) { .oculto-movil { display: initial; } .brand .brand-sub { display: inline; } }
 /* Móvil estrecho con avisos en la cabecera (disco, reloj): sin el nombre junto al logo, para que quepan */
 @media (max-width: 420px) { .app-header:has(#chip-disco:not([hidden]), #chip-hora:not([hidden])) .brand > span:nth-of-type(2) { display: none; } }
