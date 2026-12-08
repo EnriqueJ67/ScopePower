@@ -51,6 +51,7 @@ MAX_ERROR_ESCALA = 0.10              # la focal nominal no es exacta: en M 17 la
 MAX_SEPARACION_MONTURA_DEG = 5.0     # OBJCTRA/OBJCTDEC son la montura en JNow; sin sincronizar se va unos 20′
 TIMEOUT_SIMBAD_S = 12
 HOST_SIMBAD = ("simbad.u-strasbg.fr", 443)
+_servidor_simbad = "simbad.cds.unistra.fr"     # el último servidor de SIMBAD que respondió
 _lock_simbad = threading.Lock()
 
 
@@ -360,7 +361,10 @@ def orden_rotulos(o):
     return (1, float(mag) if mag is not None else 99.0, tam)
 
 
-def hay_internet(host=HOST_SIMBAD, timeout=3.0):
+def hay_internet(host=None, timeout=3.0):
+    """Si responde el servidor de SIMBAD que se está usando (el del CDS mientras no falle)."""
+    if host is None:
+        host = HOST_SIMBAD if _servidor_simbad == "simbad.cds.unistra.fr" else (_servidor_simbad, 443)
     try:
         with socket.create_connection(host, timeout=timeout):
             return True
@@ -369,7 +373,17 @@ def hay_internet(host=HOST_SIMBAD, timeout=3.0):
 
 
 def objetos_simbad(ruta_ini, ruta_fits, timeout=TIMEOUT_SIMBAD_S):
-    """SIMBAD con espera corta; [] si no hay red o falla. Nunca usa la caché CSV antigua."""
+    """
+    Objetos de SIMBAD en el campo, con espera corta. [] si SIMBAD no tiene nada; None si no se
+    pudo consultar (sin red, o ningún servidor responde), para que la galería lo reintente
+    más tarde en vez de guardar el campo sin ellos. Nunca usa la caché CSV antigua.
+
+    Prueba los servidores de SIMBAD que conoce astroquery: el del CDS en Estrasburgo y su
+    espejo de Harvard. Desde el 30-nov-2026 el CDS tiene un incidente de ciberseguridad y su
+    SIMBAD no responde («No working capabilities endpoint»); el de Harvard sí, con datos hasta
+    el 14-oct-2026. Se empieza por el último que respondió.
+    """
+    global _servidor_simbad
     # De una en una: obtener_objetos_simbad deja su resultado en un CSV de la carpeta
     # de trabajo, y el apilado y la galería pueden pedir objetos de campos distintos
     with _lock_simbad:
@@ -381,17 +395,30 @@ def objetos_simbad(ruta_ini, ruta_fits, timeout=TIMEOUT_SIMBAD_S):
                 pass
         if not hay_internet():
             log.info("Sin Internet: anotaciones solo con el catálogo local")
-            return []
+            return None
         try:
-            from astroquery.simbad import Simbad
-            Simbad.TIMEOUT = timeout
-            objetos = obtener_objetos_simbad(ruta_ini, ruta_fits, mag_max=14.0) or []
+            from astroquery.simbad import Simbad, conf
+        except ImportError as e:
+            log.warning("SIMBAD no disponible (%s); anotaciones solo con el catálogo local", e)
+            return None
+        servidores = [_servidor_simbad] + [s for s in conf.servers_list if s != _servidor_simbad]
+        fallos = []
+        for servidor in servidores:
+            try:
+                Simbad.server = servidor
+                Simbad.TIMEOUT = timeout
+                objetos = obtener_objetos_simbad(ruta_ini, ruta_fits, mag_max=14.0) or []
+            except Exception as e:
+                fallos.append(f"{servidor}: {str(e).splitlines()[0] if str(e) else type(e).__name__}")
+                continue
+            if servidor != _servidor_simbad:
+                log.info("SIMBAD: %s no responde; se usa %s", _servidor_simbad, servidor)
+                _servidor_simbad = servidor
             for o in objetos:
                 o["fuente"] = "simbad"
             return objetos
-        except Exception as e:
-            log.warning("SIMBAD no disponible (%s); anotaciones solo con el catálogo local", e)
-            return []
+        log.warning("SIMBAD no disponible (%s); anotaciones solo con el catálogo local", "; ".join(fallos))
+        return None
 
 
 def _fusionar(catalogo, simbad, wcs, tol_px=40):
