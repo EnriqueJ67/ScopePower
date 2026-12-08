@@ -354,9 +354,9 @@ def reanudar():
         return "⚠️ " + motivo, 409
     if pausa_darks.activo:
         # Con la tapa puesta o los darks en marcha no se puede seguir apilando: la foto saldría negra
-        if pausa_darks.fase in ("poner_tapa", "darks"):
-            return "⚠️ " + _("Se están preparando darks: termínalos o cancélalos antes de reanudar"), 409
-        pausa_darks.cancelar()      # antes de tapar: sigue sin darks nuevos; con la tapa quitada: sigue
+        motivo = _reanudar_con_pausa_darks()
+        if motivo:
+            return "⚠️ " + motivo, 409
         return _("▶️ Apilado reanudado")
     reanudar_apilado()
     bucle.reanudar()
@@ -376,6 +376,21 @@ def _trabajos_en_curso():
                             (N_("seguimiento de objetos"), seguimiento.trabajo_seguimiento), (N_("alineación"), alineacion.trabajo_alineacion), (N_("puesta en estación"), puesta_estacion.trabajo_puesta_estacion)):
         if trabajo.en_curso:
             return _(nombre)
+    return None
+
+
+def _reanudar_con_pausa_darks():
+    """
+    Reanudar el apilado, el plan o el mosaico mientras «Pausar y hacer darks» está a medias:
+    con la tapa puesta o los darks en marcha no se puede (la foto saldría negra) y devuelve el
+    motivo; antes de tapar o con la tapa ya quitada termina el flujo (que reanuda el bucle) y
+    devuelve None.
+    """
+    if not pausa_darks.activo:
+        return None
+    if pausa_darks.fase in ("poner_tapa", "darks"):
+        return _("Se están preparando darks: termínalos o cancélalos antes de reanudar")
+    pausa_darks.cancelar()      # antes de tapar: sigue sin darks nuevos; con la tapa quitada: sigue
     return None
 
 
@@ -467,8 +482,10 @@ def apilado_pausa_darks():
     """GET: estado del flujo. POST {"n": tomas (opcional)}: pausar el apilado para hacer darks."""
     if request.method == "GET":
         return jsonify(pausa_darks.estado())
-    if plan_sesion.trabajo_plan.en_curso or mosaico.trabajo_mosaico.en_curso:
-        return jsonify({"ok": False, "error": _("El plan de la noche o el mosaico llevan el apilado; páralos antes de hacer darks")}), 409
+    # Con el plan de la noche o el mosaico también vale mientras apilan: su bucle no reanuda una
+    # pausa con motivo (la de los darks) y el objeto o la tesela siguen al reanudar
+    if (plan_sesion.trabajo_plan.en_curso or mosaico.trabajo_mosaico.en_curso) and not bucle.activo:
+        return jsonify({"ok": False, "error": _("Espera a que el plan o el mosaico estén apilando para hacer darks")}), 409
     for nombre, trabajo in ((N_("modo en vivo"), vivo_dia.trabajo_vivo), (N_("foto continua"), foto_continua.trabajo_continuo),
                             (N_("centrado"), centrado.trabajo_centrado)):
         if trabajo.en_curso:
@@ -7914,7 +7931,7 @@ def plan_reanudar():
     t = plan_sesion.trabajo_plan
     if not t.en_curso:
         return jsonify({"ok": False, "error": _("El plan no está en marcha")}), 409
-    motivo = _sin_espacio_en_disco()
+    motivo = _sin_espacio_en_disco() or _reanudar_con_pausa_darks()
     if motivo:
         return jsonify({"ok": False, "error": motivo}), 409
     t.reanudar()
@@ -8158,7 +8175,7 @@ def mosaico_reanudar():
     t = mosaico.trabajo_mosaico
     if not t.en_curso:
         return jsonify({"ok": False, "error": _("No hay ningún mosaico en marcha")}), 409
-    motivo = _sin_espacio_en_disco()
+    motivo = _sin_espacio_en_disco() or _reanudar_con_pausa_darks()
     if motivo:
         return jsonify({"ok": False, "error": motivo}), 409
     t.reanudar()

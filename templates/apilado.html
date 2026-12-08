@@ -1650,10 +1650,11 @@
         // captura: la exposición en curso (para la cuenta atrás de cada toma)
         function pintar(p, activoBucle, aviso, captura) {
             const enFlujo = !!(p && p.activo);
-            $("boton-pausa-darks").style.display = activoBucle && !enFlujo && !modoPlan ? "inline-flex" : "none";
+            // También con el plan o el mosaico, mientras apilan (entre GoTo y centrado no hay bucle)
+            $("boton-pausa-darks").style.display = activoBucle && !enFlujo ? "inline-flex" : "none";
             if (!enFlujo) {
                 $("pd-flujo").hidden = true;
-                if (activoBucle && !modoPlan && (ofertaAbierta || (aviso && !ofertaCerradaPorAviso))) pintarOferta(aviso);
+                if (activoBucle && (ofertaAbierta || (aviso && !ofertaCerradaPorAviso))) pintarOferta(aviso);
                 else tarjeta.hidden = true;
                 return;
             }
@@ -1726,7 +1727,7 @@
                 // El servidor lo ha detenido (errores seguidos, reinicio desde otra pestaña...)
                 mostrarComoDetenido(b);
             }
-            PausaDarks.pintar(estado.pausa_darks, !!b.activo && !planEnCurso, estado.dark_temperatura, estado.captura);
+            PausaDarks.pintar(estado.pausa_darks, !!b.activo, estado.dark_temperatura, estado.captura);
             // La versión sube solo cuando el JPG del apilado ya está escrito
             if (estado.version !== versionMostrada) {
                 versionMostrada = estado.version;

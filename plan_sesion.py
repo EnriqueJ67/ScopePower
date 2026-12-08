@@ -1113,7 +1113,10 @@ class TrabajoPlan:
                 self._set(fase="pausado")
                 t_ultima += 2.0
                 self._cancelar.wait(2.0)
-                if not self._pausa.is_set() and bucle.pausado:
+                # Solo se reanuda la pausa propia: una con motivo (darks a media sesión, disco lleno)
+                # la lleva otro, que reanudará el bucle al acabar (si no, a los 2 s volvería a
+                # exponer con la tapa puesta para los darks)
+                if not self._pausa.is_set() and bucle.pausado and not getattr(bucle, "motivo_pausa", ""):
                     bucle.reanudar()
                 if not self._pausa.is_set() and not bucle.pausado:
                     self._set(fase="apilando")

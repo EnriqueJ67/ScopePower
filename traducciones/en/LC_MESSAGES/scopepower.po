@@ -3520,10 +3520,6 @@ msgstr "The night plan is running; stop it before parking"
 msgid "El plan de la noche está en marcha; páusalo o detenlo antes."
 msgstr "The night plan is running; pause or stop it first."
 
-#: ScopePower.py
-msgid "El plan de la noche o el mosaico llevan el apilado; páralos antes de hacer darks"
-msgstr "The night plan or the mosaic is running the stack; stop it before taking darks"
-
 #: guia.py
 msgid "El plan de la noche ya está en marcha"
 msgstr "The night plan is already running"
@@ -4378,6 +4374,10 @@ msgstr "That video is being recorded right now"
 #: templates/apilado.html templates/editar_foto.html templates/imagen.html
 msgid "Espejo (voltear de izquierda a derecha)"
 msgstr "Mirror (flip left to right)"
+
+#: ScopePower.py
+msgid "Espera a que el plan o el mosaico estén apilando para hacer darks"
+msgstr "Wait until the night plan or the mosaic is stacking to take darks"
 
 #: ScopePower.py mosaico.py plan_sesion.py
 msgid "Espera a que termine el trabajo de {otro}"

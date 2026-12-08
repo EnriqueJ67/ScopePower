@@ -5,7 +5,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: ScopePower 1.9.1\n"
+"Project-Id-Version: ScopePower 1.10.0\n"
 "Report-Msgid-Bugs-To: https://github.com/EnriqueJ67/ScopePower/issues\n"
 "POT-Creation-Date: 2026-10-15 00:00+0009\n"
 "PO-Revision-Date: 2026-10-15 00:00+0009\n"
@@ -3518,10 +3518,6 @@ msgstr ""
 msgid "El plan de la noche está en marcha; páusalo o detenlo antes."
 msgstr ""
 
-#: ScopePower.py
-msgid "El plan de la noche o el mosaico llevan el apilado; páralos antes de hacer darks"
-msgstr ""
-
 #: guia.py
 msgid "El plan de la noche ya está en marcha"
 msgstr ""
@@ -4375,6 +4371,10 @@ msgstr ""
 
 #: templates/apilado.html templates/editar_foto.html templates/imagen.html
 msgid "Espejo (voltear de izquierda a derecha)"
+msgstr ""
+
+#: ScopePower.py
+msgid "Espera a que el plan o el mosaico estén apilando para hacer darks"
 msgstr ""
 
 #: ScopePower.py mosaico.py plan_sesion.py
