@@ -44,6 +44,8 @@
             <canvas id="lienzo" style="display: none;"></canvas>
             <!-- «Anterior»: la vista previa tal como estaba antes del último cambio -->
             <canvas id="lienzo-anterior" style="display: none;"></canvas>
+            <!-- «Completa»: la foto procesada entera a resolución completa, como al guardar, sin guardarla -->
+            <img id="imagen-completa" style="display: none;" alt="">
             <div class="visor-overlay">
                 <span class="chip" id="chip-vista">{{ _("Última versión guardada") if info.hay_original else _("Original") }}</span>
                 <span class="chip" id="chip-tiempo" style="display: none;"></span>
@@ -55,10 +57,15 @@
                 <button type="button"{% if not info.hay_original %} class="activo"{% endif %} data-vista="original" onclick="mostrarVista('original')">{{ _("Original") }}</button>
                 <button type="button" data-vista="anterior" onclick="mostrarVista('anterior')" id="btn-vista-anterior" disabled title="{{ _('La vista previa antes del último cambio, para compararlo con el anterior') }}">{{ _("Anterior") }}</button>
                 <button type="button" data-vista="nueva" onclick="mostrarVista('nueva')" id="btn-vista-nueva" disabled>{{ _("Reprocesada") }}</button>
+                <button type="button" data-vista="completa" onclick="mostrarVista('completa')" id="btn-vista-completa" hidden title="{{ _('La foto entera a resolución completa, tal como quedará al guardarla') }}">{{ _("Completa") }}</button>
             </div>
-            <button class="btn btn-primary" id="btn-preview" onclick="pedirVistaPrevia(true)"><svg><use href="#i-refrescar"/></svg>{{ _("Vista previa") }}</button>
+            <div class="fila" style="gap: 8px; flex-wrap: wrap;">
+                <button class="btn btn-secondary" id="btn-completa" onclick="pedirCompleta()" title="{{ _('Procesa la foto entera a resolución completa con estos ajustes, como al guardar pero sin guardarla, para mirarla al 100 % con el zoom (unos 20-30 s en el mini PC)') }}"><svg><use href="#i-lupa"/></svg>{{ _("Resolución completa") }}</button>
+                <button class="btn btn-primary" id="btn-preview" onclick="pedirVistaPrevia(true)"><svg><use href="#i-refrescar"/></svg>{{ _("Vista previa") }}</button>
+            </div>
         </div>
         <div id="estado-preview" class="estado"></div>
+        <div id="estado-completa" class="estado"></div>
 
         <button class="btn btn-success btn-lg btn-block" id="btn-guardar" onclick="guardarFoto()" title="{{ _('Procesa el FITS a resolución completa con estos ajustes y sustituye el JPG de la galería (el original se conserva)') }}"><svg><use href="#i-guardar"/></svg>{{ _("Guardar en la galería") }}</button>
         <div id="estado-guardar" class="estado centro" style="margin-top: -4px;"></div>
@@ -483,6 +490,11 @@
     }
     const retoque = new Retoque(document.getElementById("lienzo"));   // base + ajustes rápidos en el navegador
     let hayNueva = false;
+    // Pantalla grande (el PC, no la tablet por el wifi del campo): vista previa a media resolución
+    // sin reducir (editor_fotos.lado_vista), para que el zoom tenga detalle
+    const LADO_VISTA = window.matchMedia("(min-width: 1400px)").matches ? 2400 : 1200;
+    if (LADO_VISTA > 1200 && {{ info.hay_original|tojson }})
+        document.getElementById("imagen").src = `/galeria/editar/${encodeURIComponent(NOMBRE)}/guardada?lado=${LADO_VISTA}`;
     let preparando = false, pendiente = false;
     let ultimaDuracion = 0;        // segundos que tardó la última vista previa (para la cuenta atrás)
     let temporizadorAuto = null;
@@ -1044,8 +1056,62 @@
         img.style.display = cual === "original" ? "" : "none";
         lienzo.style.display = cual === "nueva" ? "" : "none";
         document.getElementById("lienzo-anterior").style.display = cual === "anterior" ? "" : "none";
+        document.getElementById("imagen-completa").style.display = cual === "completa" ? "" : "none";
         document.getElementById("chip-vista").textContent = cual === "nueva" ? _("Reprocesada (vista previa)") :
-            cual === "anterior" ? _("Antes del último cambio") : _("Original");
+            cual === "anterior" ? _("Antes del último cambio") :
+            cual === "completa" ? (completaAlDia() ? _("Resolución completa") : _("Resolución completa (con los ajustes de antes)")) : _("Original");
+    }
+
+    // ——— «Resolución completa»: la foto entera procesada como al guardar, sin guardarla ———
+    let ajustesCompleta = null;     // los ajustes con que se pidió la que se ve (JSON)
+    function completaAlDia() {
+        return ajustesCompleta === JSON.stringify(leerAjustes());
+    }
+    async function pedirCompleta() {
+        const estado = document.getElementById("estado-completa"), boton = document.getElementById("btn-completa");
+        const ajustes = leerAjustes();
+        boton.disabled = true;
+        estado.textContent = _("⏳ Procesando a resolución completa...");
+        try {
+            const r = await fetch(`/galeria/editar/${encodeURIComponent(NOMBRE)}/completa`, {
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ajustes)
+            });
+            const d = await r.json();
+            if (!r.ok || d.ok === false) { estado.textContent = "⚠️ " + (d.mensaje || _("No se pudo procesar")); boton.disabled = false; return; }
+            const ident = d.id;
+            let ocupado = false, fallos = 0;
+            const sondeo = setInterval(async () => {
+                if (ocupado) return;
+                ocupado = true;
+                const e = await fetch("/galeria/editar-completa").then(r => r.json()).catch(() => null);
+                ocupado = false;
+                if (!e || e.id !== ident) {
+                    if (++fallos < 20) return;
+                    clearInterval(sondeo);
+                    boton.disabled = false;
+                    estado.textContent = _("⚠️ El mini PC no contesta");
+                    return;
+                }
+                fallos = 0;
+                if (e.en_curso) { estado.textContent = "⏳ " + e.mensaje; return; }
+                clearInterval(sondeo);
+                if (!e.ok) { estado.textContent = "❌ " + e.mensaje; boton.disabled = false; return; }
+                estado.textContent = _("⏳ Descargando la foto a resolución completa...");
+                const img = document.getElementById("imagen-completa");
+                img.onload = () => {
+                    ajustesCompleta = JSON.stringify(ajustes);
+                    document.getElementById("btn-vista-completa").hidden = false;
+                    mostrarVista("completa");
+                    estado.textContent = "✅ " + e.mensaje + " · " + _("acércate con la rueda del ratón o los botones + y −");
+                    boton.disabled = false;
+                };
+                img.onerror = () => { estado.textContent = _("❌ No se pudo descargar la foto"); boton.disabled = false; };
+                img.src = `/galeria/editar-completa/${ident}.jpg`;
+            }, 1500);
+        } catch (e) {
+            estado.textContent = "❌ " + e.message;
+            boton.disabled = false;
+        }
     }
 
     // ——— Ajustes rápidos: se aplican en el navegador sobre la base, agrupados por fotograma ———
@@ -1136,7 +1202,7 @@
         try {
             const ajustes = leerAjustes();
             const r = await fetch(`/galeria/editar/${encodeURIComponent(NOMBRE)}/vista`, {
-                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ajustes)
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...ajustes, lado_vista: LADO_VISTA })
             });
             if (!r.ok) {
                 const d = await r.json().catch(() => ({}));
@@ -1184,7 +1250,7 @@
         estado.textContent = _("⏳ Guardando...");
         try {
             const r = await fetch(`/galeria/editar/${encodeURIComponent(NOMBRE)}/guardar`, {
-                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(leerAjustes())
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...leerAjustes(), lado_vista: LADO_VISTA })
             });
             const d = await r.json();
             if (!r.ok || d.ok === false) { estado.textContent = "⚠️ " + (d.mensaje || _("No se pudo guardar")); boton.disabled = false; return; }

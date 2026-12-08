@@ -7166,7 +7166,7 @@ def galeria_editar_original(nombre):
 def galeria_editar_guardada(nombre):
     """La foto tal como está ahora en la galería, reducida: lo primero que enseña el editor de una foto ya editada."""
     try:
-        jpg = editor_fotos.jpg_guardado(nombre)
+        jpg = editor_fotos.jpg_guardado(nombre, editor_fotos.lado_vista({"lado_vista": request.args.get("lado")}))
     except editor_fotos.ErrorEditor as e:
         return str(e), 404
     r = Response(jpg, mimetype="image/jpeg")
@@ -7210,6 +7210,31 @@ def galeria_editar_guardar(nombre):
         return jsonify(editor_fotos.guardar(nombre, datos))
     except editor_fotos.ErrorEditor as e:
         return jsonify({"ok": False, "mensaje": str(e)}), 409
+
+
+@app.route("/galeria/editar/<nombre>/completa", methods=["POST"])
+def galeria_editar_completa(nombre):
+    """Procesa la foto entera a resolución completa con los ajustes del editor, sin guardarla (estado en /galeria/editar-completa)."""
+    datos = request.get_json(silent=True) or {}
+    try:
+        return jsonify(editor_fotos.resolucion_completa(nombre, datos))
+    except editor_fotos.ErrorEditor as e:
+        return jsonify({"ok": False, "mensaje": str(e)}), 409
+
+
+@app.route("/galeria/editar-completa")
+def galeria_editar_completa_estado():
+    return jsonify(editor_fotos.COMPLETA)
+
+
+@app.route("/galeria/editar-completa/<int:ident>.jpg")
+def galeria_editar_completa_jpg(ident):
+    jpg = editor_fotos.jpg_completa(ident)
+    if jpg is None:
+        return _("Imagen no encontrada"), 404
+    r = Response(jpg, mimetype="image/jpeg")
+    r.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return r
 
 
 @app.route("/galeria/editar/<nombre>/norte", methods=["POST"])

@@ -2032,6 +2032,10 @@ msgstr "Kochab's companion. Together they circled the former pole star."
 msgid "Compensación de la exposición automática"
 msgstr "Auto exposure compensation"
 
+#: templates/editar_foto.html
+msgid "Completa"
+msgstr "Full"
+
 #: templates/luna_3d.html
 msgid "Compone el montaje a su tamaño y lo deja en la galería como una foto nueva; la foto original no se toca"
 msgstr "Builds the composite at full size and adds it to the gallery as a new photo; the original photo is left untouched"
@@ -4399,6 +4403,10 @@ msgstr "Wait until the night plan or the mosaic is stacking to take darks"
 msgid "Espera a que termine el trabajo de {otro}"
 msgstr "Wait for the {otro} job to finish"
 
+#: editor_fotos.py
+msgid "Espera a que termine la foto a resolución completa"
+msgstr "Wait until the full-resolution photo is finished"
+
 #: static/js/guia.js
 msgid "Espera a que terminen los darks."
 msgstr "Wait for the darks to finish."
@@ -6259,6 +6267,10 @@ msgstr "The shot points below the minimum altitude; not syncing."
 msgid "La foto de la webcam no terminó a tiempo"
 msgstr "The webcam shot didn't finish in time"
 
+#: templates/editar_foto.html
+msgid "La foto entera a resolución completa, tal como quedará al guardarla"
+msgstr "The whole photo at full resolution, just as it will be saved"
+
 #: luna_anotada.py
 msgid "La foto no es de la Luna"
 msgstr "The photo is not of the Moon"
@@ -7893,7 +7905,7 @@ msgstr "Couldn't center: {e}"
 msgid "No se pudo codificar el JPG"
 msgstr "Could not encode the JPG"
 
-#: ScopePower.py
+#: ScopePower.py editor_fotos.py
 msgid "No se pudo codificar la imagen"
 msgstr "Couldn't encode the image"
 
@@ -8071,7 +8083,12 @@ msgstr "Couldn't stop the mount after moving it: {e}"
 msgid "No se pudo preparar la galería pública: {e}"
 msgstr "Could not prepare the public gallery: {e}"
 
-#: ScopePower.py
+#. js
+#: templates/editar_foto.html
+msgid "No se pudo procesar"
+msgstr "Couldn't process it"
+
+#: ScopePower.py editor_fotos.py
 msgid "No se pudo procesar: {e}"
 msgstr "Couldn't process: {e}"
 
@@ -8906,6 +8923,11 @@ msgstr "Processes the FITS at full resolution with these settings and replaces t
 msgid "Procesa el apilado acumulado a resolución completa y lo guarda en la galería"
 msgstr "Processes the accumulated stack at full resolution and saves it to the gallery"
 
+#: templates/editar_foto.html
+#, python-format
+msgid "Procesa la foto entera a resolución completa con estos ajustes, como al guardar pero sin guardarla, para mirarla al 100 % con el zoom (unos 20-30 s en el mini PC)"
+msgstr "Processes the whole photo at full resolution with these settings, as when saving but without saving it, to look at it at 100 % with the zoom (about 20-30 s on the mini PC)"
+
 #: templates/apilado.html
 msgid "Procesado de la vista previa"
 msgstr "Preview processing"
@@ -9543,6 +9565,20 @@ msgstr "Play or stop (space)"
 #: templates/apilado.html
 msgid "Reserva su hueco cuando esté más alto (paso por el meridiano); los demás objetos se reparten alrededor"
 msgstr "Reserves its slot when it is highest (meridian transit); the other objects are spread around it"
+
+#. js
+#: templates/editar_foto.html
+msgid "Resolución completa"
+msgstr "Full resolution"
+
+#. js
+#: templates/editar_foto.html
+msgid "Resolución completa (con los ajustes de antes)"
+msgstr "Full resolution (with the previous settings)"
+
+#: editor_fotos.py
+msgid "Resolución completa lista ({ancho}×{alto})"
+msgstr "Full resolution ready ({ancho}×{alto})"
 
 #: ScopePower.py
 msgid "Resolución por Internet (Astropy)"
@@ -11766,6 +11802,10 @@ msgid "Ya se está montando un vídeo"
 msgstr "A video is already being built"
 
 #: editor_fotos.py
+msgid "Ya se está procesando la foto a resolución completa"
+msgstr "The photo is already being processed at full resolution"
+
+#: editor_fotos.py
 msgid "Ya se está resolviendo la foto; espera a que termine"
 msgstr "The shot is already being solved; wait for it to finish"
 
@@ -11850,6 +11890,11 @@ msgstr "accepting every frame"
 #: templates/apilado.html templates/editar_foto.html
 msgid "activas"
 msgstr "active"
+
+#. js
+#: templates/editar_foto.html
+msgid "acércate con la rueda del ratón o los botones + y −"
+msgstr "zoom in with the mouse wheel or the + and − buttons"
 
 #. js
 #: templates/apilado.html
@@ -15355,6 +15400,11 @@ msgid "⏳ Descargando del Minor Planet Center..."
 msgstr "⏳ Downloading from the Minor Planet Center..."
 
 #. js
+#: templates/editar_foto.html
+msgid "⏳ Descargando la foto a resolución completa..."
+msgstr "⏳ Downloading the full-resolution photo..."
+
+#. js
 #: templates/apagar.html
 msgid "⏳ Desconectando el equipo..."
 msgstr "⏳ Disconnecting the equipment..."
@@ -15397,7 +15447,8 @@ msgstr "⏳ Another night: {motivo}"
 msgid "⏳ Probando el hosting..."
 msgstr "⏳ Testing the hosting..."
 
-#: ScopePower.py
+#. js
+#: ScopePower.py templates/editar_foto.html
 msgid "⏳ Procesando a resolución completa..."
 msgstr "⏳ Processing at full resolution..."
 
@@ -15549,6 +15600,11 @@ msgstr "⚙️ Processing the preview · {t}..."
 #: ScopePower.py
 msgid "⚠️ Advertencia: El objeto está por debajo de altura mínima. Proceso cancelado."
 msgstr "⚠️ Warning: The object is below the minimum altitude. Process canceled."
+
+#. js
+#: templates/editar_foto.html
+msgid "⚠️ El mini PC no contesta"
+msgstr "⚠️ The mini PC isn't answering"
 
 #. js
 #: templates/editar_foto.html
@@ -16057,6 +16113,11 @@ msgstr "❌ No network address found"
 #: templates/calibracion.html
 msgid "❌ No se pudo borrar."
 msgstr "❌ Couldn't delete it."
+
+#. js
+#: templates/editar_foto.html
+msgid "❌ No se pudo descargar la foto"
+msgstr "❌ Couldn't download the photo"
 
 #: static/js/humor.js
 msgid "❌ No se pudo iniciar la escucha: {e}"
