@@ -11,6 +11,9 @@
 #     nuevo (darks.elegir_dark) en vez del de 20 °C.
 #   - Cancelar antes de tapar reanuda sin darks; cancelar durante los darks pide quitar la tapa y
 #     reanuda sin dark nuevo; si el apilado se detiene a medias, no se reanuda nada.
+#   - Con un mosaico apilando una tesela (mosaico.TrabajoMosaico._vigilar_apilado, el mismo bucle que
+#     el del plan de la noche): el mosaico no reanuda la pausa de los darks por su cuenta, espera, y
+#     la tesela sigue sumando fotos al quitar la tapa.
 #
 #   python herramientas\probar_pausa_darks.py
 #
@@ -32,6 +35,7 @@ sys.path.insert(0, RAIZ)
 os.chdir(RAIZ)
 
 import darks                                            # noqa: E402
+import mosaico                                          # noqa: E402
 from bucle_captura import BucleCaptura                  # noqa: E402
 from hardware import CapturaCancelada                   # noqa: E402
 from pausa_darks import PausaDarks                      # noqa: E402
@@ -259,6 +263,53 @@ def prueba_apilado_detenido():
     e.fin()
 
 
+def prueba_mosaico_apilando():
+    """El 7-dic los darks no se podían hacer con el mosaico en marcha: su bucle reanudaba a los 2 s."""
+    global ESCENARIO_ACTUAL
+    print()
+    print("Darks a mitad de una tesela del mosaico")
+    e = ESCENARIO_ACTUAL = Escenario(9.0)
+    escribir_dark_viejo()
+    m = mosaico.TrabajoMosaico()
+    m.deps = type("Deps", (), {})()
+    m.deps.bucle = e.bucle
+    m.deps.estado_apilado = lambda: {"total": len(e.fotos)}
+    m.deps.decir = e.voz.append
+    m.conf = {"minutos_sin_fotos": 10}
+    m.teselas = [{}]
+    resultado = {}
+    e.bucle.iniciar()
+    esperar(lambda: len(e.fotos) >= 1)
+    m.fotos_por_tesela = len(e.fotos) + 4
+    hilo = threading.Thread(target=lambda: resultado.setdefault("motivo", m._vigilar_apilado(0)), daemon=True)
+    hilo.start()
+    e.pausa.iniciar()
+    comprobar(esperar(lambda: e.pausa.fase == "poner_tapa"), "con el mosaico apilando, la pausa llega a pedir la tapa")
+    n_fotos = len(e.fotos)
+    time.sleep(4.5)           # el bucle del mosaico mira la pausa cada 2 s: dos vueltas
+    comprobar(e.bucle.pausado and len(e.fotos) == n_fotos, "el mosaico no reanuda la pausa de los darks")
+    comprobar(m.fase == "pausado" and hilo.is_alive(), "la tesela espera en pausa")
+    e.pausa.tapa_puesta()
+    comprobar(esperar(lambda: e.pausa.fase == "quitar_tapa"), "darks hechos")
+    comprobar(len(e.fotos) == n_fotos, "durante los darks la tesela no suma fotos")
+    e.pausa.continuar()
+    hilo.join(15)
+    comprobar(resultado.get("motivo") == "completa", f"al quitar la tapa la tesela sigue y se completa ({resultado.get('motivo')})")
+    comprobar(e.fotos[-1][1] == "dark_60.00s_g130_b1_t9.fits", "las fotos siguientes llevan el dark nuevo")
+
+    # Una pausa del propio mosaico sí la reanuda él
+    m.fotos_por_tesela = len(e.fotos) + 2
+    resultado.clear()
+    hilo = threading.Thread(target=lambda: resultado.setdefault("motivo", m._vigilar_apilado(0)), daemon=True)
+    m._pausa.set()
+    hilo.start()
+    comprobar(esperar(lambda: e.bucle.pausado), "al pausar el mosaico se pausa el bucle")
+    m._pausa.clear()
+    hilo.join(15)
+    comprobar(resultado.get("motivo") == "completa", "al reanudar el mosaico la tesela sigue")
+    e.fin()
+
+
 def main():
     carpeta = tempfile.mkdtemp(prefix="scopepower_pausa_darks_")
     darks.CARPETA = carpeta
@@ -268,6 +319,7 @@ def main():
         prueba_cancelar_antes_de_tapar()
         prueba_cancelar_durante_darks()
         prueba_apilado_detenido()
+        prueba_mosaico_apilando()
     finally:
         shutil.rmtree(carpeta, ignore_errors=True)
     print()

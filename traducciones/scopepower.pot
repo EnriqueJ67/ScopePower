@@ -3522,10 +3522,6 @@ msgstr ""
 msgid "El plan de la noche está en marcha; páusalo o detenlo antes."
 msgstr ""
 
-#: ScopePower.py
-msgid "El plan de la noche o el mosaico llevan el apilado; páralos antes de hacer darks"
-msgstr ""
-
 #: guia.py
 msgid "El plan de la noche ya está en marcha"
 msgstr ""
@@ -4379,6 +4375,10 @@ msgstr ""
 
 #: templates/apilado.html templates/editar_foto.html templates/imagen.html
 msgid "Espejo (voltear de izquierda a derecha)"
+msgstr ""
+
+#: ScopePower.py
+msgid "Espera a que el plan o el mosaico estén apilando para hacer darks"
 msgstr ""
 
 #: ScopePower.py mosaico.py plan_sesion.py
