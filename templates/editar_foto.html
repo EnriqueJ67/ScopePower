@@ -2,6 +2,8 @@
 
 {% block title %}{{ _("Editar · {objeto}", objeto=info.objeto) }}{% endblock %}
 
+{% block clase_contenido %}ancho-completo{% endblock %}
+
 {% block content %}
 {% macro cabecera() %}
 <div class="pagina-cabecera">
@@ -445,6 +447,7 @@
 </style>
 
 <script src="{{ url_for('static', filename='js/paneles.js') }}?v={{ VERSION }}"></script>
+<script src="{{ url_for('static', filename='js/visor_ancho.js') }}?v={{ VERSION }}"></script>
 <script src="{{ url_for('static', filename='js/curvas.js') }}?v={{ VERSION }}"></script>
 <script src="{{ url_for('static', filename='js/retoque.js') }}?v={{ VERSION }}"></script>
 <script>

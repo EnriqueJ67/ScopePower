@@ -2,6 +2,8 @@
 
 {% block title %}{{ _("Editar · {objeto}", objeto=info.objeto) }}{% endblock %}
 
+{% block clase_contenido %}ancho-completo{% endblock %}
+
 {% block content %}
 <!-- Editor de día (editor_dia.py): volver a revelar el apilado de un vídeo o una foto suelta del
      Sol, la Luna o el paisaje con pocos controles, y volver a apilar el vídeo con más o menos
@@ -115,6 +117,7 @@
     </div>
 </div>
 
+<script src="{{ url_for('static', filename='js/visor_ancho.js') }}?v={{ VERSION }}"></script>
 <script>
     const NOMBRE = {{ info.nombre|tojson }};
     const AJUSTES = {{ info.ajustes|tojson }};

@@ -117,7 +117,7 @@
 {% include '_guia.html' %}
 {% endif %}
 
-<main class="contenido">
+<main class="contenido {% block clase_contenido %}{% endblock %}">
     {% if session.get('usuario') %}
     <div id="aviso-disco" class="aviso aviso-warn" hidden>
         <svg class="ico"><use href="#i-disco"/></svg>
