@@ -14,7 +14,13 @@ faros de un coche) que solo salen en esa foto.
   enciende) deja de marcarse en cuanto domina el historial.
 - clasificar_rastro(peq, rastro): avión, satélite o posible meteoro, mirando el
   brillo a lo largo del rastro (ver la función).
-- guardar_rastro(...): la foto descartada se guarda aparte (static/fotos/rastros)
+- confirmar(rastro, clase): la recta de Hough tiene que tener luz a lo largo. Con
+  la lente empañada y una nebulosa brillante (Orión, 7-dic) el borde del resplandor
+  daba rectas sin rastro: 34 fotos descartadas seguidas, siempre con el mismo ángulo.
+- poligono_banda(...) + rasterizar(...): la franja que ocupa el rastro, a lo largo
+  de toda la foto y ya alineada. El apilado quita esos píxeles de esa foto (esa
+  franja tendrá una foto menos) en vez de tirar la foto entera.
+- guardar_rastro(...): la foto con rastro se guarda aparte (static/fotos/rastros)
   con una miniatura marcada y un JSON, para revisar si alguno era un meteoro.
 """
 
@@ -51,6 +57,16 @@ FRANJA = 80                 # medio ancho de la franja enderezada (las luces de 
 SUAVIZADO = 15              # mediana a lo largo del rastro: borra las estrellas que cruza
 DESTELLOS_AVION = 3         # tramos mucho más brillantes que el resto: las luces que destellan
 IRREGULARIDAD_METEORO = 0.35   # lo que el brillo se aparta de una rampa recta, fracción del brillo medio
+# Un rastro de verdad tiene luz a lo largo de casi toda la recta que da Hough: los cuatro satélites
+# reales del 7-dic, del 86 al 150 % de su largo; las siete rectas falsas del resplandor de Orión con
+# la lente empañada, del 0 al 15 %
+CONFIRMACION = 0.5
+# Franja que se quita del apilado, en px de media resolución: lo que sobresale del ruido en el perfil
+# a través del rastro más este margen por lado (el ajuste de la recta no es perfecto y el rastro se
+# ensancha un poco en las fotos movidas). Las luces de un avión van separadas: se quita más.
+MARGEN_BANDA = 3
+MEDIO_ANCHO_MINIMO = 4
+MEDIO_ANCHO_AVION = 45
 TIPOS_RASTRO = {
     "avion": {"nombre": N_("Avión"), "icono": "✈️", "objeto": "Avión"},
     "satelite": {"nombre": N_("Satélite"), "icono": "🛰️", "objeto": "Satélite artificial"},
@@ -370,6 +386,9 @@ def clasificar_rastro(peq, rastro):
     pa, pb = float(t[ini]), float(t[fin - 1])
     rasgos["extremos"] = [int(2 * (x0 + pa * ux)), int(2 * (y0 + pa * uy)),
                           int(2 * (x0 + pb * ux)), int(2 * (y0 + pb * uy))]
+    # La recta afinada (px de la foto completa) y la franja que ocupa a través de ella
+    rasgos["recta"] = [round(2 * x0, 1), round(2 * y0, 1), round(float(ux), 5), round(float(uy), 5)]
+    rasgos["banda"] = _banda(resto[ini:fin], ruido_columna)
 
     if (len(destellos) >= DESTELLOS_AVION and regulares) or paralelas:
         return _clase("avion", rasgos)
@@ -380,6 +399,73 @@ def clasificar_rastro(peq, rastro):
 
 def _clase(tipo, rasgos):
     return dict(TIPOS_RASTRO[tipo], tipo=tipo, rasgos=rasgos)
+
+
+def _banda(resto, ruido_columna):
+    """
+    Desde dónde hasta dónde (px de media resolución, respecto a la recta afinada) hay luz del
+    rastro: mediana a lo largo del tramo encendido (sin las estrellas que cruza) y lo que pasa de
+    3 sigmas alrededor del pico más cercano a la recta. Un rastro débil puede quedar un par de
+    píxeles a un lado de la recta afinada; uno brillante tiene halo.
+    """
+    c = FRANJA
+    perfil = np.median(resto, axis=0)
+    # Ruido del perfil por diferencias entre vecinos: el fondo de la franja puede tener pendiente
+    # (una nebulosa a un lado) y la dispersión directa lo contaría como ruido y estrecharía la franja
+    lejos = np.concatenate([np.diff(perfil[:c - 20]), np.diff(perfil[c + 21:])])
+    ruido = 1.4826 * float(np.median(np.abs(lejos - np.median(lejos)))) / np.sqrt(2) + 1e-3
+    ruido = max(ruido, ruido_columna / np.sqrt(max(len(resto), 1)))
+    pico = c - 6 + int(np.argmax(perfil[c - 6:c + 7]))
+    encima = perfil > 3.0 * ruido
+    a = b = pico
+    while a - 1 >= 0 and encima[a - 1]:
+        a -= 1
+    while b + 1 < len(perfil) and encima[b + 1]:
+        b += 1
+    return [int(a - c), int(b - c)]
+
+
+def confirmar(rastro, clase):
+    """¿Hay luz a lo largo de la recta? (ver CONFIRMACION). rastro: el de detectar_rastro; clase: la de clasificar_rastro."""
+    rasgos = (clase or {}).get("rasgos") or {}
+    return rasgos.get("longitud", 0) >= CONFIRMACION * float(rastro["longitud"]) and "recta" in rasgos
+
+
+def poligono_banda(rastro, clase, ancho, alto, M=None):
+    """
+    Esquinas (4×2, px) de la franja del rastro a lo largo de toda la foto, ya movidas con la
+    matriz afín M del alineado (la de warpAffine, foto → referencia; None = sin mover). La recta se
+    alarga de borde a borde: los extremos débiles de un satélite no siempre se ven. Sin la recta
+    afinada (clasificación fallida) se usa el segmento de Hough con el ancho de un avión.
+    """
+    rasgos = (clase or {}).get("rasgos") or {}
+    if "recta" in rasgos:
+        x0, y0, ux, uy = rasgos["recta"]
+        a, b = rasgos.get("banda") or [0, 0]
+    else:
+        x1, y1, x2, y2 = (float(v) for v in rastro["segmento"])
+        largo = float(np.hypot(x2 - x1, y2 - y1)) or 1.0
+        x0, y0, ux, uy = x1, y1, (x2 - x1) / largo, (y2 - y1) / largo
+        a, b = -MEDIO_ANCHO_AVION, MEDIO_ANCHO_AVION
+    a = min(a - MARGEN_BANDA, -MEDIO_ANCHO_MINIMO)
+    b = max(b + MARGEN_BANDA, MEDIO_ANCHO_MINIMO)
+    if (clase or {}).get("tipo") == "avion":
+        a, b = min(a, -MEDIO_ANCHO_AVION), max(b, MEDIO_ANCHO_AVION)
+    nx, ny = -uy, ux
+    lejos = float(ancho + alto)
+    puntos = np.array([[x0 + s * lejos * ux + 2 * d * nx, y0 + s * lejos * uy + 2 * d * ny]
+                       for s, d in ((-1, a), (1, a), (1, b), (-1, b))], dtype=np.float64)
+    if M is not None:
+        M = np.asarray(M, dtype=np.float64)
+        puntos = puntos @ M[:, :2].T + M[:, 2]
+    return puntos
+
+
+def rasterizar(poligono, ancho, alto):
+    """Máscara (alto × ancho, bool) con True dentro de la franja."""
+    mascara = np.zeros((alto, ancho), dtype=np.uint8)
+    cv2.fillConvexPoly(mascara, np.rint(np.asarray(poligono) * 16).astype(np.int32), 1, lineType=cv2.LINE_8, shift=4)
+    return mascara.astype(bool)
 
 
 # ───────────────────────── Guardar las fotos con rastro ─────────────────────────
