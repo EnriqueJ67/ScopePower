@@ -35,7 +35,7 @@
     {{ cabecera() }}
     <!-- ─── Columna principal: la imagen, con el conmutador original / reprocesada ─── -->
     <div class="columna">
-        <div class="visor">
+        <div class="visor" data-zoom>
             <!-- Al abrir una foto ya editada, la última versión guardada (reducida); el original
                  del apilado se pide al tocar «Original» -->
             <img id="imagen" src="/galeria/editar/{{ info.nombre }}/{{ 'guardada' if info.hay_original else 'original' }}" alt="{{ info.objeto }}">
@@ -448,6 +448,7 @@
 
 <script src="{{ url_for('static', filename='js/paneles.js') }}?v={{ VERSION }}"></script>
 <script src="{{ url_for('static', filename='js/visor_ancho.js') }}?v={{ VERSION }}"></script>
+<script src="{{ url_for('static', filename='js/visor_zoom.js') }}?v={{ VERSION }}"></script>
 <script src="{{ url_for('static', filename='js/curvas.js') }}?v={{ VERSION }}"></script>
 <script src="{{ url_for('static', filename='js/retoque.js') }}?v={{ VERSION }}"></script>
 <script>
