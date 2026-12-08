@@ -25,7 +25,7 @@
 <div class="grid-2 ancha apilado-layout">
     <!-- ─── La imagen: original o revelada con los ajustes de la derecha ─── -->
     <div class="columna">
-        <div class="visor">
+        <div class="visor" data-zoom>
             <img id="imagen" src="/galeria/editar/{{ info.nombre }}/original" alt="{{ info.objeto }}">
             <div class="visor-overlay">
                 <span class="chip" id="chip-vista">{{ _("Original") }}</span>
@@ -118,6 +118,7 @@
 </div>
 
 <script src="{{ url_for('static', filename='js/visor_ancho.js') }}?v={{ VERSION }}"></script>
+<script src="{{ url_for('static', filename='js/visor_zoom.js') }}?v={{ VERSION }}"></script>
 <script>
     const NOMBRE = {{ info.nombre|tojson }};
     const AJUSTES = {{ info.ajustes|tojson }};

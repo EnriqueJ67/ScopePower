@@ -496,6 +496,10 @@ msgstr ""
 msgid "Aceptar, ya está tapado"
 msgstr ""
 
+#: static/js/visor_zoom.js
+msgid "Acercar (también con la rueda del ratón o pellizcando)"
+msgstr ""
+
 #: static/js/fotometria_solar.js
 msgid "Achatamiento vertical {a} %."
 msgstr ""
@@ -678,6 +682,10 @@ msgstr ""
 #. js
 #: templates/apilado.html
 msgid "Alargamiento"
+msgstr ""
+
+#: static/js/visor_zoom.js
+msgid "Alejar"
 msgstr ""
 
 #. js
@@ -11373,6 +11381,10 @@ msgstr ""
 
 #: templates/publico/foto.html
 msgid "Ver la foto en la galería"
+msgstr ""
+
+#: static/js/visor_zoom.js
+msgid "Ver la foto entera"
 msgstr ""
 
 #. js

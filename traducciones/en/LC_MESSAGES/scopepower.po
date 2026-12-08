@@ -498,6 +498,10 @@ msgstr "Accept every frame"
 msgid "Aceptar, ya está tapado"
 msgstr "OK, it's covered"
 
+#: static/js/visor_zoom.js
+msgid "Acercar (también con la rueda del ratón o pellizcando)"
+msgstr "Zoom in (also with the mouse wheel or by pinching)"
+
 #: static/js/fotometria_solar.js
 msgid "Achatamiento vertical {a} %."
 msgstr "Vertical flattening {a} %."
@@ -681,6 +685,10 @@ msgstr "When raising the saturation, colours that were already fairly saturated 
 #: templates/apilado.html
 msgid "Alargamiento"
 msgstr "Elongation"
+
+#: static/js/visor_zoom.js
+msgid "Alejar"
+msgstr "Zoom out"
 
 #. js
 #: guia.py
@@ -11376,6 +11384,10 @@ msgstr "See the photo"
 #: templates/publico/foto.html
 msgid "Ver la foto en la galería"
 msgstr "See the photo in the gallery"
+
+#: static/js/visor_zoom.js
+msgid "Ver la foto entera"
+msgstr "Show the whole photo"
 
 #. js
 #: templates/imagen.html
