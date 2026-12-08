@@ -3,6 +3,25 @@
 Formato: una entrada por versión, con lo nuevo, lo cambiado y lo arreglado. Las fechas son del
 día de la release. El número de versión vive en `version.py`.
 
+## 1.11.0 · 2026-12-08
+
+Menos fotos perdidas en sesiones con satélites, nebulosas brillantes o la lente empañada.
+
+- Cambiado: una foto con el rastro de un satélite o un avión ya no se tira. Se apila entera menos la franja
+  del rastro, que se deja fuera solo en esa foto (ahí el apilado tiene una foto menos; no se inventan
+  píxeles). La foto sigue apareciendo en Galería › Rastros. Para volver al descarte de antes,
+  `[Apilado] reparar_rastros = false`.
+- Arreglado: el borde brillante de una nebulosa (por ejemplo la de Orión con la lente empañada) se tomaba por
+  un rastro y se tiraba la foto. Ahora un rastro solo cuenta si la recta tiene luz a lo largo de al menos la
+  mitad de su longitud. En la sesión del 7-dic eran falsos 34 de los 47 descartes por rastro.
+- Nuevo: «Aceptar todas las fotos», en Apilado › Opciones. Para acabar una sesión cuando la calidad se
+  estropea (lente empañada, nubes finas): quita el descarte por calidad, el de luces parásitas y los filtros
+  de la foto de referencia. Solo se quedan fuera las fotos que ASTAP no resuelve o que no se pueden alinear.
+  En Datos se ve cuántas se han salvado. También en `config.ini`, `[Apilado] aceptar_todas = true`.
+- Nuevo: el botón «Darks» del apilado sale también con el mosaico y el plan de la noche en marcha, para
+  hacer darks nuevos a media sesión cuando cambia la temperatura. Antes el mosaico reanudaba la exposición a
+  los 2 s, con la tapa puesta.
+
 ## 1.10.0 · 2026-12-07
 
 Nebulosas que llenan todo el campo sin perder el fondo al quitar el gradiente.
