@@ -24,6 +24,12 @@
             <svg class="ico"><use href="#i-info"/></svg>
             <span>{{ _("Alturas entre {minima}° y {maxima}° (config.ini, sección [Alineacion]). Antes de empezar: montura encendida en la posición de inicio (horizontal, al norte) y sin apilado en marcha.", minima=conf.altura_minima|int, maxima=conf.altura_maxima|int) }}</span>
         </div>
+        <!-- Recordatorio (no bloquea): el GPS de este móvil está lejos de la ubicación guardada (ubicacion_movil.js) -->
+        <div class="aviso aviso-warn mt-2" id="aviso-gps-alineacion" hidden>
+            <svg class="ico"><use href="#i-ubicacion"/></svg>
+            <span style="flex: 1;"><span id="aviso-gps-alineacion-texto"></span>
+                <button type="button" class="btn btn-sm mt-1" id="btn-gps-alineacion" onclick="usarGPSAntesDeAlinear()">{{ _("Usar la del GPS") }}</button></span>
+        </div>
         <button type="button" id="btn-alinear" class="btn btn-primary btn-lg btn-block" onclick="lanzarAlineacion()"><svg><use href="#i-brujula"/></svg>{{ _("Empezar alineación") }}</button>
     </div>
 
@@ -124,6 +130,22 @@
 
     function cancelarAlineacion() {
         fetch("/alineacion/cancelar", { method: "POST" }).catch(console.error);
+    }
+
+    // Ubicación guardada lejos del GPS de este móvil: la alineación saldría peor. Se avisa aquí, sin bloquear.
+    document.addEventListener("posicion-gps", ev => {
+        const d = ev.detail, aviso = document.getElementById("aviso-gps-alineacion");
+        aviso.hidden = !d.km;
+        if (d.km) document.getElementById("aviso-gps-alineacion-texto").textContent =
+            _("La ubicación guardada del observatorio está a {km} km de donde estás, según el GPS de este móvil. Conviene cambiarla antes de alinear.", { km: fmtNum(d.km, d.km < 10 ? 1 : 0) });
+    });
+    function usarGPSAntesDeAlinear() {
+        const b = document.getElementById("btn-gps-alineacion");
+        b.disabled = true;
+        usarPosicionGPS().then(ok => {
+            b.disabled = false;
+            if (!ok) document.getElementById("aviso-gps-alineacion-texto").textContent = _("No se pudo guardar la ubicación del GPS.");
+        });
     }
 
     // Si ya hay una alineación en marcha al abrir la página, engancharse

@@ -812,7 +812,7 @@ a.yendo:not(nav.barra a) { animation: pulso 0.9s ease-in-out infinite; }
 .oculto-movil { display: none; }
 @media (min-width: 700px) { .oculto-movil { display: initial; } .brand .brand-sub { display: inline; } }
 /* Móvil estrecho con avisos en la cabecera (disco, reloj): sin el nombre junto al logo, para que quepan */
-@media (max-width: 420px) { .app-header:has(#chip-disco:not([hidden]), #chip-hora:not([hidden])) .brand > span:nth-of-type(2) { display: none; } }
+@media (max-width: 420px) { .app-header:has(#chip-disco:not([hidden]), #chip-hora:not([hidden]), #chip-gps:not([hidden])) .brand > span:nth-of-type(2) { display: none; } }
 
 /* ── Escritorio / tablet apaisada: barra al lateral ───────────────────────── */
 @media (min-width: 700px) {

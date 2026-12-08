@@ -5,7 +5,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: ScopePower 1.11.1\n"
+"Project-Id-Version: ScopePower 1.11.2\n"
 "Report-Msgid-Bugs-To: https://github.com/EnriqueJ67/ScopePower/issues\n"
 "POT-Creation-Date: 2026-10-15 00:00+0009\n"
 "PO-Revision-Date: 2026-10-15 00:00+0009\n"
@@ -1425,6 +1425,10 @@ msgstr ""
 #. js
 #: templates/goto.html
 msgid "Buscando la descripción del objeto..."
+msgstr ""
+
+#: static/js/ubicacion_movil.js
+msgid "Buscando la posición con el GPS del móvil ({s} s)..."
 msgstr ""
 
 #: templates/_guia.html
@@ -3055,6 +3059,10 @@ msgstr ""
 msgid "El GPS no encuentra señal: sal al aire libre y comprueba que la ubicación de Android está activada."
 msgstr ""
 
+#: static/js/ubicacion_movil.js
+msgid "El GPS no ha encontrado la posición en {min} minutos. Sin Internet el primer arranque puede tardar más: déjalo al aire libre con la pantalla encendida y vuelve a probar, o escribe la posición a mano."
+msgstr ""
+
 #: mosaico.py
 msgid "El GoTo al centro ha fallado ({motivo}); la rejilla va con el giro previsto"
 msgstr ""
@@ -3433,10 +3441,6 @@ msgstr ""
 
 #: templates/editar_foto.html
 msgid "El multiescala levanta el fondo con una ganancia local: las estrellas y los núcleos de las galaxias conservan el perfil y el color. El STF es la curva global de siempre, para comparar."
-msgstr ""
-
-#: static/js/ubicacion_movil.js
-msgid "El móvil no ha encontrado la posición a tiempo. Prueba al aire libre, con la ubicación de Android activada."
 msgstr ""
 
 #: static/js/ubicacion_movil.js
@@ -5533,6 +5537,10 @@ msgstr ""
 msgid "Guarda la foto que se ve, a resolución completa, en la galería. De noche, con el procesado y el preset de Apilado."
 msgstr ""
 
+#: static/js/ubicacion_movil.js
+msgid "Guardada"
+msgstr ""
+
 #: ScopePower.py
 msgid "Guardada en la galería como {archivo}"
 msgstr ""
@@ -6470,6 +6478,15 @@ msgstr ""
 
 #: static/js/ayuda_voz.js
 msgid "La ubicación del móvil no está disponible"
+msgstr ""
+
+#: static/js/ubicacion_movil.js
+msgid "La ubicación guardada del observatorio está a {km} de donde estás (GPS de este móvil, ±{m} m). Toca para usar la del GPS."
+msgstr ""
+
+#. js
+#: templates/alineacion.html
+msgid "La ubicación guardada del observatorio está a {km} km de donde estás, según el GPS de este móvil. Conviene cambiarla antes de alinear."
 msgstr ""
 
 #: templates/editar_foto.html
@@ -7932,8 +7949,9 @@ msgid "No se pudo grabar"
 msgstr ""
 
 #. js
-#: static/js/asistente.js templates/configuracion.html
-#: templates/editar_dia.html templates/editar_foto.html templates/luna_3d.html
+#: static/js/asistente.js static/js/ubicacion_movil.js
+#: templates/configuracion.html templates/editar_dia.html
+#: templates/editar_foto.html templates/luna_3d.html
 msgid "No se pudo guardar"
 msgstr ""
 
@@ -7947,6 +7965,15 @@ msgstr ""
 
 #: luna_3d.py
 msgid "No se pudo guardar la foto en la galería"
+msgstr ""
+
+#. js
+#: templates/alineacion.html
+msgid "No se pudo guardar la ubicación del GPS."
+msgstr ""
+
+#: static/js/ubicacion_movil.js
+msgid "No se pudo guardar la ubicación: {e}"
 msgstr ""
 
 #: ScopePower.py static/js/asistente.js
@@ -8617,10 +8644,6 @@ msgstr ""
 
 #: static/js/seguimiento.js
 msgid "Perdido"
-msgstr ""
-
-#: static/js/ubicacion_movil.js
-msgid "Pidiendo la posición al móvil (puede tardar unos segundos al aire libre)..."
 msgstr ""
 
 #: static/js/plan.js templates/apilado.html
@@ -10150,6 +10173,10 @@ msgstr ""
 msgid "Sin FITS (había poco disco)"
 msgstr ""
 
+#: static/js/ubicacion_movil.js
+msgid "Sin Internet el GPS puede tardar unos minutos en encontrar los satélites: mejor al aire libre y con la pantalla encendida. Puedes seguir usando la app mientras tanto."
+msgstr ""
+
 #. js
 #: templates/constelacion.html
 msgid "Sin Internet en el móvil para reconocer la voz."
@@ -11037,6 +11064,10 @@ msgstr ""
 msgid "Ubicación del observatorio actualizada"
 msgstr ""
 
+#: static/js/ubicacion_movil.js
+msgid "Ubicación del observatorio cambiada a la del GPS de este móvil."
+msgstr ""
+
 #: templates/configuracion.html
 msgid "Ubicación y hora"
 msgstr ""
@@ -11157,6 +11188,10 @@ msgstr ""
 
 #: templates/apilado.html
 msgid "Usar el último dark"
+msgstr ""
+
+#: templates/alineacion.html
+msgid "Usar la del GPS"
 msgstr ""
 
 #: templates/_asistente.html templates/configuracion.html
