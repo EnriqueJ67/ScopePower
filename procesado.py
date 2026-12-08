@@ -1897,7 +1897,19 @@ class CurvaFondo:
       mtf:  la función de transferencia de medios; la más brusca (con un fondo limpio, mt ~ 0.001).
     """
 
-    def __init__(self, m, sigma, fondo_objetivo=0.13, agresividad=0.7, tipo="gamma", blanco=1.0):
+    def __init__(self, m, sigma, fondo_objetivo=0.13, agresividad=0.7, tipo="gamma", blanco=1.0, fondo_curva=None):
+        """
+        fondo_curva: el brillo del cielo con el que se calcula la FORMA de la curva (lo que
+        sube la nebulosa). Si fondo_objetivo queda por debajo, la curva lleva el cielo a
+        fondo_curva y una curva de sombras (_sombras) lo baja después a fondo_objetivo sin
+        tocar lo que pasa del doble del cielo: bajar el «Brillo del fondo de cielo» oscurece
+        el cielo y deja la nebulosa. Antes la forma salía del propio fondo_objetivo y bajarlo
+        de 0,10 a 0,02 subía la gamma de 0,8 a 1,4: toda la foto se apagaba, la nebulosa con
+        ella (Alma y Corazón, 8-dic-2026; en una prueba sintética, nebulosa de 48 a 15 de 255;
+        ahora a 44). Mover el punto negro hasta el cielo en vez de esto multiplicaba su ruido
+        (con la gamma, el cielo ni bajaba). Subirlo por encima del estilo sigue aclarando todo
+        como antes. Sin fondo_curva, la curva de siempre.
+        """
         k = 4.0 - 2.5 * float(np.clip(agresividad, 0, 1))     # 0 -> 4 sigma, 1 -> 1.5 sigma
         self.c0 = max(0.0, m - k * sigma)
         # Punto blanco: con 1.0 la gamma sale muy baja (~0.2) y aplasta todo lo
@@ -1908,7 +1920,12 @@ class CurvaFondo:
         self.blanco = float(min(1.0, max(blanco, m + 20.0 * sigma, self.c0 + 1e-4)))
         self.tipo = tipo if tipo in ("gamma", "asinh", "mtf") else "gamma"
         x_med = min(max((m - self.c0) / (self.blanco - self.c0), 1e-6), 1 - 1e-6)
-        objetivo = float(np.clip(fondo_objetivo, 0.02, 0.6))
+        cielo_final = float(np.clip(fondo_objetivo, 0.02, 0.6))
+        objetivo = cielo_final
+        if fondo_curva is not None and float(fondo_curva) > cielo_final:
+            objetivo = float(np.clip(fondo_curva, 0.02, 0.6))
+        # Curva de sombras: el cielo de `objetivo` a `cielo_final`, y desde el doble del cielo nada
+        self.sombra = (objetivo, cielo_final / objetivo) if objetivo > cielo_final + 1e-6 else None
         if self.tipo == "gamma":
             self.param = float(np.log(objetivo) / np.log(x_med))
         elif self.tipo == "mtf":
@@ -1936,11 +1953,28 @@ class CurvaFondo:
             return x
         return np.where(x < t, t * np.exp(np.minimum(x, t) / t - 1.0), x).astype(np.float32)
 
-    def __call__(self, v):
+    def _sombras(self, y):
+        """
+        y -> y*rho(y): rho = q (cielo_final / cielo de la curva) hasta el cielo r, sube a 1
+        con un smoothstep entre r y 2r, y 1 desde ahí. Continua con su pendiente (en r vale q
+        a los dos lados) y creciente (rho no baja). Devuelve (g(y), g'(y)).
+        """
+        r, q = self.sombra
+        u = np.clip((y - r) / r, 0.0, 1.0)
+        s = u * u * (3.0 - 2.0 * u)
+        rho = q + (1.0 - q) * s
+        drho = np.where((y > r) & (y < 2.0 * r), (1.0 - q) * 6.0 * u * (1.0 - u) / r, 0.0)
+        return (y * rho).astype(np.float32), (rho + y * drho).astype(np.float32)
+
+    def _base(self, v):
         x = self._con_pie((np.asarray(v, dtype=np.float32) - self.c0) / (self.blanco - self.c0))
         if self.tipo == "gamma":
             return np.power(np.clip(x, 0, 1), self.param).astype(np.float32)
         return mtf(x, self.param) if self.tipo == "mtf" else asinh_norm(x, self.param)
+
+    def __call__(self, v):
+        y = self._base(v)
+        return y if self.sombra is None else self._sombras(y)[0]
 
     def derivada(self, v):
         """Pendiente dS/dv (ganancia local de la curva) en el valor lineal v."""
@@ -1955,7 +1989,21 @@ class CurvaFondo:
         else:
             a = self.param
             d = 1.0 / (np.arcsinh(1.0 / a) * np.sqrt(x * x + a * a))
-        return (d * pie / (self.blanco - self.c0)).astype(np.float32)
+        d = d * pie / (self.blanco - self.c0)
+        if self.sombra is not None:
+            d = d * self._sombras(self._base(v))[1]
+        return d.astype(np.float32)
+
+
+def fondo_curva_estilo(ajustes):
+    """
+    Brillo del cielo con el que se da forma a la curva del estirado: el del estilo
+    (Natural 0,10, Equilibrado 0,13, Intenso 0,16). Si el deslizador «Brillo del fondo de
+    cielo» queda por debajo, baja solo el cielo (ver CurvaFondo). Sin estilo conocido,
+    None: la curva de siempre, con la forma del propio fondo_objetivo.
+    """
+    estilo = ESTILOS.get(str((ajustes or {}).get("estilo", "")).lower())
+    return float(estilo["fondo_objetivo"]) if estilo else None
 
 
 def estadistica_fondo(L):
@@ -2060,6 +2108,7 @@ def estirar_multiescala(rgb, ajustes=None, escala_imagen=1.0, progreso=None, sig
     """
     aj = ajustes or {}
     fondo_objetivo = float(aj.get("fondo_objetivo", 0.13))
+    fondo_curva = fondo_curva_estilo(aj)
     agresividad = float(aj.get("agresividad", 0.7))
     compresion = float(aj.get("compresion", 0.3))
     recuperacion = float(aj.get("recuperacion", 1.0))
@@ -2079,7 +2128,7 @@ def estirar_multiescala(rgb, ajustes=None, escala_imagen=1.0, progreso=None, sig
     m, sigma_medido = estadistica_fondo(L)
     sigma = float(sigma) if sigma else sigma_medido
     blanco = float(np.percentile(L[::4, ::4], 99.82))        # el mismo blanco que el STF clásico
-    S_curva = CurvaFondo(m, sigma, fondo_objetivo, agresividad, curva, blanco=blanco)
+    S_curva = CurvaFondo(m, sigma, fondo_objetivo, agresividad, curva, blanco=blanco, fondo_curva=fondo_curva)
     avisar(0.2)
 
     B = fondo_gran_escala(L, m, sigma, escala_px)
@@ -2097,7 +2146,7 @@ def estirar_multiescala(rgb, ajustes=None, escala_imagen=1.0, progreso=None, sig
     S = S_curva(B)
     c = float(np.clip(compresion, 0, 1))
     blanco_detalle = float(S_curva.blanco ** (1.0 - c))          # entre el blanco del STF y 1.0
-    S_detalle = CurvaFondo(m, sigma, fondo_objetivo, agresividad, curva, blanco=blanco_detalle)
+    S_detalle = CurvaFondo(m, sigma, fondo_objetivo, agresividad, curva, blanco=blanco_detalle, fondo_curva=fondo_curva)
     L2 = S + recuperacion * (S_detalle(L) - S_detalle(B))
     np.clip(L2, 0, 1, out=L2)
     avisar(0.8)
@@ -2155,7 +2204,8 @@ def estirar_multiescala(rgb, ajustes=None, escala_imagen=1.0, progreso=None, sig
               S_curva.tipo, m, sigma, S_curva.c0, S_curva.blanco, blanco_detalle, S_curva.param)
     if devolver_curvas:
         return out, {"m": float(m), "sigma": float(sigma), "S_detalle": S_detalle, "S_curva": S_curva,
-                     "fondo_objetivo": fondo_objetivo, "agresividad": agresividad, "tipo": curva}
+                     "fondo_objetivo": fondo_objetivo, "fondo_curva": fondo_curva, "agresividad": agresividad,
+                     "tipo": curva}
     return out
 
 
@@ -3067,7 +3117,7 @@ def estirar_capa_estrellas(U, curvas, balance=None, intensidad=0.0, compresion=0
     compresion = float(np.clip(compresion or 0.0, 0.0, 1.0))
     if compresion > 0 and "fondo_objetivo" in curvas:
         S = CurvaFondo(float(m), curvas["sigma"], curvas["fondo_objetivo"], curvas["agresividad"], curvas["tipo"],
-                       blanco=float(S.blanco ** (1.0 - compresion)))
+                       blanco=float(S.blanco ** (1.0 - compresion)), fondo_curva=curvas.get("fondo_curva"))
     ganancia_luz = np.float32(2.0 ** (2.0 * float(np.clip(intensidad or 0.0, -1.0, 1.0))))
     Ls = np.clip(S(m + L * ganancia_luz) - float(S(m)), 0, 1)
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -3568,9 +3618,11 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
             L = np.clip(neutralizar_fondo(rgb) / 65535.0, 0, None).mean(axis=2)
             m, s = estadistica_fondo(L)
             S = CurvaFondo(m, sigma_fondo(rgb) or s, float(ajustes.get("fondo_objetivo", 0.13)),
-                           float(ajustes.get("agresividad", 0.7)), str(ajustes.get("curva", "gamma")).lower())
+                           float(ajustes.get("agresividad", 0.7)), str(ajustes.get("curva", "gamma")).lower(),
+                           fondo_curva=fondo_curva_estilo(ajustes))
             curvas = {"m": float(m), "sigma": float(s), "S_detalle": S, "S_curva": S,
                       "fondo_objetivo": float(ajustes.get("fondo_objetivo", 0.13)),
+                      "fondo_curva": fondo_curva_estilo(ajustes),
                       "agresividad": float(ajustes.get("agresividad", 0.7)), "tipo": S.tipo}
     else:
         rgbf, curvas = estirar_multiescala(rgb, ajustes, escala_imagen=escala, sigma=sigma,
