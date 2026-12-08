@@ -3,6 +3,19 @@
 Formato: una entrada por versión, con lo nuevo, lo cambiado y lo arreglado. Las fechas son del
 día de la release. El número de versión vive en `version.py`.
 
+## 1.11.1 · 2026-12-08
+
+Los mosaicos y los objetos de SIMBAD vuelven a salir anotados en la galería.
+
+- Arreglado: un mosaico no se anotaba en la galería, y en el log se repetía «ASTAP no resolvió…» cada vez
+  que se abría. ASTAP no resuelve campos de varios grados (el Alma y el Corazón en 2×3 ocupa 6,8° × 4,7°) y
+  la cabecera del mosaico traía la escala de una sola tesela. Ahora se usa la posición en el cielo que ya
+  calcula la fusión del mosaico (la misma del planetario, a 1–3 px de la de ASTAP): sale al instante y sin
+  ASTAP.
+- Arreglado: SIMBAD no añadía objetos a las anotaciones desde finales de noviembre. El CDS de Estrasburgo
+  tiene un incidente de ciberseguridad y su SIMBAD no responde; ahora se usa el espejo de Harvard cuando el
+  CDS falla. Si no responde ninguno, la galería lo vuelve a intentar más tarde en vez de quedarse sin ellos.
+
 ## 1.11.0 · 2026-12-08
 
 Menos fotos perdidas en sesiones con satélites, nebulosas brillantes o la lente empañada.
