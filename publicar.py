@@ -381,9 +381,12 @@ def _huella(nombre, ruta_jpg, ruta_fits):
 
 
 def _origen_cielo(nombre, base_local, ruta_fits):
-    """(ruta, modo) de la versión para el planetario: la de campo completo si ya está revelada, si no el JPG reducido."""
+    """
+    (ruta, modo) de la versión para el planetario: la de campo completo si ya está revelada, si no el JPG
+    reducido. Una foto retocada en el editor va siempre con su JPG (fondo_planetario.con_campo_completo).
+    """
     completa = fondo_planetario._ruta_completa(base_local, os.stat(ruta_fits), fondo_planetario.LADO_MINIATURA)
-    if os.path.isfile(completa):
+    if fondo_planetario.con_campo_completo(nombre) and os.path.isfile(completa):
         return completa, "completa"
     return fondo_planetario.miniatura(nombre), "jpg"
 
