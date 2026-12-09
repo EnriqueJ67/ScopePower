@@ -15,8 +15,10 @@
 # del JPG). La imagen que se pinta es, en cuanto está, una versión a campo completo revelada
 # aquí del FITS (zona útil entera, sin zoom, sin giro y sin la firma; completa()), reducida a
 # 1024 px y guardada en datos/planetario_fotos/; mientras se revela en segundo plano se enseña
-# el JPG de la galería reducido. Una foto retocada en el editor se enseña siempre con su JPG: el
-# revelado estándar no lleva sus ajustes (con_campo_completo()).
+# el JPG de la galería reducido. Una foto retocada en el editor no va con el revelado estándar (no
+# lleva sus ajustes): va revelada con sus propios ajustes y sin la firma (editada()), y si se guardó
+# sin firma, con su JPG tal cual. Los textos de la firma no pintan nada sobre el cielo (y salen al
+# revés si la foto tiene el norte abajo). modo_deseado() dice cuál toca.
 
 import os
 import json
@@ -146,16 +148,10 @@ def lista():
     # JPG de la galería (desfirmado) mientras se revela en segundo plano
     pendientes = []
     for h in salida:
-        if not con_campo_completo(h["nombre"]):
-            h["modo"] = "jpg"                 # retocada en el editor: su JPG, no el revelado estándar
-            continue
-        try:
-            base, __, ruta_fits, __ = rutas(h["nombre"])
-            completa_lista = os.path.isfile(_ruta_completa(base, os.stat(ruta_fits), LADO_MINIATURA))
-        except Exception:
-            completa_lista = False
-        h["modo"] = "completa" if completa_lista else "jpg"
-        if not completa_lista:
+        deseado = modo_deseado(h["nombre"])
+        lista_ya = deseado == "jpg" or ruta_preparada(h["nombre"], deseado) is not None
+        h["modo"] = deseado if lista_ya else "jpg"
+        if not lista_ya:
             pendientes.append(h["nombre"])
     if pendientes:
         preparar_completas(pendientes)
@@ -201,16 +197,85 @@ def preparar_soluciones(nombres):
     _hilo_soluciones.start()
 
 
-def con_campo_completo(nombre):
+def modo_deseado(nombre):
     """
-    ¿Se enseña la versión a campo completo (revelada aquí del FITS con el revelado estándar)? No en una
-    foto retocada en el editor: el revelado estándar no lleva sus ajustes y saldría otra foto (estrellas
-    por todas partes, la nebulosa apagada). Esa se enseña con su JPG.
+    Qué versión de la foto va sobre el cielo:
+      "completa"  la de campo completo revelada del FITS con el revelado estándar (completa()): la
+                  foto no se ha tocado en el editor.
+      "editada"   retocada en el editor y guardada con firma: revelada con sus propios ajustes y sin
+                  la firma (editada()). El revelado estándar no lleva sus ajustes y saldría otra foto.
+      "jpg"       retocada y guardada sin firma: su JPG tal cual, que ya es eso.
     """
     try:
-        return not (firma.meta_de_archivo(rutas(nombre)[1]) or {}).get("editada")
+        meta = firma.meta_de_archivo(rutas(nombre)[1]) or {}
     except Exception:
-        return True
+        return "completa"
+    if not meta.get("editada"):
+        return "completa"
+    ajustes = meta.get("ajustes") if isinstance(meta.get("ajustes"), dict) else {}
+    return "editada" if ajustes.get("firma", True) else "jpg"
+
+
+def ruta_preparada(nombre, modo, lado=LADO_MINIATURA):
+    """La ruta de la versión `modo` ("completa" o "editada") si ya está hecha, o None."""
+    try:
+        base, ruta_jpg, ruta_fits, __ = rutas(nombre)
+        if modo == "completa":
+            ruta = _ruta_completa(base, os.stat(ruta_fits), lado)
+        elif modo == "editada":
+            ruta = _ruta_editada(base, os.stat(ruta_jpg), lado)
+        else:
+            return None
+    except Exception:
+        return None
+    return ruta if os.path.isfile(ruta) else None
+
+
+def preparar(nombre, lado=LADO_MINIATURA):
+    """Hace la versión que toca (modo_deseado) si falta. Devuelve (ruta, modo); con "jpg", la miniatura."""
+    modo = modo_deseado(nombre)
+    if modo == "completa":
+        return completa(nombre, lado), modo
+    if modo == "editada":
+        return editada(nombre, lado), modo
+    return miniatura(nombre, lado), modo
+
+
+def _ruta_editada(base, st_jpg, lado):
+    return os.path.join(CARPETA_MINIATURAS, f"{os.path.basename(base)}_{st_jpg.st_mtime_ns}_{lado}_editada.jpg")
+
+
+def editada(nombre, lado=LADO_MINIATURA):
+    """
+    La foto retocada en el editor revelada otra vez del FITS con los ajustes de su JSON pero sin la
+    firma, reducida a `lado` px: el mismo encuadre que el JPG de la galería (sus esquinas en el cielo
+    valen) sin los textos ni el degradado de abajo. Unos segundos por foto (media resolución); queda en
+    datos/planetario_fotos con la fecha del JPG, así que se rehace si se vuelve a guardar.
+    """
+    import cv2
+    import editor_fotos
+    base, ruta_jpg, __, __ = rutas(nombre)
+    destino = _ruta_editada(base, os.stat(ruta_jpg), lado)
+    if os.path.isfile(destino):
+        return destino
+    ajustes = dict((firma.meta_de_archivo(ruta_jpg) or {}).get("ajustes") or {})
+    ajustes["firma"] = False
+    imagen, __ = editor_fotos.procesar_foto(nombre, ajustes)
+    h, w = imagen.shape[:2]
+    if max(h, w) > lado:
+        f = lado / float(max(h, w))
+        imagen = cv2.resize(imagen, (max(8, int(round(w * f))), max(8, int(round(h * f)))), interpolation=cv2.INTER_AREA)
+    os.makedirs(CARPETA_MINIATURAS, exist_ok=True)
+    cv2.imwrite(destino + ".tmp.jpg", imagen, [cv2.IMWRITE_JPEG_QUALITY, 84])
+    os.replace(destino + ".tmp.jpg", destino)
+    # Las de guardados anteriores de la misma foto
+    for viejo in os.listdir(CARPETA_MINIATURAS):
+        if viejo.startswith(os.path.basename(base) + "_") and viejo.endswith("_editada.jpg") and viejo != os.path.basename(destino):
+            try:
+                os.remove(os.path.join(CARPETA_MINIATURAS, viejo))
+            except OSError:
+                pass
+    return destino
 
 
 def _ruta_completa(base, st_fits, lado):
@@ -255,7 +320,7 @@ _hilo_completas = None
 
 
 def preparar_completas(nombres, lado=LADO_MINIATURA):
-    """Revela en segundo plano, de una en una, las versiones a campo completo que falten."""
+    """Prepara en segundo plano, de una en una, las versiones que falten (a campo completo o editadas sin firma)."""
     global _hilo_completas
     if _hilo_completas is not None and _hilo_completas.is_alive():
         return
@@ -266,10 +331,10 @@ def preparar_completas(nombres, lado=LADO_MINIATURA):
     def trabajo():
         for nombre in pendientes:
             try:
-                completa(nombre, lado)
-                log.info("Fondo del planetario: %s revelada a campo completo", nombre)
+                __, modo = preparar(nombre, lado)
+                log.info("Fondo del planetario: %s preparada (%s)", nombre, modo)
             except Exception as e:
-                log.warning("Fondo del planetario: no se pudo revelar %s a campo completo: %s", nombre, e)
+                log.warning("Fondo del planetario: no se pudo preparar %s: %s", nombre, e)
     _hilo_completas = threading.Thread(target=trabajo, name="planetario-completas", daemon=True)
     _hilo_completas.start()
 
