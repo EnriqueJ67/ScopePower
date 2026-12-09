@@ -49,8 +49,16 @@ comprobar(capa.enPunto(105, 30)?.nombre === "b", "donde se solapan gana la pinta
 comprobar(capa.enPunto(5, 5) === null, "fuera de todas, null");
 comprobar(capa.enPunto(500.5, 500.5) === null, "la foto que no se pintó no cuenta");
 
+// alFrente(): la foto pasa al final de la lista y, al volver a pintar, queda encima donde se solapan
+capa.alFrente("a");
+comprobar(capa.fotos().map(f => f.nombre).join("") === "bca", "alFrente() la pasa al final");
+capa.pintar({}, 400, 300);
+comprobar(capa.enPunto(105, 30)?.nombre === "a", "tras alFrente() gana donde se solapan");
+capa.alFrente("x");
+comprobar(capa.fotos().map(f => f.nombre).join("") === "bca", "alFrente() de una que no está no cambia nada");
+
 // Al refrescar la lista se reutilizan las imágenes de las fotos que ya estaban
-const imgA = capa.fotos()[0].img;
+const imgA = capa.fotos().find(f => f.nombre === "a").img;
 capa.cargar([lista[0], { nombre: "d", modo: "jpg", esquinas: lista[2].esquinas }]);
 comprobar(capa.fotos()[0].img === imgA, "reutiliza la imagen ya cargada por nombre|modo");
 comprobar(urls.length === 4 && urls[3] === "d|jpg", "solo pide la URL de la foto nueva");

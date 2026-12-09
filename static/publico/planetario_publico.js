@@ -65,6 +65,9 @@
         const fotos = (datos.fotos || []).filter(f => f && f.cielo && f.cielo.esquinas && f.ficheros && f.ficheros.cielo)
             .map(f => ({ ...f, nombre: f.id, fichero: f.ficheros.cielo, v: f.v && f.v.cielo, modo: f.cielo.modo,
                          esquinas: f.cielo.esquinas, area_deg2: f.cielo.area_deg2 }));
+        // galeria.json trae las más recientes primero; se pintan al revés, para que una foto nueva del mismo
+        // objeto quede encima de las anteriores (que suelen ser peores) y no tapada por ellas
+        fotos.reverse();
         capa.cargar(fotos);
         const n = fotos.length;
         $("fotos-cuenta").textContent = n ? ngettext("{n} foto sobre el cielo", "{n} fotos sobre el cielo", n) : _("ninguna foto con posición");
@@ -120,7 +123,7 @@
         // ── #<id>: centrar el mapa en esa foto ──
         const id = decodeURIComponent(location.hash.slice(1));
         const elegida = id && fotos.find(f => f.id === id);
-        if (elegida) centrarEn(elegida);
+        if (elegida) { capa.alFrente(elegida.id); centrarEn(elegida); }
         function centrarEn(f) {
             // Centro: media de las esquinas (RA con cuidado al cruzar 0h); campo: tres veces el lado de la foto
             const ra0 = f.esquinas[0][0];

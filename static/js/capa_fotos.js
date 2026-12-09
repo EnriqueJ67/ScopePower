@@ -14,7 +14,9 @@
 //     urlFoto   f => URL de la imagen de la foto f
 //     opacidad  () => 0–1 con que se pintan (opcional, 0,7 si no se da)
 //     alPulsar  (foto, {x, y}) => … al pulsar el lienzo sobre una foto (opcional)
-//   → { cargar(lista), pintar(vista, w, h), enPunto(x, y), fotos() }
+//   → { cargar(lista), pintar(vista, w, h), enPunto(x, y), alFrente(nombre), fotos() }
+//
+// Se pintan en el orden de la lista: la última queda encima. alFrente(nombre) la pasa al final.
 //
 // Cada foto de la lista trae nombre, modo, esquinas [[ra, dec] × 4] (en el orden (0,0), (ancho,0),
 // (ancho,alto), (0,alto) de la imagen) y, a campo completo, esquinas_completa.
@@ -92,6 +94,12 @@ export function crearCapaFotos({ lienzo, api, urlFoto, opacidad, alPulsar }) {
         return null;
     }
 
+    // Pasa la foto `nombre` al final de la lista: desde el siguiente pintar() queda encima de las demás
+    function alFrente(nombre) {
+        const i = fotos.findIndex(f => f.nombre === nombre);
+        if (i >= 0 && i < fotos.length - 1) fotos.push(fotos.splice(i, 1)[0]);
+    }
+
     if (typeof alPulsar === "function") {
         lienzo.addEventListener("click", e => {
             const r = lienzo.getBoundingClientRect();
@@ -101,5 +109,5 @@ export function crearCapaFotos({ lienzo, api, urlFoto, opacidad, alPulsar }) {
         });
     }
 
-    return { cargar, pintar, enPunto, fotos: () => fotos };
+    return { cargar, pintar, enPunto, alFrente, fotos: () => fotos };
 }
