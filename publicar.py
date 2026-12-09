@@ -382,12 +382,19 @@ def _huella(nombre, ruta_jpg, ruta_fits):
 
 def _origen_cielo(nombre, base_local, ruta_fits):
     """
-    (ruta, modo) de la versión para el planetario: la de campo completo si ya está revelada, si no el JPG
-    reducido. Una foto retocada en el editor va siempre con su JPG (fondo_planetario.con_campo_completo).
+    (ruta, modo) de la versión para el planetario (fondo_planetario.modo_deseado): la de campo completo
+    si ya está revelada; una foto retocada en el editor, revelada con sus ajustes y sin la firma (se hace
+    aquí si falta: este hilo va a prioridad baja); si no, el JPG reducido.
     """
-    completa = fondo_planetario._ruta_completa(base_local, os.stat(ruta_fits), fondo_planetario.LADO_MINIATURA)
-    if fondo_planetario.con_campo_completo(nombre) and os.path.isfile(completa):
-        return completa, "completa"
+    modo = fondo_planetario.modo_deseado(nombre)
+    ruta = fondo_planetario.ruta_preparada(nombre, modo)
+    if ruta is None and modo == "editada":
+        try:
+            ruta = fondo_planetario.editada(nombre)
+        except Exception as e:
+            log.warning("Galería pública: %s va al planetario con su JPG firmado (%s)", nombre, e)
+    if ruta is not None:
+        return ruta, modo
     return fondo_planetario.miniatura(nombre), "jpg"
 
 

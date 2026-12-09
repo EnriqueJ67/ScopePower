@@ -7011,13 +7011,11 @@ def planetario_foto(nombre):
     if 'usuario' not in session:
         return redirect(url_for('login'))
     try:
-        # La versión a campo completo si ya está revelada (?modo=jpg fuerza el JPG de la galería desfirmado)
+        # La versión que dice la lista (?v=completa o ?v=editada) si ya está hecha; ?modo=jpg, el JPG de la galería
         ruta = None
         if request.args.get("modo") != "jpg":
-            base, __, ruta_fits, __ = editor_fotos.rutas(nombre)
-            candidata = fondo_planetario._ruta_completa(base, os.stat(ruta_fits), fondo_planetario.LADO_MINIATURA)
-            if os.path.isfile(candidata):
-                ruta = candidata
+            editor_fotos.rutas(nombre)
+            ruta = fondo_planetario.ruta_preparada(nombre, "editada" if request.args.get("v") == "editada" else "completa")
         if ruta is None:
             ruta = fondo_planetario.miniatura(nombre)
     except editor_fotos.ErrorEditor as e:

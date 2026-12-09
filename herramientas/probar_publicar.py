@@ -1411,25 +1411,55 @@ def casos_dos_equipos(servidor):
 
 
 def casos_foto_editada():
-    """Una foto retocada en el editor va al planetario con su JPG, no con el revelado estándar del FITS."""
+    """
+    Una foto retocada en el editor va al planetario revelada con sus propios ajustes y sin la firma (no
+    con el revelado estándar del FITS ni con los textos); guardada sin firma, con su JPG tal cual.
+    """
     nombre = "M_31_20260929_231500.jpg"
     huella_en_cache(nombre, completa=True)
-    base, __, ruta_fits, __ = editor_fotos.rutas(nombre)
+    base, ruta_jpg, ruta_fits, __ = editor_fotos.rutas(nombre)
     ruta_json = os.path.join(FOTOS, os.path.splitext(nombre)[0] + ".json")
     original = open(ruta_json, encoding="utf-8").read()
-    try:
-        assert publicar._origen_cielo(nombre, base, ruta_fits)[1] == "completa"
+    pedidos = []
+    procesar_original = editor_fotos.procesar_foto
+
+    def procesar_falso(n, opciones, **kw):
+        pedidos.append(dict(opciones))
+        return np.full((1200, 1800, 3), 40, dtype=np.uint8), {}
+    editor_fotos.procesar_foto = procesar_falso
+
+    def con_meta(**extra):
         meta = json.loads(original)
-        meta["editada"] = True
+        meta.update(extra)
         with open(ruta_json, "w", encoding="utf-8") as f:
             json.dump(meta, f)
-        assert not fondo_planetario.con_campo_completo(nombre)
+    try:
+        assert fondo_planetario.modo_deseado(nombre) == "completa"
+        assert publicar._origen_cielo(nombre, base, ruta_fits)[1] == "completa"
+        # Retocada y guardada con firma: revelada con sus ajustes, sin firma, a 1024 px; la segunda vez, de la caché
+        con_meta(editada=True, ajustes={"estilo": "seestar", "firma": True, "zoom": 0, "intensidad_estrellas": -0.85})
+        assert fondo_planetario.modo_deseado(nombre) == "editada"
         ruta, modo = publicar._origen_cielo(nombre, base, ruta_fits)
-        assert modo == "jpg" and not ruta.endswith("_completa.jpg"), (ruta, modo)
+        assert modo == "editada" and ruta.endswith("_editada.jpg"), (ruta, modo)
+        assert len(pedidos) == 1 and pedidos[0]["firma"] is False and pedidos[0]["intensidad_estrellas"] == -0.85, pedidos
+        assert max(cv2.imread(ruta).shape[:2]) == 1024
+        assert publicar._origen_cielo(nombre, base, ruta_fits) == (ruta, "editada") and len(pedidos) == 1
+        assert fondo_planetario.ruta_preparada(nombre, "editada") == ruta
+        # Guardada sin firma: su JPG ya no lleva textos
+        con_meta(editada=True, ajustes={"estilo": "seestar", "firma": False})
+        assert fondo_planetario.modo_deseado(nombre) == "jpg"
+        ruta, modo = publicar._origen_cielo(nombre, base, ruta_fits)
+        assert modo == "jpg" and not ruta.endswith(("_completa.jpg", "_editada.jpg")), (ruta, modo)
+        # Si el revelado falla, el JPG firmado (mejor eso que nada)
+        con_meta(editada=True, ajustes={"estilo": "seestar", "firma": True})
+        os.utime(ruta_jpg)                       # otro guardado: la editada de antes ya no vale
+        editor_fotos.procesar_foto = lambda *a, **k: (_ for _ in ()).throw(editor_fotos.ErrorEditor("sin capas"))
+        assert publicar._origen_cielo(nombre, base, ruta_fits)[1] == "jpg"
     finally:
+        editor_fotos.procesar_foto = procesar_original
         with open(ruta_json, "w", encoding="utf-8") as f:
             f.write(original)
-    print("✅ foto retocada en el editor: el planetario usa su JPG aunque esté la versión a campo completo")
+    print("✅ foto retocada en el editor: el planetario la lleva con sus ajustes y sin firma (o su JPG si se guardó sin firma)")
 
 
 def servidor_php(carpeta):
