@@ -15,7 +15,8 @@
 # del JPG). La imagen que se pinta es, en cuanto está, una versión a campo completo revelada
 # aquí del FITS (zona útil entera, sin zoom, sin giro y sin la firma; completa()), reducida a
 # 1024 px y guardada en datos/planetario_fotos/; mientras se revela en segundo plano se enseña
-# el JPG de la galería reducido.
+# el JPG de la galería reducido. Una foto retocada en el editor se enseña siempre con su JPG: el
+# revelado estándar no lleva sus ajustes (con_campo_completo()).
 
 import os
 import json
@@ -145,6 +146,9 @@ def lista():
     # JPG de la galería (desfirmado) mientras se revela en segundo plano
     pendientes = []
     for h in salida:
+        if not con_campo_completo(h["nombre"]):
+            h["modo"] = "jpg"                 # retocada en el editor: su JPG, no el revelado estándar
+            continue
         try:
             base, __, ruta_fits, __ = rutas(h["nombre"])
             completa_lista = os.path.isfile(_ruta_completa(base, os.stat(ruta_fits), LADO_MINIATURA))
@@ -195,6 +199,18 @@ def preparar_soluciones(nombres):
                 break
     _hilo_soluciones = threading.Thread(target=trabajo, name="planetario-soluciones", daemon=True)
     _hilo_soluciones.start()
+
+
+def con_campo_completo(nombre):
+    """
+    ¿Se enseña la versión a campo completo (revelada aquí del FITS con el revelado estándar)? No en una
+    foto retocada en el editor: el revelado estándar no lleva sus ajustes y saldría otra foto (estrellas
+    por todas partes, la nebulosa apagada). Esa se enseña con su JPG.
+    """
+    try:
+        return not (firma.meta_de_archivo(rutas(nombre)[1]) or {}).get("editada")
+    except Exception:
+        return True
 
 
 def _ruta_completa(base, st_fits, lado):

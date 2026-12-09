@@ -1410,6 +1410,28 @@ def casos_dos_equipos(servidor):
         json_foto("Otra_20261022_140000.jpg", objeto="Otra", tipo="")
 
 
+def casos_foto_editada():
+    """Una foto retocada en el editor va al planetario con su JPG, no con el revelado estándar del FITS."""
+    nombre = "M_31_20260929_231500.jpg"
+    huella_en_cache(nombre, completa=True)
+    base, __, ruta_fits, __ = editor_fotos.rutas(nombre)
+    ruta_json = os.path.join(FOTOS, os.path.splitext(nombre)[0] + ".json")
+    original = open(ruta_json, encoding="utf-8").read()
+    try:
+        assert publicar._origen_cielo(nombre, base, ruta_fits)[1] == "completa"
+        meta = json.loads(original)
+        meta["editada"] = True
+        with open(ruta_json, "w", encoding="utf-8") as f:
+            json.dump(meta, f)
+        assert not fondo_planetario.con_campo_completo(nombre)
+        ruta, modo = publicar._origen_cielo(nombre, base, ruta_fits)
+        assert modo == "jpg" and not ruta.endswith("_completa.jpg"), (ruta, modo)
+    finally:
+        with open(ruta_json, "w", encoding="utf-8") as f:
+            f.write(original)
+    print("✅ foto retocada en el editor: el planetario usa su JPG aunque esté la versión a campo completo")
+
+
 def servidor_php(carpeta):
     """php -S con hosting/publicar.php en <carpeta>/scopepower y la galería en <carpeta>/galeria."""
     php = shutil.which("php")
@@ -1478,6 +1500,7 @@ try:
     threading.Thread(target=falso.serve_forever, daemon=True).start()
     casos(falso.endpoint, falso.raiz, falso, "servidor falso")
     casos_dos_equipos(falso)
+    casos_foto_editada()
     casos_visor()
 
     proc_php, endpoint_php = servidor_php(os.path.join(RAIZ, "php"))
