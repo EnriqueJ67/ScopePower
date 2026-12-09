@@ -511,6 +511,7 @@ window.I18N_CATALOGO = {
 "La estrella más brillante del cielo nocturno. Era clave en el calendario egipcio.":"The brightest star in the night sky. It was key to the Egyptian calendar.",
 "La exposición tiene que estar entre 0,1 y 3600 segundos.":"Exposure must be between 0.1 and 3600 seconds.",
 "La foto abarca {ancho}′ × {alto}′.":"The shot covers {ancho}′ × {alto}′.",
+"La foto aún se está subiendo a la galería pública: su enlace funcionará cuando termine. Prueba otra vez en un momento.":"The photo is still uploading to the public gallery: its link will work once it finishes. Try again in a moment.",
 "La ganancia tiene que ser un número entero, o déjala vacía.":"Gain must be a whole number, or leave it empty.",
 "La latitud va de −90 a 90 y la longitud de −180 a 180.":"Latitude goes from −90 to 90 and longitude from −180 to 180.",
 "La montura NO está aparcada en el cero de los motores: si la apagas, al encenderla apuntará desviada.":"The mount is NOT parked at the motors' zero: if you turn it off, it will point off when turned on again.",

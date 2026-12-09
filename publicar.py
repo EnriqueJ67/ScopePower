@@ -40,6 +40,12 @@
 # o de la cabecera del FITS), y las del Sol y la Luna, que no las necesitan; las de tipo Paisaje,
 # nunca. El endpoint exige lo mismo (un freno a fotos que no salen de ScopePower, no un filtro de
 # contenido), así que la app avisa al marcar en vez de encolarla y fallar.
+#
+# Varios equipos con el mismo nombre y la misma clave (el del campo y el de casa): cada uno sube y
+# retira solo sus fotos. Antes de planificar se lee el galeria.json público; las fotos que trae y que
+# este equipo no ha subido nunca («ajenas») se mantienen en el índice que sube, y solo se borran
+# ficheros de las fotos que ha subido este equipo («propias», en datos/publicar.json). Sin red para
+# leer el índice se usa el último leído.
 
 import os
 import re
@@ -86,6 +92,9 @@ TIMEOUT = (15, 180)                           # conexión, lectura
 TROZO = 1_000_000                             # bytes por envío: por debajo del límite de 2 MB que traen PHP y muchos hostings
 ESPERAS_REINTENTO = (30, 60, 120, 300, 900)   # tras cada fallo del hosting, en segundos
 ESPERA_SIN_RED = 60
+TIMEOUT_INDICE = (5, 20)                      # leer el galeria.json público antes de planificar
+# Lo que sube cada foto a la carpeta del propietario: <id> + uno de estos sufijos (el más largo primero)
+SUFIJOS_FOTO = ("_anotaciones.json", "_cielo.jpg", "_mini.jpg", ".jpg", ".json")
 INTERVALO_REVISION = 15 * 60
 IDIOMAS_VALIDOS = ("es", "en")
 # Lo que el endpoint admite en _comun/ (hosting/publicar.php): nada de código ejecutable
@@ -687,16 +696,60 @@ def _guardar_estado(estado):
         ESTADO["ultimo_ok"], ESTADO["ultimo_error"] = estado.get("ultimo_ok", ""), estado.get("ultimo_error", "")
 
 
+def _id_de_ruta(ruta, nombre):
+    """El id de la foto a la que pertenece <nombre>/<id><sufijo> (None si no es de una foto)."""
+    if not ruta.startswith(nombre + "/"):
+        return None
+    f = ruta[len(nombre) + 1:]
+    if "/" in f or f == "galeria.json":
+        return None
+    for sufijo in SUFIJOS_FOTO:
+        if f.endswith(sufijo):
+            return f[:-len(sufijo)]
+    return None
+
+
+def _indice_remoto(cfg):
+    """
+    El galeria.json que hay ahora en la galería pública: dict con 'fotos' (vacía si aún no hay índice)
+    o None si no se puede leer (sin red, hosting caído). Se lee por la dirección pública, como el visor.
+    """
+    url = url_publica(cfg)
+    if not url:
+        return None
+    try:
+        r = requests.get(url + "galeria.json", params={"t": int(time.time())}, headers={"User-Agent": AGENTE},
+                         timeout=TIMEOUT_INDICE)
+    except requests.RequestException as e:
+        log.debug("Galería pública: no se pudo leer el índice publicado (%s)", e)
+        return None
+    if r.status_code == 404:
+        return {"fotos": []}
+    try:
+        d = r.json() if r.ok else None
+    except ValueError:
+        d = None
+    if not isinstance(d, dict) or not isinstance(d.get("fotos"), list):
+        log.debug("Galería pública: el índice publicado no se puede leer (código %s)", r.status_code)
+        return None
+    return d
+
+
 def planificar(estado, cfg=None):
     """
     Regenera la copia pública (derivadas, JSON, índice, visor) y deja en estado["cola"] las
     operaciones que faltan para que el hosting sea igual: subidas en orden (fotos, visor, comunes),
     el índice galeria.json el último y los borrados después. Devuelve el índice.
+
+    Las fotos que otro equipo con el mismo nombre ha subido (están en el galeria.json publicado y
+    este equipo no las ha subido nunca) siguen en el índice y sus ficheros no se borran.
     """
     cfg = cfg or leer_config()
     nombre = cfg["nombre"]
     salida = os.path.join(CARPETA_SALIDA, nombre)
     os.makedirs(salida, exist_ok=True)
+    # Lo que ha subido este equipo; con un estado de antes de llevar la cuenta, las fotos que ya preparó
+    propias = set(estado["propias"]) if isinstance(estado.get("propias"), list) else set(estado.get("derivadas") or {})
     deseado = []                        # [(ruta remota relativa a galeria/, ruta local, grupo)]
     if os.path.isfile(RUTA_HTACCESS) and not _sin_permiso_comun:
         deseado.append((".htaccess", RUTA_HTACCESS, "htaccess"))
@@ -726,6 +779,24 @@ def planificar(estado, cfg=None):
                     os.remove(os.path.join(salida, base + sufijo))
                 except OSError:
                     pass
+
+    # Las fotos de otro equipo con el mismo nombre: las del índice publicado que este equipo no ha subido
+    remoto = estado.setdefault("remoto", {})
+    publicado = _indice_remoto(cfg)
+    if publicado is not None:
+        estado["ajenas"] = [f for f in publicado["fotos"] if isinstance(f, dict) and isinstance(f.get("id"), str)
+                            and f["id"] not in propias and f["id"] not in vigentes]
+        estado["sol_ajeno"] = publicado.get("sol") if isinstance(publicado.get("sol"), dict) else None
+        estado["en_hosting"] = [f["id"] for f in publicado["fotos"] if isinstance(f, dict) and isinstance(f.get("id"), str)]
+    ajenas = [f for f in estado.get("ajenas") or [] if f["id"] not in vigentes and f["id"] not in propias]
+    ids_ajenos = {f["id"] for f in ajenas}
+    if ajenas:
+        log.info("Galería pública: %d foto(s) de otro equipo con el mismo nombre se mantienen", len(ajenas))
+    # Propias: las de ahora y las retiradas que aún tienen ficheros en el hosting (hay que borrarlos)
+    ids_en_remoto = {_id_de_ruta(r, nombre) for r in remoto} - {None}
+    propias = vigentes | ((propias - ids_ajenos) & ids_en_remoto)
+    estado["propias"] = sorted(propias)
+    fotos = fotos + ajenas
     fotos.sort(key=lambda f: f.get("fecha_iso") or "", reverse=True)
 
     # Lo común (páginas del visor incluidas) solo lo sube el dueño del hosting; a los demás el endpoint les dice que no
@@ -740,11 +811,12 @@ def planificar(estado, cfg=None):
               "nombre": nombre, "idiomas": cfg["idiomas"], "observador": observador_publico(cfg),
               "planetario": os.path.isfile(os.path.join(CARPETA_PLANTILLAS, "planetario.html")),
               "contacto": str(estado.get("contacto") or ""), "sol": sol_publico(marcadas), "fotos": fotos}
+    if indice["sol"] is None and any(f.get("tipo") == "Sol" for f in ajenas):
+        indice["sol"] = estado.get("sol_ajeno")      # las gráficas del Sol del otro equipo
     ruta_indice = os.path.join(salida, "galeria.json")
     _escribir_json(ruta_indice, indice)
     deseado.append((f"{nombre}/galeria.json", ruta_indice, "indice"))
 
-    remoto = estado.setdefault("remoto", {})
     orden = {"htaccess": 0, "foto": 1, "comun": 2, "indice": 3}
     subir = []
     rutas_deseadas = set()
@@ -754,8 +826,15 @@ def planificar(estado, cfg=None):
         rutas_deseadas.add(ruta)
         sha = _sha256(local)
         if remoto.get(ruta) != sha:
-            subir.append({"op": "subir", "ruta": ruta, "local": local, "sha256": sha, "bytes": os.path.getsize(local), "intentos": 0})
-    borrar = [{"op": "borrar", "ruta": r, "intentos": 0} for r in sorted(remoto) if r.startswith(nombre + "/") and r not in rutas_deseadas]
+            op = {"op": "subir", "ruta": ruta, "local": local, "sha256": sha, "bytes": os.path.getsize(local), "intentos": 0}
+            if grupo == "indice":
+                op["ids"] = [f["id"] for f in fotos]     # lo que estará en el hosting cuando suba
+            subir.append(op)
+
+    # Solo se borra lo de las fotos propias: lo que no lo es puede ser de otro equipo que aún está
+    # subiendo y no ha llegado a su galeria.json; lo retira ese equipo
+    borrar = [{"op": "borrar", "ruta": r, "intentos": 0} for r in sorted(remoto)
+              if r.startswith(nombre + "/") and r not in rutas_deseadas and _id_de_ruta(r, nombre) in propias]
     estado["cola"] = subir + borrar
     with _lock:
         ESTADO["fotos"] = len(fotos)
@@ -1031,6 +1110,8 @@ def _vaciar(cli, estado):
         _con_red()
         if op["op"] == "subir":
             estado["remoto"][op["ruta"]] = op["sha256"]
+            if "ids" in op:                  # el índice: desde ahora el hosting tiene la página de cada una de esas fotos
+                estado["en_hosting"] = op["ids"]
             if op["ruta"].startswith("_comun/"):
                 faltan = [r for r in estado["cola"][1:] if r["ruta"].startswith("_comun/")]
                 if not faltan:
@@ -1092,8 +1173,9 @@ def estado():
     cfg = leer_config()
     with _lock:
         d = dict(ESTADO)
+    publicado = _leer_estado()
     d.update({"configurado": cfg["configurado"], "url": url_publica(cfg), "nombre": cfg["nombre"], "falta": por_que_no(cfg),
-              "vista_previa": bool(_leer_estado().get("vista_previa"))})
+              "vista_previa": bool(publicado.get("vista_previa")), "en_hosting": publicado.get("en_hosting")})
     return d
 
 
