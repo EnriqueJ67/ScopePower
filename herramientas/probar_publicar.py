@@ -20,6 +20,9 @@
 #      galeria.json con claves de más, un tipo inventado, 1001 fotos o una foto sin coordenadas
 #      que no sea del Sol ni la Luna, 422; las páginas aparecen en la carpeta del nombre al
 #      registrarlo y con cada galeria.json. La app no deja marcar una foto que el endpoint rechazaría.
+#      Dos equipos con el mismo nombre y clave (campo y casa): cada uno sube y retira solo sus fotos,
+#      el índice lleva las de los dos (leyendo el galeria.json público) y la app sabe qué fotos tienen
+#      ya su página en el hosting (en_hosting) para no dar un enlace que todavía da 404.
 #   3. Si hay `php` en el PATH, lo mismo contra hosting/publicar.php de verdad con el servidor
 #      de PHP (`php -S`); si no, se avisa y se salta (en GitHub no hay PHP).
 #
@@ -95,9 +98,10 @@ publicar.CARPETA_ATLAS = os.path.join(RAIZ, "sin_atlas")
 publicar.ESPERAS_REINTENTO = (0.3,)
 publicar.ESPERA_SIN_RED = 0.3
 publicar.TIMEOUT = (5, 30)
+publicar.TIMEOUT_INDICE = (1, 5)                 # url_base de serie no contesta: que no espere
 publicar.clave = lambda: CONFIG["clave"]
 
-CONFIG = {"endpoint": "", "clave": CLAVE, "coordenadas": "redondeadas", "nombre": ""}
+CONFIG = {"endpoint": "", "clave": CLAVE, "coordenadas": "redondeadas", "nombre": "", "url_base": "http://127.0.0.1:1"}
 SEMILLA = [10]                                   # cada tanda reescribe M 31 con un contenido distinto
 _leer_config_original = publicar.leer_config
 
@@ -106,7 +110,7 @@ def config_prueba(ruta="config.ini"):
     ini = os.path.join(RAIZ, "config.ini")
     with open(ini, "w") as f:            # la codificación del sistema, como config.ini de la app
         f.write(f"[Observatorio]\nlatitud_observatorio = {LAT}\nlongitud_observatorio = {LON}\nautor = Enrique Jiménez\n"
-                f"[Publicar]\nactivado = true\nurl_base = http://127.0.0.1:1\nendpoint = {CONFIG['endpoint']}\nnombre = {CONFIG['nombre']}\n"
+                f"[Publicar]\nactivado = true\nurl_base = {CONFIG['url_base']}\nendpoint = {CONFIG['endpoint']}\nnombre = {CONFIG['nombre']}\n"
                 f"coordenadas = {CONFIG['coordenadas']}\nlado_foto = 1600\nlado_mini = 480\n")
     return _leer_config_original(ini)
 
@@ -356,6 +360,22 @@ class ManejadorFalso(BaseHTTPRequestHandler):
             elif nombre:
                 campos[nombre] = datos.decode("utf-8")
         return campos, fichero
+
+    def do_GET(self):
+        """La galería pública (lo que lee el visor y publicar.py antes de planificar): <raiz>/<ruta> bajo /galeria/."""
+        ruta = urllib.parse.urlparse(self.path).path
+        local = os.path.join(self.server.raiz, *ruta[len("/galeria/"):].split("/")) if ruta.startswith("/galeria/") else ""
+        if ".." in ruta or not os.path.isfile(local):
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        with open(local, "rb") as f:
+            cuerpo = f.read()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(cuerpo)))
+        self.end_headers()
+        self.wfile.write(cuerpo)
 
     def do_POST(self):
         s = self.server
@@ -1298,6 +1318,98 @@ def casos_vista_previa(endpoint, raiz_servidor):
           "imagen de la galería en index.html, y fuera las de fotos retiradas")
 
 
+def poner_publicada(foto, publicada):
+    """Cambia la marca en el JSON de la foto sin pasar por publicar.marcar (que pone la cola en marcha)."""
+    ruta = os.path.join(FOTOS, os.path.splitext(foto)[0] + ".json")
+    meta = leer_json(ruta) if os.path.isfile(ruta) else {}
+    meta["publicada"] = publicada
+    with open(ruta, "w", encoding="utf-8") as f:
+        json.dump(meta, f)
+
+
+def cambiar_de_equipo(guardado=None):
+    """Simula otro equipo con el mismo nombre y clave: su propio datos/publicar.json (o uno nuevo) y su copia."""
+    assert publicar.esperar(30)
+    for r in (publicar.RUTA_ESTADO, publicar.CARPETA_SALIDA):
+        if os.path.isdir(r):
+            shutil.rmtree(r, ignore_errors=True)
+        elif os.path.isfile(r):
+            os.remove(r)
+    if guardado is not None:
+        with open(publicar.RUTA_ESTADO, "w", encoding="utf-8") as f:
+            json.dump(guardado, f)
+    with publicar._lock:
+        publicar._verificar_remoto = True
+
+
+def casos_dos_equipos(servidor):
+    """
+    El equipo del campo y el de casa publican con el mismo nombre y clave: cada uno sube y retira solo
+    sus fotos, el índice lleva las de los dos y el enlace de una foto solo se da cuando ya está en el hosting.
+    """
+    CONFIG["endpoint"], CONFIG["url_base"] = servidor.endpoint, servidor.endpoint.split("/scopepower/")[0]
+    try:
+        reiniciar(servidor.raiz)
+        for foto in ("M_31_20260929_231500.jpg", "Sol_20261022_120000.jpg", "Otra_20261022_140000.jpg"):
+            poner_publicada(foto, False)
+        # Campo: publica M 31 y el Sol
+        poner_publicada("M_31_20260929_231500.jpg", True)
+        poner_publicada("Sol_20261022_120000.jpg", True)
+        publicar.sincronizar(verificar=True)
+        sincronizado()
+        assert sorted(publicar.estado()["en_hosting"]) == ["M_31_20260929_231500", "Sol_20261022_120000"], publicar.estado()
+        campo = publicar._leer_estado()
+        assert set(campo["propias"]) == {"M_31_20260929_231500", "Sol_20261022_120000"}, campo["propias"]
+
+        # Casa: instalación nueva, solo con «Otra» marcada. No borra nada del campo y el índice lleva las tres
+        poner_publicada("M_31_20260929_231500.jpg", False)
+        poner_publicada("Sol_20261022_120000.jpg", False)
+        poner_publicada("Otra_20261022_140000.jpg", True)
+        json_foto("Otra_20261022_140000.jpg", objeto="Otra", tipo="Galaxia", publicada=True)
+        cambiar_de_equipo()
+        publicar.sincronizar(verificar=True)
+        sincronizado()
+        remoto = ficheros_de(servidor.raiz)
+        for base in ("M_31_20260929_231500", "Sol_20261022_120000", "Otra_20261022_140000"):
+            assert f"{NOMBRE}/{base}.jpg" in remoto and f"{NOMBRE}/{base}.json" in remoto, (base, sorted(remoto))
+        indice = leer_json(remoto[f"{NOMBRE}/galeria.json"])
+        assert {f["id"] for f in indice["fotos"]} == {"M_31_20260929_231500", "Sol_20261022_120000", "Otra_20261022_140000"}, indice["fotos"]
+        assert indice["sol"] and indice["sol"]["wolf"], "las gráficas del Sol del campo siguen"
+        assert not any(a == "borrar" for a, __ in servidor.registro), servidor.registro
+        assert "Otra_20261022_140000" in publicar.estado()["en_hosting"]
+        casa = publicar._leer_estado()
+        assert casa["propias"] == ["Otra_20261022_140000"], casa["propias"]
+        print("✅ dos equipos: el de casa publica sin borrar las fotos del campo y el índice lleva las de los dos")
+
+        # Casa retira la suya: se va solo esa
+        poner_publicada("Otra_20261022_140000.jpg", False)
+        publicar.sincronizar()
+        sincronizado()
+        remoto = ficheros_de(servidor.raiz)
+        assert f"{NOMBRE}/Otra_20261022_140000.jpg" not in remoto and f"{NOMBRE}/M_31_20260929_231500.jpg" in remoto, sorted(remoto)
+        indice = leer_json(remoto[f"{NOMBRE}/galeria.json"])
+        assert {f["id"] for f in indice["fotos"]} == {"M_31_20260929_231500", "Sol_20261022_120000"}, indice["fotos"]
+
+        # Campo vuelve (con su estado) y retira el Sol: se borra lo suyo y M 31 sigue
+        poner_publicada("M_31_20260929_231500.jpg", True)
+        cambiar_de_equipo(campo)
+        publicar.sincronizar(verificar=True)
+        sincronizado()
+        servidor.registro.clear()
+        poner_publicada("Sol_20261022_120000.jpg", False)
+        publicar.sincronizar()
+        sincronizado()
+        remoto = ficheros_de(servidor.raiz)
+        assert f"{NOMBRE}/Sol_20261022_120000.jpg" not in remoto and f"{NOMBRE}/M_31_20260929_231500.jpg" in remoto, sorted(remoto)
+        assert [f["id"] for f in leer_json(remoto[f"{NOMBRE}/galeria.json"])["fotos"]] == ["M_31_20260929_231500"]
+        assert publicar.estado()["en_hosting"] == ["M_31_20260929_231500"], publicar.estado()
+        print("✅ dos equipos: cada uno retira solo sus fotos; en_hosting dice qué fotos tienen ya su página")
+    finally:
+        CONFIG["url_base"] = "http://127.0.0.1:1"
+        poner_publicada("M_31_20260929_231500.jpg", False)
+        json_foto("Otra_20261022_140000.jpg", objeto="Otra", tipo="")
+
+
 def servidor_php(carpeta):
     """php -S con hosting/publicar.php en <carpeta>/scopepower y la galería en <carpeta>/galeria."""
     php = shutil.which("php")
@@ -1365,6 +1477,7 @@ try:
     falso = ServidorFalso(os.path.join(RAIZ, "hosting_falso"))
     threading.Thread(target=falso.serve_forever, daemon=True).start()
     casos(falso.endpoint, falso.raiz, falso, "servidor falso")
+    casos_dos_equipos(falso)
     casos_visor()
 
     proc_php, endpoint_php = servidor_php(os.path.join(RAIZ, "php"))

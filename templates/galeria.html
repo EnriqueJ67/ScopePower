@@ -193,7 +193,7 @@
     <!-- Galería pública: publicar o retirar esta foto y, si está publicada, su enlace en el hosting -->
     <div class="lightbox-publico" onclick="event.stopPropagation()">
     <button id="lightbox-publicar" class="btn btn-secondary" onclick="event.stopPropagation(); publicarFoto(this.dataset.nombre, this)"><svg><use href="#i-publicar"/></svg><span>{{ _("Publicar") }}</span></button>
-    <button id="lightbox-enlace" class="btn btn-secondary" onclick="event.stopPropagation(); compartirEnlacePublico(enlaceFotoPublica(this.dataset.id))" style="display: none;" title="{{ _('Copiar o compartir el enlace de esta foto en la galería pública') }}"><svg><use href="#i-compartir"/></svg>{{ _("Enlace público") }}</button>
+    <button id="lightbox-enlace" class="btn btn-secondary" onclick="event.stopPropagation(); compartirFotoPublica(this.dataset.id)" style="display: none;" title="{{ _('Copiar o compartir el enlace de esta foto en la galería pública') }}"><svg><use href="#i-compartir"/></svg>{{ _("Enlace público") }}</button>
     </div>
     <a id="lightbox-editar" class="btn btn-secondary" href="#" onclick="event.stopPropagation()" style="display: none;"><svg><use href="#i-ajustes"/></svg>{{ _("Editar") }}</a>
     <!-- Apilados y fotogramas que salen de un vídeo que sigue en el mini PC: abrir el vídeo en el visor -->
@@ -749,6 +749,7 @@
     }
     // La píldora de la cabecera: qué queda por subir, sin red, clave rechazada o todo al día
     function pintarEstadoPublicar(e) {
+        if ("en_hosting" in e) PUBLICAR.en_hosting = e.en_hosting;
         const chip = document.getElementById("publicar-estado");
         if (!chip) return false;
         chip.className = "chip";
@@ -782,6 +783,16 @@
     // hosting las escribe (publicar.php 4); si no, la galería con la foto abierta
     function enlaceFotoPublica(id) {
         return PUBLICAR.vista_previa ? PUBLICAR.url + "f/" + encodeURIComponent(id) + ".html" : PUBLICAR.url + "#" + id;
+    }
+    // Hasta que el hosting tiene la foto en su galeria.json, su enlace da 404: se avisa en vez de compartirlo.
+    // en_hosting es null con un estado de antes de llevar la cuenta: entonces se comparte como siempre.
+    function compartirFotoPublica(id) {
+        if (Array.isArray(PUBLICAR.en_hosting) && !PUBLICAR.en_hosting.includes(id)) {
+            alert(_("La foto aún se está subiendo a la galería pública: su enlace funcionará cuando termine. Prueba otra vez en un momento."));
+            vigilarPublicar();
+            return;
+        }
+        compartirEnlacePublico(enlaceFotoPublica(id));
     }
     // El enlace de la galería pública (o de una foto): menú nativo del móvil si lo hay, si no al portapapeles
     async function compartirEnlacePublico(url) {
