@@ -1273,6 +1273,10 @@ msgstr "Azimuth:"
 msgid "Añadir a la lista del plan de la noche (pantalla Apilado)"
 msgstr "Add to the night plan list (Stacking screen)"
 
+#: templates/planetario.html
+msgid "Añadir a la lista del plan de la noche (pantalla Apilado), con este centro y el giro de ahora"
+msgstr "Add to the night plan list (Stacking screen), with this center and the current rotation"
+
 #. js
 #: templates/esta_noche.html templates/planetario.html
 msgid "Añadir al plan"

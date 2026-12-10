@@ -1271,6 +1271,10 @@ msgstr ""
 msgid "Añadir a la lista del plan de la noche (pantalla Apilado)"
 msgstr ""
 
+#: templates/planetario.html
+msgid "Añadir a la lista del plan de la noche (pantalla Apilado), con este centro y el giro de ahora"
+msgstr ""
+
 #. js
 #: templates/esta_noche.html templates/planetario.html
 msgid "Añadir al plan"
