@@ -608,6 +608,10 @@ msgstr "It's at {actual} now. Empty = leave it alone."
 msgid "Ahora toca solo los tornillos de altura y acimut de la montura siguiendo el paso siguiente. No muevas el telescopio con el pad ni con un GoTo."
 msgstr "Now touch only the mount's altitude and azimuth bolts, following the next step. Do not move the telescope with the pad or a GoTo."
 
+#: static/js/altura_noche.js
+msgid "Ahora {alt}°"
+msgstr "Now {alt}°"
+
 #: templates/seguimiento.html
 #, python-format
 msgid "Ajusta la exposición (no la ganancia) para que el pico del objeto seguido quede en torno al 70 % de la escala, entre {min} y {max} ms"
@@ -788,6 +792,10 @@ msgstr "Altitude:"
 #: templates/seguimiento.html
 msgid "Altura"
 msgstr "Altitude"
+
+#: static/js/altura_noche.js
+msgid "Altura del objeto a lo largo de la noche"
+msgstr "Altitude of the object through the night"
 
 #: templates/apilado.html
 msgid "Altura mínima (°)"
@@ -12381,6 +12389,10 @@ msgstr "no centering in daytime (no stars to solve)"
 msgid "de noche"
 msgstr "at night"
 
+#: static/js/altura_noche.js
+msgid "de noche, máximo {max}° a las {hora}"
+msgstr "at night, highest {max}° at {hora}"
+
 #: alineacion.py
 msgid "demasiado cerca del polo"
 msgstr "too close to the pole"
@@ -13359,6 +13371,10 @@ msgstr "brighter"
 #: templates/imagen.html
 msgid "más oscura"
 msgstr "darker"
+
+#: static/js/altura_noche.js
+msgid "máximo {max}° a las {hora}"
+msgstr "highest {max}° at {hora}"
 
 #. js
 #: templates/apilado.html

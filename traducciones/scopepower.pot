@@ -606,6 +606,10 @@ msgstr ""
 msgid "Ahora toca solo los tornillos de altura y acimut de la montura siguiendo el paso siguiente. No muevas el telescopio con el pad ni con un GoTo."
 msgstr ""
 
+#: static/js/altura_noche.js
+msgid "Ahora {alt}°"
+msgstr ""
+
 #: templates/seguimiento.html
 #, python-format
 msgid "Ajusta la exposición (no la ganancia) para que el pico del objeto seguido quede en torno al 70 % de la escala, entre {min} y {max} ms"
@@ -785,6 +789,10 @@ msgstr ""
 #: static/js/puesta_estacion.js templates/_puesta_estacion.html
 #: templates/seguimiento.html
 msgid "Altura"
+msgstr ""
+
+#: static/js/altura_noche.js
+msgid "Altura del objeto a lo largo de la noche"
 msgstr ""
 
 #: templates/apilado.html
@@ -12379,6 +12387,10 @@ msgstr ""
 msgid "de noche"
 msgstr ""
 
+#: static/js/altura_noche.js
+msgid "de noche, máximo {max}° a las {hora}"
+msgstr ""
+
 #: alineacion.py
 msgid "demasiado cerca del polo"
 msgstr ""
@@ -13356,6 +13368,10 @@ msgstr ""
 #. js
 #: templates/imagen.html
 msgid "más oscura"
+msgstr ""
+
+#: static/js/altura_noche.js
+msgid "máximo {max}° a las {hora}"
 msgstr ""
 
 #. js

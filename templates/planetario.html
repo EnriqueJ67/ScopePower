@@ -140,6 +140,7 @@
                 <div class="panel-nombre" id="p-nombre"></div>
                 <div class="panel-datos texto-2" id="p-datos"></div>
                 <div class="panel-datos" id="p-encuadre" hidden></div>
+                <div class="caja-altura" id="p-altura"></div>
             </div>
             <button type="button" class="btn btn-icono" id="btn-cerrar" title="{{ _('Cerrar') }}"><svg><use href="#i-cerrar"/></svg></button>
         </div>
@@ -159,6 +160,7 @@
         <div class="texto-2" id="ficha-datos" style="font-size: 13.5px; margin-top: 8px;"></div>
         <p class="modal-texto" id="ficha-desc"></p>
         <div id="ficha-visib" style="font-weight: 600; font-size: 13.5px;"></div>
+        <div class="caja-altura" id="ficha-altura"></div>
         <div class="texto-3" id="ficha-coords" style="font-size: 13px; margin-top: 4px;"></div>
         <div class="modal-acciones">
             <button type="button" class="btn btn-primary" id="ficha-ir"><svg><use href="#i-goto"/></svg><span id="ficha-ir-texto">{{ _("Ir y centrar") }}</span></button>
@@ -254,6 +256,20 @@
     .capa-contornos .sel polygon { fill: rgba(255, 220, 140, 0.06); stroke: #ffdc8c; stroke-width: 1.6; stroke-dasharray: none; }
     .capa-contornos text { fill: #ffdc8c; font-size: 11px; font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 3px; }
     .encaje-ok { color: var(--ok); }
+    /* Altura a lo largo de la noche (static/js/altura_noche.js) */
+    .caja-altura { margin-top: 8px; }
+    .caja-altura:empty { display: none; }
+    .grafico-altura { width: 100%; height: auto; display: block; border-radius: 6px; background: rgba(255, 255, 255, 0.03); }
+    .grafico-altura .ga-rejilla { stroke: rgba(255, 255, 255, 0.10); stroke-width: 0.6; }
+    .grafico-altura .ga-horizonte { stroke: rgba(255, 255, 255, 0.35); stroke-width: 0.8; }
+    .grafico-altura .ga-minima { stroke: var(--warn); stroke-width: 0.8; stroke-dasharray: 3 3; opacity: 0.8; }
+    .grafico-altura .ga-eje { fill: var(--text-3); font-size: 8.5px; }
+    .grafico-altura .ga-titulo { fill: var(--text-2); font-size: 9.5px; font-weight: 600; }
+    .grafico-altura .ga-curva { fill: none; stroke: #fff; stroke-width: 2; stroke-linejoin: round; }
+    .grafico-altura .ga-curva.baja { stroke: rgba(255, 255, 255, 0.35); stroke-width: 1.3; }
+    .grafico-altura .ga-ahora { stroke: rgba(255, 255, 255, 0.55); stroke-width: 0.8; stroke-dasharray: 2 2; }
+    .grafico-altura .ga-punto-ahora { fill: var(--ok); stroke: #000; stroke-width: 1; }
+    .grafico-altura .ga-max { fill: #fff; stroke: #000; stroke-width: 1; }
     .encaje-no { color: var(--warn); }
     @media (min-width: 700px) { .panel-mosaico { left: 8px; right: auto; width: 320px; } }
     .ma-form { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; font-size: 13.5px; margin-top: 8px; }
@@ -271,6 +287,7 @@
     // Lo que comparte con el visor público de la galería: catálogos, opciones, vista inicial y la capa de fotos
     import { catalogosDesdeGlobales, OPCIONES_VISTA, vistaInicial } from "{{ url_for('static', filename='js/atlas_catalogos.js') }}";
     import { crearCapaFotos } from "{{ url_for('static', filename='js/capa_fotos.js') }}";
+    import { graficoAltura } from "{{ url_for('static', filename='js/altura_noche.js') }}";
 
     const $ = id => document.getElementById(id);
     const estadoEl = $("estado");
@@ -577,6 +594,7 @@
         }
         $("p-datos").innerHTML = html;
         pintarEncaje(t);
+        pintarAltura($("p-altura"), c, t.name);
         $("btn-ir").disabled = !c;
         $("btn-centrar-mapa").disabled = !c;
         p.hidden = false;
@@ -763,6 +781,14 @@
         }
     }
 
+    // Gráfico de la altura durante la noche: Luna y planetas con su movimiento (nombre del motor en inglés)
+    function pintarAltura(caja, c, cuerpo) {
+        caja.innerHTML = "";
+        if (!c || !observador) return;
+        const nombre = cuerpo && sistemaSolar[String(cuerpo).toLowerCase()] ? String(cuerpo)[0].toUpperCase() + String(cuerpo).slice(1).toLowerCase() : "";
+        graficoAltura(caja, { raDeg: c.raDeg, decDeg: c.decDeg, cuerpo: nombre && nombre !== "Sun" ? nombre : "" }, observador,
+                      viewer ? viewer.getTime() : Date.now(), cfg?.altura_minima || 0);
+    }
     function abrirFicha(o) {
         fichaActual = o;
         $("ficha-icono").textContent = iconosTipo[o.tipo] || "🔭";
@@ -778,6 +804,8 @@
         let coords = `RA ${horas(o.ra_h * 15)} · Dec ${grados(o.dec_deg)}`;
         try { const hz = equatorialToHorizontal({ raDeg: o.ra_h * 15, decDeg: o.dec_deg, frame: "ICRS" }, observador, viewer.getTime()); coords += " · " + _("Alt {alt}° · Az {az}°", { alt: fmtNum(hz.altitudeDeg, 1), az: fmtNum(hz.azimuthDeg, 1) }); } catch (e) {}
         $("ficha-coords").textContent = coords;
+        const cuerpo = Object.keys(sistemaSolar).find(k => sistemaSolar[k] === o.nombre);
+        pintarAltura($("ficha-altura"), { raDeg: o.ra_h * 15, decDeg: o.dec_deg }, cuerpo ? cuerpo[0].toUpperCase() + cuerpo.slice(1) : "");
         $("ficha-ir-texto").textContent = cfg?.centrar_tras_goto ? _("Ir y centrar") : _("Ir");
         $("ficha-ir").className = "btn " + (o.visible_ahora ? "btn-primary" : "btn-secondary");
         $("modal-objeto").classList.add("abierto");
