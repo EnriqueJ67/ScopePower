@@ -1066,6 +1066,7 @@ window.I18N_CATALOGO = {
 "exposición automática · {objetivo}":"automatic exposure · {objetivo}",
 "fallida":"failed",
 "fallido":"failed",
+"fijado":"pinned",
 "flats":"flats",
 "fondo {fondo} ±{ruido}, máx {max} (de 255)":"background {fondo} ±{ruido}, max {max} (of 255)",
 "fondo {v} ADU":"background {v} ADU",

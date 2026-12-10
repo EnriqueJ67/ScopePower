@@ -3546,6 +3546,10 @@ msgstr "The mosaic needs at least 2 tiles"
 msgid "El mosaico necesita entre 2 y 36 teselas (filas × columnas de 1 a 6)"
 msgstr "The mosaic needs between 2 and 36 tiles (rows × columns from 1 to 6)"
 
+#: templates/planetario.html
+msgid "El mosaico se queda en ese sitio del cielo aunque muevas el mapa, para verlo sin que lo tape el panel"
+msgstr "The mosaic stays at that spot in the sky even if you move the map, so you can see it without the panel covering it"
+
 #: templates/editar_foto.html
 msgid "El multiescala levanta el fondo con una ganancia local: las estrellas y los núcleos de las galaxias conservan el perfil y el color. El STF es la curva global de siempre, para comparar."
 msgstr "Multiscale lifts the background with a local gain: stars and galaxy cores keep their profile and color. STF is the usual global curve, for comparison."
@@ -7153,6 +7157,10 @@ msgstr "Improved but out of tolerance: {detalle}"
 msgid "Menos fotogramas: más nitidez y más ruido; más fotogramas: menos ruido y algo menos de nitidez. Con montura altacimutal el disco gira durante la grabación y se corrige al apilar; «Automática» usa lo que dijo la montura al grabar."
 msgstr "Fewer frames: more sharpness and more noise; more frames: less noise and a bit less sharpness. With an alt-az mount the disc rotates during the recording and it is corrected when stacking; “Automatic” uses what the mount reported when recording."
 
+#: templates/planetario.html
+msgid "Menos relleno deja ver mejor los objetos de detrás; a cero quedan solo los bordes"
+msgstr "Less fill shows the objects behind better; at zero only the outlines remain"
+
 #. js
 #: plan_sesion.py static/publico/planetario_publico.js
 #: templates/planetario.html
@@ -9797,6 +9805,10 @@ msgstr "Reread the latest astrometry"
 #: static/js/seguimiento.js
 msgid "Releyendo la última foto resuelta..."
 msgstr "Rereading the latest solved shot..."
+
+#: templates/planetario.html
+msgid "Relleno de las teselas"
+msgstr "Tile fill"
 
 #: ScopePower.py
 msgid "Reloj del ordenador puesto en hora"
@@ -13030,6 +13042,11 @@ msgstr "the camera orientation is missing: a plate solve at night is needed"
 #: apilado_video.py
 msgid "falta la ubicación del observatorio"
 msgstr "the observatory location is missing"
+
+#. js
+#: templates/planetario.html
+msgid "fijado"
+msgstr "pinned"
 
 #: camara_nativa.py
 msgid "fijar binning"
@@ -16719,6 +16736,10 @@ msgstr "👆 Touch in the photo the colour you want to adjust"
 #: templates/editar_foto.html
 msgid "💧 Cuentagotas"
 msgstr "💧 Eyedropper"
+
+#: templates/planetario.html
+msgid "📌 Fijar el mosaico aquí y mover el mapa libremente"
+msgstr "📌 Pin the mosaic here and move the map freely"
 
 #. js
 #: templates/apilado.html

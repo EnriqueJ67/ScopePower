@@ -3544,6 +3544,10 @@ msgstr ""
 msgid "El mosaico necesita entre 2 y 36 teselas (filas × columnas de 1 a 6)"
 msgstr ""
 
+#: templates/planetario.html
+msgid "El mosaico se queda en ese sitio del cielo aunque muevas el mapa, para verlo sin que lo tape el panel"
+msgstr ""
+
 #: templates/editar_foto.html
 msgid "El multiescala levanta el fondo con una ganancia local: las estrellas y los núcleos de las galaxias conservan el perfil y el color. El STF es la curva global de siempre, para comparar."
 msgstr ""
@@ -7151,6 +7155,10 @@ msgstr ""
 msgid "Menos fotogramas: más nitidez y más ruido; más fotogramas: menos ruido y algo menos de nitidez. Con montura altacimutal el disco gira durante la grabación y se corrige al apilar; «Automática» usa lo que dijo la montura al grabar."
 msgstr ""
 
+#: templates/planetario.html
+msgid "Menos relleno deja ver mejor los objetos de detrás; a cero quedan solo los bordes"
+msgstr ""
+
 #. js
 #: plan_sesion.py static/publico/planetario_publico.js
 #: templates/planetario.html
@@ -9794,6 +9802,10 @@ msgstr ""
 
 #: static/js/seguimiento.js
 msgid "Releyendo la última foto resuelta..."
+msgstr ""
+
+#: templates/planetario.html
+msgid "Relleno de las teselas"
 msgstr ""
 
 #: ScopePower.py
@@ -13027,6 +13039,11 @@ msgstr ""
 
 #: apilado_video.py
 msgid "falta la ubicación del observatorio"
+msgstr ""
+
+#. js
+#: templates/planetario.html
+msgid "fijado"
 msgstr ""
 
 #: camara_nativa.py
@@ -16713,6 +16730,10 @@ msgstr ""
 #. js
 #: templates/editar_foto.html
 msgid "💧 Cuentagotas"
+msgstr ""
+
+#: templates/planetario.html
+msgid "📌 Fijar el mosaico aquí y mover el mapa libremente"
 msgstr ""
 
 #. js
