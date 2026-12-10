@@ -8325,6 +8325,10 @@ msgstr "Night"
 msgid "Noche de {desde} a {hasta} · altura mínima {altura}° · {objetos} · calculado a las {hora}"
 msgstr "Night from {desde} to {hasta} · minimum altitude {altura}° · {objetos} · calculated at {hora}"
 
+#: templates/planetario.html
+msgid "Nombre con el que se guarda en el plan"
+msgstr "Name it is saved with in the plan"
+
 #: ScopePower.py
 msgid "Nombre de foto no válido"
 msgstr "Invalid photo name"
@@ -8346,9 +8350,17 @@ msgstr "Object name"
 msgid "Nombre del preset:"
 msgstr "Preset name:"
 
+#: templates/apilado.html
+msgid "Nombre en el plan"
+msgstr "Name in the plan"
+
 #: templates/configuracion.html
 msgid "Nombre en la dirección"
 msgstr "Name in the address"
+
+#: templates/planetario.html
+msgid "Nombre para el plan (p. ej. Burbuja y M52)"
+msgstr "Name for the plan (e.g. Bubble and M52)"
 
 #: templates/apilado.html
 msgid "Nombre para el rótulo"

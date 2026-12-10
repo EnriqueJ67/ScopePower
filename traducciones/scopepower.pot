@@ -8323,6 +8323,10 @@ msgstr ""
 msgid "Noche de {desde} a {hasta} · altura mínima {altura}° · {objetos} · calculado a las {hora}"
 msgstr ""
 
+#: templates/planetario.html
+msgid "Nombre con el que se guarda en el plan"
+msgstr ""
+
 #: ScopePower.py
 msgid "Nombre de foto no válido"
 msgstr ""
@@ -8344,8 +8348,16 @@ msgstr ""
 msgid "Nombre del preset:"
 msgstr ""
 
+#: templates/apilado.html
+msgid "Nombre en el plan"
+msgstr ""
+
 #: templates/configuracion.html
 msgid "Nombre en la dirección"
+msgstr ""
+
+#: templates/planetario.html
+msgid "Nombre para el plan (p. ej. Burbuja y M52)"
 msgstr ""
 
 #: templates/apilado.html

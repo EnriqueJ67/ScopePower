@@ -141,6 +141,8 @@
                 <div class="panel-datos texto-2" id="p-datos"></div>
                 <div class="panel-datos" id="p-encuadre" hidden></div>
                 <div class="caja-altura" id="p-altura"></div>
+                <input type="text" id="p-plan-nombre" maxlength="60" hidden style="width: 100%; margin-top: 8px;"
+                       title="{{ _('Nombre con el que se guarda en el plan') }}" placeholder="{{ _('Nombre para el plan (p. ej. Burbuja y M52)') }}">
             </div>
             <button type="button" class="btn btn-icono" id="btn-cerrar" title="{{ _('Cerrar') }}"><svg><use href="#i-cerrar"/></svg></button>
         </div>
@@ -626,6 +628,9 @@
         pintarAltura($("p-altura"), c, t.name);
         $("btn-ir").disabled = !c;
         $("btn-centrar-mapa").disabled = !c;
+        // Un punto libre se puede guardar en el plan con un nombre propio
+        $("p-plan-nombre").hidden = !t.libre;
+        if (t.libre && $("p-plan-nombre").dataset.punto !== t.name) { $("p-plan-nombre").value = ""; $("p-plan-nombre").dataset.punto = t.name; }
         p.hidden = false;
     }
     $("btn-cerrar").onclick = () => mostrarPanel(null);
@@ -636,7 +641,7 @@
         const t = seleccionado, c = coordsDe(t);
         if (!t) return;
         const tipoR = tipos[t.typeCode] || tipos[t.type];
-        const nombre = t.libre ? t.name : nombreObjeto(t);
+        const nombre = t.libre ? ($("p-plan-nombre").value.trim() || t.name) : nombreObjeto(t);
         const esCuerpo = !t.libre && !!nombresSistemaSolar[t.name];   // el plan recalcula Luna y planetas cada noche
         const objeto = { nombre, tipo: t.libre ? "" : (tipoR || "") };
         if (c && !esCuerpo) { objeto.ra = c.raDeg / 15; objeto.dec = c.decDeg; objeto.giro = giroActual().grados; }
