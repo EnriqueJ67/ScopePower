@@ -549,7 +549,13 @@
     // Sin giro a mano, el que prevé el PC para el centro del mapa (/planetario/giro, la misma previsión
     // que la rejilla del mosaico); mientras no llega, el del último plate solving
     let giroPrevisto = null;      // {grados, origen, raDeg, decDeg}
+    // El deslizador va de −180° a 180°: 182° del plate solving es −178° (mismo rectángulo)
+    const aDeslizador = g => { const x = ((g % 360) + 540) % 360 - 180; return x === -180 ? 180 : x; };
     function giroActual() {
+        const g = giroCrudo();
+        return { ...g, grados: aDeslizador(g.grados) };
+    }
+    function giroCrudo() {
         if (giroManual !== null) return { grados: giroManual, aMano: true };
         if (giroPrevisto) return { grados: Math.round(giroPrevisto.grados), aMano: false, medido: true, origen: giroPrevisto.origen };
         const r = cfg?.rotacion_camara?.grados;
