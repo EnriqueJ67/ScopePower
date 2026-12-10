@@ -160,11 +160,13 @@
         <div class="texto-2" id="ficha-datos" style="font-size: 13.5px; margin-top: 8px;"></div>
         <p class="modal-texto" id="ficha-desc"></p>
         <div id="ficha-visib" style="font-weight: 600; font-size: 13.5px;"></div>
+        <div class="panel-datos" id="ficha-encuadre" hidden style="font-size: 13.5px;"></div>
         <div class="caja-altura" id="ficha-altura"></div>
         <div class="texto-3" id="ficha-coords" style="font-size: 13px; margin-top: 4px;"></div>
         <div class="modal-acciones">
             <button type="button" class="btn btn-primary" id="ficha-ir"><svg><use href="#i-goto"/></svg><span id="ficha-ir-texto">{{ _("Ir y centrar") }}</span></button>
             <button type="button" class="btn" id="ficha-plan" title="{{ _('Añadir a la lista del plan de la noche (pantalla Apilado)') }}"><svg><use href="#i-apilado"/></svg>{{ _("Añadir al plan") }}</button>
+            <button type="button" class="btn" id="ficha-mosaico" hidden></button>
             <button type="button" class="btn" id="ficha-ver"><svg><use href="#i-planetario"/></svg>{{ _("Ver en el mapa") }}</button>
             <button type="button" class="btn" onclick="cerrarFicha()">{{ _("Cerrar") }}</button>
         </div>
@@ -742,7 +744,10 @@
         const hayChinchetas = !capa.hidden && chinchetas.length > 0;
         const hayMosaico = !$("capa-mosaico").hasAttribute("hidden");
         const hayFotos = !lienzoFotos.hidden && capaFotos.fotos().length > 0;
-        const hayContornos = contornoSel !== null || $("capa-contornos").childElementCount > 0 || cumulosVistos !== null;
+        // Los contornos de los cúmulos empiezan a pintarse al acercarse, aunque no haya nada seleccionado
+        let fovAhora = 180;
+        try { fovAhora = viewer ? viewer.getView().fovDeg : 180; } catch (e) {}
+        const hayContornos = contornoSel !== null || cumulosVistos !== null || fovAhora <= 30;
         if (!viewer || (!hayChinchetas && !puntoLibre && !hayMosaico && !hayFotos && !hayContornos) || t - ultimaRecolocacion < 80) return;   // ~12 veces por segundo basta
         ultimaRecolocacion = t;
         const w = $("atlas").clientWidth, h = $("atlas").clientHeight;
@@ -804,6 +809,11 @@
         let coords = `RA ${horas(o.ra_h * 15)} · Dec ${grados(o.dec_deg)}`;
         try { const hz = equatorialToHorizontal({ raDeg: o.ra_h * 15, decDeg: o.dec_deg, frame: "ICRS" }, observador, viewer.getTime()); coords += " · " + _("Alt {alt}° · Az {az}°", { alt: fmtNum(hz.altitudeDeg, 1), az: fmtNum(hz.azimuthDeg, 1) }); } catch (e) {}
         $("ficha-coords").textContent = coords;
+        // Si cabe en el campo: con el tamaño (y la forma) del catálogo del motor o, si no está, el del catálogo propio
+        const esCuerpoFicha = o.tipo === "Planeta" || o.tipo === "Luna";
+        const delMotor = esCuerpoFicha ? null : objetoCerca(o.ra_h * 15, o.dec_deg);
+        const paraEncaje = delMotor || (o.tamano_arcmin ? { major: o.tamano_arcmin, minor: o.tamano_arcmin } : null);
+        pintarEncaje(paraEncaje, $("ficha-encuadre"), $("ficha-mosaico"), verFichaEnMapa);
         const cuerpo = Object.keys(sistemaSolar).find(k => sistemaSolar[k] === o.nombre);
         pintarAltura($("ficha-altura"), { raDeg: o.ra_h * 15, decDeg: o.dec_deg }, cuerpo ? cuerpo[0].toUpperCase() + cuerpo.slice(1) : "");
         $("ficha-ir-texto").textContent = cfg?.centrar_tras_goto ? _("Ir y centrar") : _("Ir");
@@ -825,11 +835,21 @@
         const esCuerpo = o.tipo === "Planeta" || o.tipo === "Luna";
         anadirAlPlan(esCuerpo ? { nombre: o.nombre, tipo: o.tipo } : { nombre: o.nombre, ra: o.ra_h, dec: o.dec_deg, tipo: o.tipo }, $("ficha-plan"));
     };
-    $("ficha-ver").onclick = () => {
+    // Ver en el mapa: centrado, con zoom para ver el objeto y el rectángulo de la cámara, y seleccionado
+    // (con su contorno y si cabe); si el motor no lo tiene, queda elegido ese punto del cielo
+    function verFichaEnMapa() {
         if (!fichaActual) return;
-        viewer.setView({ center: { raDeg: fichaActual.ra_h * 15, decDeg: fichaActual.dec_deg, frame: "ICRS" }, fovDeg: 15 });
+        const o = fichaActual, c = { raDeg: o.ra_h * 15, decDeg: o.dec_deg };
+        const esCuerpo = o.tipo === "Planeta" || o.tipo === "Luna";
+        const delMotor = esCuerpo ? null : objetoCerca(c.raDeg, c.decDeg);
+        const tam = tamanoObjeto(delMotor) || (o.tamano_arcmin ? { major: o.tamano_arcmin } : null), campo = campoCamara();
+        const fov = Math.min(30, Math.max(2, (tam ? tam.major / 60 : 0) * 2.5, campo ? Math.hypot(campo.anchoDeg, campo.altoDeg) * 2 : 6));
+        viewer.setView({ center: { ...c, frame: "ICRS" }, fovDeg: esCuerpo ? 15 : fov });
         cerrarFicha();
-    };
+        if (delMotor) viewer.select(delMotor);
+        else if (!esCuerpo) seleccionarPunto(c);
+    }
+    $("ficha-ver").onclick = verFichaEnMapa;
     $("chinchetas").onchange = e => { capa.hidden = !e.target.checked; };
     document.addEventListener("keydown", e => { if (e.key === "Escape") cerrarFicha(); });
 
@@ -919,8 +939,8 @@
     // «178′ × 70′» o «3,0° × 1,2°»: los dos ejes en la misma unidad
     const medidaObjeto = tam => Math.abs(tam.minor - tam.major) > 0.05
         ? `${fmtArcmin(tam.major)} × ${fmtArcmin(tam.minor, tam.major >= 120)}` : fmtArcmin(tam.major);
-    function pintarEncaje(t) {
-        const caja = $("p-encuadre"), boton = $("btn-p-mosaico");
+    // Si cabe el objeto `t` en el campo, en el panel del objeto o (con caja y botón) en la ficha de Esta noche
+    function pintarEncaje(t, caja = $("p-encuadre"), boton = $("btn-p-mosaico"), alMosaico = null) {
         const tam = t && !t.libre ? tamanoObjeto(t) : null;
         boton.hidden = true;
         if (!tam) { caja.hidden = true; return; }
@@ -940,6 +960,7 @@
             html += ` · <span class="encaje-no">⚠️ ` + _("no cabe en el campo ({ancho}° × {alto}°): mosaico {filas}×{columnas}", { ancho: fmtNum(e.campo.anchoDeg, 2), alto: fmtNum(e.campo.altoDeg, 2), filas: e.filas, columnas: e.columnas }) + `</span>`;
             boton.textContent = "🧩 " + _("Mosaico {filas}×{columnas}", { filas: e.filas, columnas: e.columnas });
             boton.onclick = async () => {
+                if (alMosaico) alMosaico();
                 await mosaicoAtlas.abrir(true);
                 $("ma-filas").value = e.filas; $("ma-columnas").value = e.columnas;
                 pedirTeselas(true);
@@ -1112,18 +1133,19 @@
             if (atlas.skySurveyPixelAngularSizeDeg(orden, fuenteDss.tileWidth) * 1500 <= campoDeg * 1.5) break;
         }
     }
-    // El objeto del catálogo del motor más grande a menos de 0,2° (para saber el tamaño de los del plan)
-    function tamanoCerca(raDeg, decDeg) {
-        let mejor = null;
+    // El objeto del catálogo del motor con tamaño más grande a menos de 0,2° (para los del plan y de Esta noche)
+    function objetoCerca(raDeg, decDeg) {
+        let mejor = null, mayor = 0;
         const cosd = Math.cos(decDeg * Math.PI / 180);
         for (const o of catalog) {
             if (!Number.isFinite(o.raDeg) || Math.abs(o.decDeg - decDeg) > 0.2) continue;
             if (Math.hypot(((o.raDeg - raDeg + 540) % 360 - 180) * cosd, o.decDeg - decDeg) > 0.2) continue;
             const tam = tamanoObjeto(o);
-            if (tam && (!mejor || tam.major > mejor.major)) mejor = tam;
+            if (tam && tam.major > mayor) { mejor = o; mayor = tam.major; }
         }
         return mejor;
     }
+    const tamanoCerca = (raDeg, decDeg) => tamanoObjeto(objetoCerca(raDeg, decDeg));
     $("en-guardar").onclick = async () => {
         const boton = $("en-guardar"), estado = $("en-guardar-estado");
         boton.disabled = true;
