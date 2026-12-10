@@ -26,6 +26,7 @@
             cuerpo.ra = objeto.ra; cuerpo.dec = objeto.dec;
         }
         if (objeto.tipo) cuerpo.tipo = objeto.tipo;
+        if (objeto.giro !== undefined && objeto.giro !== null) cuerpo.giro = objeto.giro;
         return post("/plan/objetos", cuerpo).then(function (d) {
             if (boton) {
                 boton.disabled = false;

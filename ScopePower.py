@@ -7892,7 +7892,7 @@ def plan_estado():
 
 @app.route('/plan/objetos', methods=['POST'])
 def plan_anadir():
-    """{nombre, ra?, dec?, tipo?, fotos?, zoom?, exposicion?}: sin ra/dec se resuelve el nombre."""
+    """{nombre, ra?, dec?, tipo?, fotos?, zoom?, exposicion?, giro?}: sin ra/dec se resuelve el nombre."""
     datos = request.get_json(silent=True) or {}
     nombre = " ".join(str(datos.get("nombre", "")).split())
     if not nombre:
@@ -7915,7 +7915,8 @@ def plan_anadir():
     try:
         o, dup = plan_sesion.anadir(ficha["nombre"], ficha["ra_h"], ficha["dec_deg"], ficha.get("tipo", ""),
                                     ficha.get("dinamico"), fotos=datos.get("fotos"), zoom=datos.get("zoom"),
-                                    exposicion=datos.get("exposicion"), prioritario=bool(datos.get("prioritario")))
+                                    exposicion=datos.get("exposicion"), prioritario=bool(datos.get("prioritario")),
+                                    giro=datos.get("giro"))
     except (TypeError, ValueError) as e:
         return jsonify({"ok": False, "error": _("Datos no válidos: {e}", e=e)}), 400
     return jsonify({"ok": True, "objeto": o, "duplicado": dup, "total": plan_sesion.resumen()["total"]})

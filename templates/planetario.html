@@ -147,6 +147,7 @@
         <div class="panel-acciones">
             <button type="button" class="btn btn-primary" id="btn-ir"><svg><use href="#i-goto"/></svg><span id="btn-ir-texto">{{ _("Ir") }}</span></button>
             <button type="button" class="btn" id="btn-p-mosaico" hidden title="{{ _('Abrir el mosaico con esta rejilla, centrado en el objeto') }}"></button>
+            <button type="button" class="btn" id="btn-p-plan" title="{{ _('Añadir a la lista del plan de la noche (pantalla Apilado), con este centro y el giro de ahora') }}"><svg><use href="#i-apilado"/></svg>{{ _("Añadir al plan") }}</button>
             <button type="button" class="btn" id="btn-centrar-mapa" title="{{ _('Poner el centro del mapa (y el rectángulo de la cámara) aquí') }}"><svg><use href="#i-planetario"/></svg>{{ _("Centrar mapa") }}</button>
             <a class="btn" id="btn-info" href="#" target="_blank" rel="noopener" hidden><svg><use href="#i-info"/></svg>{{ _("Info") }}</a>
         </div>
@@ -628,6 +629,19 @@
         p.hidden = false;
     }
     $("btn-cerrar").onclick = () => mostrarPanel(null);
+    // Añadir lo elegido al plan: un objeto por su nombre y coordenadas, o un punto libre como
+    // «Campo 23h18m +60°31′» con su centro exacto. Va con el giro de ahora (sin rotador es solo
+    // una nota para encuadrar igual otra noche)
+    $("btn-p-plan").onclick = () => {
+        const t = seleccionado, c = coordsDe(t);
+        if (!t) return;
+        const tipoR = tipos[t.typeCode] || tipos[t.type];
+        const nombre = t.libre ? t.name : nombreObjeto(t);
+        const esCuerpo = !t.libre && !!nombresSistemaSolar[t.name];   // el plan recalcula Luna y planetas cada noche
+        const objeto = { nombre, tipo: t.libre ? "" : (tipoR || "") };
+        if (c && !esCuerpo) { objeto.ra = c.raDeg / 15; objeto.dec = c.decDeg; objeto.giro = giroActual().grados; }
+        anadirAlPlan(objeto, $("btn-p-plan"));
+    };
     $("btn-centrar-mapa").onclick = () => {
         const c = coordsDe(seleccionado);
         if (c) viewer.setView({ center: { raDeg: c.raDeg, decDeg: c.decDeg, frame: "ICRS" }, fovDeg: viewer.getView().fovDeg });
