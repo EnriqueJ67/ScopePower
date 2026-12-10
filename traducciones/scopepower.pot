@@ -5525,7 +5525,12 @@ msgstr ""
 
 #. js
 #: templates/planetario.html
-msgid "Giro puesto a mano, para planificar (la cámara no se mueve)"
+msgid "Giro previsto aquí: {origen}"
+msgstr ""
+
+#. js
+#: templates/planetario.html
+msgid "Giro puesto a mano, para planificar (la cámara no se mueve); el mosaico lo usa también"
 msgstr ""
 
 #: actualizar.py
@@ -12909,6 +12914,10 @@ msgstr ""
 #. js
 #: templates/planetario.html
 msgid "giro de campo no previsible: aún no hay ningún plate solving que calibre la cámara"
+msgstr ""
+
+#: ScopePower.py
+msgid "giro puesto a mano en Encuadre"
 msgstr ""
 
 #: apilado.py

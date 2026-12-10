@@ -5527,8 +5527,13 @@ msgstr "Invalid rotation."
 
 #. js
 #: templates/planetario.html
-msgid "Giro puesto a mano, para planificar (la cámara no se mueve)"
-msgstr "Rotation set by hand, for planning (the camera does not move)"
+msgid "Giro previsto aquí: {origen}"
+msgstr "Expected rotation here: {origen}"
+
+#. js
+#: templates/planetario.html
+msgid "Giro puesto a mano, para planificar (la cámara no se mueve); el mosaico lo usa también"
+msgstr "Rotation set by hand, for planning (the camera does not move); the mosaic uses it too"
 
 #: actualizar.py
 msgid "GitHub no admite más consultas desde esta conexión por ahora. Prueba dentro de una hora."
@@ -12912,6 +12917,10 @@ msgstr "turn west {v} minutes"
 #: templates/planetario.html
 msgid "giro de campo no previsible: aún no hay ningún plate solving que calibre la cámara"
 msgstr "field rotation not predictable yet: no plate solve has calibrated the camera"
+
+#: ScopePower.py
+msgid "giro puesto a mano en Encuadre"
+msgstr "rotation set by hand in Framing"
 
 #: apilado.py
 msgid "guardada en Rastros"
