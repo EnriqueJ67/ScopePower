@@ -363,6 +363,7 @@
         new ResizeObserver(sincronizarVisibilidad).observe($("atlas"));
         sincronizarVisibilidad();
         aplicarEstado(cfg);
+        revisarGiroPrevisto(viewer.getView().center);
         if (cfg.montura?.conectada) viewer.focusMount();
         setInterval(refrescar, 2000);
         cargarEstaNoche();
@@ -545,10 +546,29 @@
     // Giro del rectángulo: el puesto a mano en Encuadre o, si no, el del último plate solving
     let giroManual = null;
     try { const g = parseFloat(localStorage.getItem("planetario.giro")); if (Number.isFinite(g)) giroManual = g; } catch (e) {}
+    // Sin giro a mano, el que prevé el PC para el centro del mapa (/planetario/giro, la misma previsión
+    // que la rejilla del mosaico); mientras no llega, el del último plate solving
+    let giroPrevisto = null;      // {grados, origen, raDeg, decDeg}
     function giroActual() {
         if (giroManual !== null) return { grados: giroManual, aMano: true };
+        if (giroPrevisto) return { grados: Math.round(giroPrevisto.grados), aMano: false, medido: true, origen: giroPrevisto.origen };
         const r = cfg?.rotacion_camara?.grados;
         return { grados: Number.isFinite(r) ? Math.round(r) : 0, aMano: false, medido: Number.isFinite(r) };
+    }
+    let pidiendoGiro = false, timerGiro = null;
+    function revisarGiroPrevisto(centro) {
+        if (giroManual !== null || pidiendoGiro || !centro) return;
+        const g = giroPrevisto;
+        if (g && Math.hypot((centro.raDeg - g.raDeg) * Math.cos(centro.decDeg * Math.PI / 180), centro.decDeg - g.decDeg) < 1 && Date.now() - g.cuando < 120000) return;
+        clearTimeout(timerGiro);
+        timerGiro = setTimeout(async () => {
+            pidiendoGiro = true;
+            try {
+                const d = await (await fetch(`/planetario/giro?ra_h=${centro.raDeg / 15}&dec_deg=${centro.decDeg}`)).json();
+                if (d.ok) { giroPrevisto = { grados: d.grados, origen: d.origen, raDeg: centro.raDeg, decDeg: centro.decDeg, cuando: Date.now() }; ponerEncuadre(); }
+            } catch (e) {}
+            pidiendoGiro = false;
+        }, 600);
     }
 
     function pintarEstado(c) {
@@ -768,6 +788,7 @@
         if (hayFotos) capaFotos.pintar(vista, w, h);
         if (hayMosaico) recolocarMosaico(vista, ahora, w, h);
         if (hayContornos) recolocarContornosVista(vista, ahora, w, h);
+        revisarGiroPrevisto(viewer.getView().center);
         if (!hayChinchetas) return;
         const conEtiqueta = vista.fovDeg <= 100;
         for (const { o, el } of chinchetas) {
@@ -1080,7 +1101,8 @@
             : _("Aún no se conoce el campo de la cámara: conéctala o haz una foto");
         $("en-giro").value = giro.grados;
         $("en-giro-valor").textContent = `${giro.grados}°`;
-        $("en-giro-origen").textContent = giro.aMano ? _("Giro puesto a mano, para planificar (la cámara no se mueve)")
+        $("en-giro-origen").textContent = giro.aMano ? _("Giro puesto a mano, para planificar (la cámara no se mueve); el mosaico lo usa también")
+            : giro.origen ? _("Giro previsto aquí: {origen}", { origen: giro.origen })
             : giro.medido ? _("Giro medido por el último plate solving") : _("Sin plate solving todavía: se supone 0°");
         $("en-giro-camara").disabled = !giro.aMano;
     }
@@ -1090,11 +1112,15 @@
         giroManual = +$("en-giro").value;
         try { localStorage.setItem("planetario.giro", String(giroManual)); } catch (e) {}
         ponerEncuadre();
+        if (window.mosaicoAtlas) mosaicoAtlas.centroCambiado();
     });
     $("en-giro-camara").onclick = () => {
         giroManual = null;
         try { localStorage.removeItem("planetario.giro"); } catch (e) {}
+        giroPrevisto = null;
         ponerEncuadre();
+        if (viewer) revisarGiroPrevisto(viewer.getView().center);
+        if (window.mosaicoAtlas) mosaicoAtlas.centroCambiado();
     };
 
     // Cielo real: teselas DSS2 en color a través del PC (/planetario/dss, teselas_dss.py), que las
@@ -1213,13 +1239,13 @@
         const c = centroActualMosaico();
         const filas = +$("ma-filas").value || 2, columnas = +$("ma-columnas").value || 2, solape = +$("ma-solape").value || 20;
         const fotos = +$("ma-fotos").value || 20;
-        const clave = `${c.raDeg.toFixed(3)}|${c.decDeg.toFixed(3)}|${filas}|${columnas}|${solape}|${fotos}`;
+        const clave = `${c.raDeg.toFixed(3)}|${c.decDeg.toFixed(3)}|${filas}|${columnas}|${solape}|${fotos}|${giroManual}`;
         if (!forzar && clave === claveMosaico) return;
         if (pidiendoMosaico) { pendienteMosaico = true; return; }
         pidiendoMosaico = true;
         claveMosaico = clave;
         fetch("/mosaico/previsualizar", { method: "POST", headers: { "Content-Type": "application/json" },
-               body: JSON.stringify({ ra_h: c.raDeg / 15, dec_deg: c.decDeg, nombre: c.nombre, tipo: c.tipo || "", filas, columnas, solape_pct: solape, fotos_por_tesela: fotos }) })
+               body: JSON.stringify({ ra_h: c.raDeg / 15, dec_deg: c.decDeg, nombre: c.nombre, tipo: c.tipo || "", filas, columnas, solape_pct: solape, fotos_por_tesela: fotos, giro_manual: giroManual }) })
             .then(r => r.json()).then(d => {
                 pidiendoMosaico = false;
                 if (!d.ok) { $("ma-info").textContent = "⚠️ " + (d.error || _("No se pudo calcular la rejilla")); return; }

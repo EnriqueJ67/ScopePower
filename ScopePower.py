@@ -7041,6 +7041,26 @@ def planetario_dss(ruta):
     return respuesta
 
 
+@app.route("/planetario/giro")
+def planetario_giro():
+    """
+    Giro previsto de la cámara apuntando a ?ra_h&dec_deg ahora, con la misma previsión que el
+    mosaico (mosaico.wcs_previsto: orientación respecto a los ejes si está calibrada; si no, el
+    último plate solving; si no, norte arriba). Así el rectángulo del planetario y la rejilla
+    del mosaico salen con el mismo giro.
+    """
+    try:
+        ra_h, dec = float(request.args["ra_h"]), float(request.args["dec_deg"])
+        campo = mosaico.campo_camara()
+        wcs, origen = mosaico.wcs_previsto(ra_h, dec, campo, (LATITUD_OBSERVATORIO, LONGITUD_OBSERVATORIO, ALTITUD_OBSERVATORIO))
+        return jsonify({"ok": True, "grados": round(mosaico.angulo_de(mosaico.cd_de(wcs)), 1), "origen": origen})
+    except (KeyError, ValueError) as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    except Exception as e:
+        log.warning("Giro previsto para el planetario no disponible: %s", e)
+        return jsonify({"ok": False, "error": str(e)})
+
+
 @app.route("/planetario/dss-estado")
 def planetario_dss_estado():
     """Cuánto ocupa la caché del «Cielo real» y si hay red con el DSS."""
@@ -8175,7 +8195,7 @@ def _centro_mosaico(datos):
     return {"nombre": "Mosaico", "ra_h": pos[0], "dec_deg": pos[1], "tipo": "", "fuente": N_("posición de la montura")}
 
 
-def _previsualizar_mosaico(centro, filas, columnas, solape_pct, fotos=None):
+def _previsualizar_mosaico(centro, filas, columnas, solape_pct, fotos=None, giro_manual=None):
     """
     Teselas previstas para dibujarlas en el planetario y en el panel: centros y esquinas en grados
     con el giro de la cámara que tendrá cada una a su hora (altacimutal), el solape real entre
@@ -8186,7 +8206,13 @@ def _previsualizar_mosaico(centro, filas, columnas, solape_pct, fotos=None):
     t = mosaico.trabajo_mosaico
     wcs_base, origen = None, ""
     wcs_ultimo = getattr(t, "_ultimo_wcs", None) if t.en_curso else None
-    if wcs_ultimo is not None:
+    if giro_manual is not None and not t.en_curso:
+        # Giro puesto a mano en el panel Encuadre del planetario (planificar): la rejilla lo sigue
+        wcs_base = mosaico.wcs_tangente(centro["ra_h"] * 15.0, centro["dec_deg"],
+                                        mosaico.cd_desde_angulo(campo["escala_arcsec"] / 3600.0, giro_manual),
+                                        campo["ancho_px"], campo["alto_px"])
+        origen = _("giro puesto a mano en Encuadre")
+    elif wcs_ultimo is not None:
         wcs_base = mosaico.wcs_tangente(centro["ra_h"] * 15.0, centro["dec_deg"], mosaico.cd_de(wcs_ultimo), campo["ancho_px"], campo["alto_px"])
         origen = _("WCS de la tesela anterior")
     try:
@@ -8195,7 +8221,9 @@ def _previsualizar_mosaico(centro, filas, columnas, solape_pct, fotos=None):
         exposicion = 20.0
     spf = plan_sesion.tiempo_por_foto(exposicion, (plan_sesion.leer() or {}).get("medido"))
     r = mosaico.prever_rejilla(centro["ra_h"], centro["dec_deg"], campo, filas, columnas, solape_pct,
-                               fotos or conf["fotos_por_tesela"], (LATITUD_OBSERVATORIO, LONGITUD_OBSERVATORIO, ALTITUD_OBSERVATORIO),
+                               fotos or conf["fotos_por_tesela"],
+                               # Con giro a mano no se prevé cómo gira cada tesela: todas van con ese giro
+                               None if giro_manual is not None and not t.en_curso else (LATITUD_OBSERVATORIO, LONGITUD_OBSERVATORIO, ALTITUD_OBSERVATORIO),
                                wcs_base=wcs_base, origen_base=origen, segundos_por_foto=spf, exposicion_s=exposicion,
                                centrar=conf["centrar"])
     if not r["origen_angulo"]:
@@ -8251,7 +8279,11 @@ def mosaico_previsualizar():
             fotos = max(1, int(datos.get("fotos_por_tesela"))) if datos.get("fotos_por_tesela") else None
         except (TypeError, ValueError):
             fotos = None
-        r = _previsualizar_mosaico(centro, filas, columnas, solape, fotos)
+        try:
+            giro_manual = float(datos["giro_manual"]) if datos.get("giro_manual") is not None else None
+        except (TypeError, ValueError):
+            giro_manual = None
+        r = _previsualizar_mosaico(centro, filas, columnas, solape, fotos, giro_manual)
     except ValueError as e:
         return jsonify({"ok": False, "error": str(e)}), 400
     except Exception as e:
