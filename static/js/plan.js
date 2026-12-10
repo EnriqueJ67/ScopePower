@@ -463,6 +463,7 @@
         else if (o.motivo) prev = "⏳ " + o.motivo;
         if (o.resultado && o.resultado.parcial && o.estado !== "hecho") prev += " · " + ngettext("hay un guardado parcial de {n} foto", "hay un guardado parcial de {n} fotos", o.resultado.fotos);
         $("po-previsto").textContent = prev;
+        $("po-nombre-campo").value = o.nombre;
         $("po-fotos").value = o.fotos;
         var botones = $("po-zoom").querySelectorAll("button");
         for (var i = 0; i < botones.length; i++) botones[i].classList.toggle("activo", parseInt(botones[i].dataset.zoom) === o.zoom);
@@ -491,7 +492,14 @@
         var activo = $("po-zoom").querySelector("button.activo");
         var exp = parseFloat($("po-exposicion").value);
         var cuerpo = { fotos: parseInt($("po-fotos").value) || 20, zoom: activo ? parseInt(activo.dataset.zoom) : 0, exposicion: exp > 0 ? exp : null,
+<<<<<<< HEAD
                        prioritario: $("po-prioritario").checked, giro: $("po-giro").value === "" ? null : parseFloat($("po-giro").value) };
+=======
+                       prioritario: $("po-prioritario").checked };
+        var nombre = $("po-nombre-campo").value.trim();
+        var o = porId(modalId);
+        if (nombre && (!o || nombre !== o.nombre)) cuerpo.nombre = nombre;
+>>>>>>> claude/project-thread-3gyzcw
         post("/plan/objetos/" + modalId, cuerpo).then(function (d) { if (!d.ok) error(d.error); else { cerrarObjeto(); Plan.cargar(); } });
     };
     Plan.estadoObjeto = function (estadoNuevo) {
