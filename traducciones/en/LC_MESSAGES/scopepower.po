@@ -535,6 +535,10 @@ msgstr "On"
 msgid "Actividad desconocida: {clave}"
 msgstr "Unknown activity: {clave}"
 
+#: static/js/plan.js
+msgid "Activo: el plan lo fotografía. Tócalo para saltártelo sin borrarlo"
+msgstr "Active: the plan shoots it. Tap to skip it without deleting it"
+
 #: ScopePower.py
 msgid "Actualización de ScopePower"
 msgstr "ScopePower update"
@@ -2832,6 +2836,14 @@ msgstr "Within tolerance: the mount is polar aligned"
 #: templates/apilado.html
 msgid "Deriva"
 msgstr "Drift"
+
+#: static/js/plan.js
+msgid "Desactivado: el plan se lo salta. Tócalo para activarlo"
+msgstr "Disabled: the plan skips it. Tap to enable it"
+
+#: static/js/plan.js
+msgid "Desactivados"
+msgstr "Disabled"
 
 #: templates/planetario.html
 msgid "Descarga al PC el cielo real alrededor de los objetos pendientes del plan de la noche y del seleccionado, para verlo en el campo sin Internet"
@@ -11359,6 +11371,10 @@ msgstr "All"
 msgid "Todos los fotogramas"
 msgstr "Every frame"
 
+#: plan_sesion.py
+msgid "Todos los objetos que faltan están desactivados: activa alguno"
+msgstr "All remaining objects are disabled: enable one"
+
 #: templates/esta_noche.html
 msgid "Todos los tipos"
 msgstr "All types"
@@ -12628,6 +12644,10 @@ msgstr "drift {v}′/min"
 #: apilado_video.py
 msgid "desactivada en la configuración"
 msgstr "turned off in the settings"
+
+#: static/js/plan.js
+msgid "desactivado"
+msgstr "disabled"
 
 #: instalar_astap.py
 msgid "descarga incompleta ({hechos} de {total} MB)"

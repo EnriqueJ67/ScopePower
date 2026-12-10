@@ -171,7 +171,7 @@
 
     function filaObjeto(o, contexto) {
         var li = document.createElement("li");
-        li.className = "plan-fila estado-" + o.estado;
+        li.className = "plan-fila estado-" + o.estado + (o.activo === false ? " desactivado" : "");
         li.dataset.id = o.id;
         var chip = "", detalle = [], motivo = "";
         var v = o.vis || {};
@@ -187,6 +187,8 @@
                                                                           : o.resultado.fotos ? " · " + fotos(o.resultado.fotos) : ""));
         } else if (contexto === "noche" && p && p.programado) {
             chip = '<span class="chip ' + (o.prioritario ? "chip-warn" : "chip-info") + '">' + (o.prioritario ? "⭐ " : "") + esc(p.inicio) + "–" + esc(p.fin) + "</span>";
+        } else if (o.activo === false) {
+            chip = '<span class="chip">' + _("desactivado") + '</span>';
         } else if (o.estado === "error") {
             chip = '<span class="chip chip-err">' + _("error") + '</span>';
             motivo = o.motivo;
@@ -205,8 +207,18 @@
             '<div class="plan-texto"><div class="plan-nombre">' + (o.prioritario && !(p && p.programado && contexto === "noche") ? "⭐ " : "") + esc(o.nombre) + (o.tipo ? ' <span class="texto-3 plan-tipo">' + esc(_(o.tipo)) + "</span>" : "") + "</div>" +
             '<div class="plan-detalle">' + esc(ajustes) + (detalle.length ? " · " + detalle.join(" · ") : "") + "</div>" +
             (motivo ? '<div class="plan-motivo">' + esc(motivo) + "</div>" : "") + "</div>" +
-            '<div class="plan-chip">' + chip + "</div>";
+            '<div class="plan-chip">' + chip + "</div>" +
+            (o.estado !== "hecho" ? '<label class="switch plan-activo" title="' + esc(o.activo === false ? _("Desactivado: el plan se lo salta. Tócalo para activarlo")
+                                                                                                   : _("Activo: el plan lo fotografía. Tócalo para saltártelo sin borrarlo")) +
+                                     '"><input type="checkbox"' + (o.activo === false ? "" : " checked") + (o.estado === "en_curso" ? " disabled" : "") + "></label>" : "");
         li.onclick = function () { abrirObjeto(o.id); };
+        var interruptor = li.querySelector(".plan-activo");
+        if (interruptor) {
+            interruptor.onclick = function (ev) { ev.stopPropagation(); };
+            interruptor.querySelector("input").onchange = function (ev) {
+                post("/plan/objetos/" + o.id, { activo: ev.target.checked }).then(function (d) { if (!d.ok) error(d.error); else Plan.cargar(); });
+            };
+        }
         return li;
     }
 
@@ -285,9 +297,10 @@
         if (!objetos.length) return;
         var orden = {};
         datos.programa.tramos.forEach(function (t, i) { orden[t.id] = i; });
-        var noche = [], otra = [], hechos = [];
+        var noche = [], otra = [], hechos = [], apagados = [];
         objetos.forEach(function (o) {
             if (o.estado === "hecho") hechos.push(o);
+            else if (o.activo === false && o.estado !== "en_curso") apagados.push(o);
             else if (o.estado === "en_curso" || (o.previsto && o.previsto.programado)) noche.push(o);
             else otra.push(o);
         });
@@ -304,6 +317,10 @@
         if (otra.length) {
             ul.appendChild(seccion(_("Otra noche"), otra.length + ""));
             otra.forEach(function (o) { ul.appendChild(filaObjeto(o, "otra")); });
+        }
+        if (apagados.length) {
+            ul.appendChild(seccion(_("Desactivados"), apagados.length + ""));
+            apagados.forEach(function (o) { ul.appendChild(filaObjeto(o, "apagados")); });
         }
         if (hechos.length) {
             ul.appendChild(seccion(_("Hechos"), _("{n} de {total}", { n: hechos.length, total: objetos.length })));

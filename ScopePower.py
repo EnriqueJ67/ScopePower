@@ -7940,7 +7940,7 @@ def plan_anadir():
 def plan_editar(id_):
     datos = request.get_json(silent=True) or {}
     try:
-        o = plan_sesion.editar(id_, **{k: datos[k] for k in ("fotos", "zoom", "exposicion", "nombre", "prioritario", "giro", "mosaico") if k in datos})
+        o = plan_sesion.editar(id_, **{k: datos[k] for k in ("fotos", "zoom", "exposicion", "nombre", "prioritario", "giro", "mosaico", "activo") if k in datos})
     except (TypeError, ValueError) as e:
         return jsonify({"ok": False, "error": _("Datos no válidos: {e}", e=e)}), 400
     if o is None:

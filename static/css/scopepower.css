@@ -892,6 +892,8 @@ a.yendo:not(nav.barra a) { animation: pulso 0.9s ease-in-out infinite; }
 .plan-lista li.plan-fila { cursor: pointer; align-items: flex-start; padding: 9px 4px; margin: 0 -4px; border-radius: 8px; }
 .plan-lista li.plan-fila:hover { background: var(--surface-2); }
 .plan-lista li.estado-hecho { opacity: 0.7; }
+.plan-lista li.desactivado .plan-texto, .plan-lista li.desactivado .plan-ico, .plan-lista li.desactivado .plan-chip { opacity: 0.5; }
+.plan-lista .plan-activo { flex: none; margin-left: 6px; align-self: center; }
 .plan-lista .plan-ico { font-size: 20px; line-height: 1.2; flex: none; width: 26px; text-align: center; }
 .plan-lista .plan-texto { flex: 1; min-width: 0; }
 .plan-lista .plan-nombre { font-weight: 700; font-size: 15px; line-height: 1.25; }

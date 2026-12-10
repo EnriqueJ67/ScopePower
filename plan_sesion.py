@@ -113,6 +113,7 @@ def _normalizar_objeto(o):
         "zoom": int(o.get("zoom") or 0) if int(o.get("zoom") or 0) in ZOOMS else 0,
         "exposicion": (float(o["exposicion"]) if o.get("exposicion") not in (None, "", 0) else None),
         "prioritario": bool(o.get("prioritario", False)),
+        "activo": bool(o.get("activo", True)),      # desactivado: sigue en el plan, pero no se fotografía
         # Giro del encuadre planificado (p. ej. en Telescopius), en grados; None = sin planificar
         "giro": _giro(o.get("giro")),
         "mosaico": _mosaico(o.get("mosaico")),
@@ -415,6 +416,8 @@ def editar(id_, **campos):
             o["exposicion"] = float(e) if e not in (None, "", 0, "0") else None
         if "prioritario" in campos:
             o["prioritario"] = bool(campos["prioritario"])
+        if "activo" in campos:
+            o["activo"] = bool(campos["activo"])
         if "giro" in campos:
             o["giro"] = _giro(campos["giro"])
         if "mosaico" in campos:
@@ -486,7 +489,7 @@ def preparar_noche():
             if o["estado"] == "pendiente":
                 o["intentos"] = 0
                 o["motivo"] = ""
-        return sum(1 for o in plan["objetos"] if o["estado"] == "pendiente")
+        return sum(1 for o in plan["objetos"] if o["estado"] == "pendiente" and o.get("activo", True))
     return _modificar(fn)
 
 
@@ -765,7 +768,8 @@ def simular(objetos, vis, tpf_de, max_intentos=2, ahora=None):
     inicio, fin = vis.inicio, vis.fin
     t = ahora if (ahora - inicio).sec > 0 else inicio
     t_ini_noche = t
-    candidatos = [o for o in objetos if o["estado"] in ("pendiente", "saltado") and o["intentos"] < max_intentos]
+    candidatos = [o for o in objetos if o["estado"] in ("pendiente", "saltado") and o["intentos"] < max_intentos
+                  and o.get("activo", True)]
     restantes = list(candidatos)
     tramos, esperas = [], []
 
@@ -940,6 +944,8 @@ class TrabajoPlan:
                 r = resumen()
                 if r["total"] == 0:
                     raise RuntimeError(_("El plan está vacío: añade algún objeto"))
+                if r["pendientes"]:
+                    raise RuntimeError(_("Todos los objetos que faltan están desactivados: activa alguno"))
                 raise RuntimeError(ngettext("Plan completado: {n} objeto hecho. Reinicia los resultados para repetirlo",
                                              "Plan completado: {n} objetos hechos. Reinicia los resultados para repetirlo", r['hechos']))
             self._reiniciar()

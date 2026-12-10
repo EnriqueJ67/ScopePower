@@ -533,6 +533,10 @@ msgstr ""
 msgid "Actividad desconocida: {clave}"
 msgstr ""
 
+#: static/js/plan.js
+msgid "Activo: el plan lo fotografía. Tócalo para saltártelo sin borrarlo"
+msgstr ""
+
 #: ScopePower.py
 msgid "Actualización de ScopePower"
 msgstr ""
@@ -2829,6 +2833,14 @@ msgstr ""
 #. js
 #: templates/apilado.html
 msgid "Deriva"
+msgstr ""
+
+#: static/js/plan.js
+msgid "Desactivado: el plan se lo salta. Tócalo para activarlo"
+msgstr ""
+
+#: static/js/plan.js
+msgid "Desactivados"
 msgstr ""
 
 #: templates/planetario.html
@@ -11357,6 +11369,10 @@ msgstr ""
 msgid "Todos los fotogramas"
 msgstr ""
 
+#: plan_sesion.py
+msgid "Todos los objetos que faltan están desactivados: activa alguno"
+msgstr ""
+
 #: templates/esta_noche.html
 msgid "Todos los tipos"
 msgstr ""
@@ -12625,6 +12641,10 @@ msgstr ""
 
 #: apilado_video.py
 msgid "desactivada en la configuración"
+msgstr ""
+
+#: static/js/plan.js
+msgid "desactivado"
 msgstr ""
 
 #: instalar_astap.py

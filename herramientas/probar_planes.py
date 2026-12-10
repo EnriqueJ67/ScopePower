@@ -8,6 +8,7 @@
 #   - Renombrar mueve la copia; no se repiten nombres; borrar el activo lo deja sin nombre.
 #   - Objetos que son un mosaico: rejilla válida, el planificador les reserva lo que duran y el
 #     hilo del plan lanza el mosaico (falso) y espera: hecho, a medias, en pausa o detenido.
+#   - Objetos desactivados: siguen en el plan, pero ni el planificador ni «Empezar plan» los cuentan.
 #
 #   python herramientas\probar_planes.py
 #
@@ -190,12 +191,46 @@ def probar_mosaico():
     comprobar("detener el plan detiene el mosaico", detenido and final["estado"] == "pendiente" and final["motivo"] == "detenido", final)
 
 
+def probar_desactivar():
+    print("Objetos desactivados:")
+    plan_sesion.nuevo("Desactivar", descartar=True)
+    a, __ = plan_sesion.anadir("M 31", 0.712, 41.27)
+    b, __ = plan_sesion.anadir("M 33", 1.564, 30.66)
+    plan_sesion.editar(b["id"], activo=False)
+    objetos = plan_sesion.leer()["objetos"]
+    comprobar("se guarda desactivado y lo demás sigue activo", [o["activo"] for o in objetos] == [True, False], objetos)
+    comprobar("al empezar la noche solo cuenta el activo", plan_sesion.preparar_noche() == 1)
+
+    class VisFalsa:
+        def __init__(self, objetos):
+            from astropy.time import Time
+            import astropy.units as u
+            self.ahora = Time("2026-12-10T20:00:00")
+            self.inicio, self.fin = self.ahora, self.ahora + 8 * u.hour
+            self.por_id = {o["id"]: {"sube": True, "desde": self.inicio, "hasta": self.fin, "t_max": self.inicio + 4 * u.hour}
+                           for o in objetos}
+
+        def altura_en(self, id_, t):
+            return 45.0
+    prog = plan_sesion.simular(objetos, VisFalsa(objetos), lambda o: 10.0)
+    ids = [t["id"] for t in prog["tramos"]] + [n["id"] for n in prog["no_programados"]]
+    comprobar("el planificador se salta el desactivado", a["id"] in ids and b["id"] not in ids, ids)
+    plan_sesion.editar(a["id"], activo=False)
+    t = plan_sesion.TrabajoPlan()
+    try:
+        t.iniciar(SimpleNamespace(otro_trabajo_en_curso=lambda: None))
+        comprobar("con todo desactivado no empieza y lo dice", False)
+    except RuntimeError as e:
+        comprobar("con todo desactivado no empieza y lo dice", "desactivad" in str(e), e)
+
+
 def main():
     carpeta = tempfile.mkdtemp(prefix="planes_")
     os.chdir(carpeta)
     try:
         probar()
         probar_mosaico()
+        probar_desactivar()
     finally:
         os.chdir(RAIZ)
         shutil.rmtree(carpeta, ignore_errors=True)
