@@ -7894,6 +7894,7 @@ def plan_ver():
         "exposicion_config": deps.exposicion_config(),
         "estado": t.estado(), "version_lista": plan_sesion.version(), "resumen": plan_sesion.resumen(plan),
         "nombre": plan["nombre"], "planes": plan_sesion.planes(),
+        "lugar": {"lat": LATITUD_OBSERVATORIO, "lon": LONGITUD_OBSERVATORIO, "alt": ALTITUD_OBSERVATORIO},
     })
 
 

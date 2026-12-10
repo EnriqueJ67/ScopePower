@@ -93,6 +93,7 @@
             versionLista = d.version_lista;
             estado = d.estado;
             pintarLista();
+            pintarMiniAlturas();
             pintarPlanes();
             pintarAjustes();
             pintarEstado();
@@ -207,7 +208,7 @@
             '<div class="plan-texto"><div class="plan-nombre">' + (o.prioritario && !(p && p.programado && contexto === "noche") ? "⭐ " : "") + esc(o.nombre) + (o.tipo ? ' <span class="texto-3 plan-tipo">' + esc(_(o.tipo)) + "</span>" : "") + "</div>" +
             '<div class="plan-detalle">' + esc(ajustes) + (detalle.length ? " · " + detalle.join(" · ") : "") + "</div>" +
             (motivo ? '<div class="plan-motivo">' + esc(motivo) + "</div>" : "") + "</div>" +
-            '<div class="plan-chip">' + chip + "</div>" +
+            '<div class="plan-chip">' + chip + (o.estado !== "hecho" && !o.dinamico ? '<div class="plan-mini" data-id="' + esc(o.id) + '"></div>' : "") + "</div>" +
             (o.estado !== "hecho" ? '<label class="switch plan-activo" title="' + esc(o.activo === false ? _("Desactivado: el plan se lo salta. Tócalo para activarlo")
                                                                                                    : _("Activo: el plan lo fotografía. Tócalo para saltártelo sin borrarlo")) +
                                      '"><input type="checkbox"' + (o.activo === false ? "" : " checked") + (o.estado === "en_curso" ? " disabled" : "") + "></label>" : "");
@@ -227,6 +228,29 @@
         li.className = "plan-seccion";
         li.innerHTML = "<span>" + esc(titulo) + "</span>" + (extra ? "<span>" + esc(extra) + "</span>" : "");
         return li;
+    }
+
+    // ——— Altura de cada objeto esta noche, debajo de su hora (static/js/altura_noche.js) ———
+    // El módulo se carga la primera vez; la franja que el plan le reserva va resaltada
+    var moduloAltura = null;
+    function pintarMiniAlturas() {
+        if (!datos || !datos.lugar) return;
+        var cajas = document.querySelectorAll("#plan-lista .plan-mini");
+        if (!cajas.length) return;
+        if (!moduloAltura) moduloAltura = import("/static/js/altura_noche.js");
+        moduloAltura.then(function (m) {
+            var obs = { latitudeDeg: datos.lugar.lat, longitudeDeg: datos.lugar.lon, elevationM: datos.lugar.alt };
+            var ahora = datos.ahora_ms || Date.now();
+            var minima = datos.altura_efectiva || 0;
+            for (var i = 0; i < cajas.length; i++) {
+                var o = porId(cajas[i].dataset.id);
+                if (!o) continue;
+                var p = o.previsto;
+                var tramo = p && p.programado && p.inicio_ms ? { inicioMs: p.inicio_ms, finMs: p.fin_ms } : null;
+                try { m.miniAltura(cajas[i], { raDeg: o.ra_h * 15, decDeg: o.dec_deg }, obs, ahora, minima, tramo); }
+                catch (e) { console.warn("Plan: altura", e); }
+            }
+        }).catch(function (e) { console.warn("Plan: no se pudo cargar el gráfico de altura", e); });
     }
 
     // ——— Varios planes con nombre ———

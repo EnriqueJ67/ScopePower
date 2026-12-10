@@ -10,6 +10,10 @@
 // marca de «ahora» y el punto más alto de noche. `cuerpo` (Moon, Jupiter…) hace que la Luna y
 // los planetas se calculen moviéndose; para lo demás bastan RA/Dec J2000.
 // Todo con Astronomy Engine (el mismo que usa el motor del planetario), sin pedir nada al PC.
+//
+// miniAltura(contenedor, objeto, observador, ahoraMs, alturaMinima, tramo) es la versión baja
+// para las listas (plan de la noche): solo la noche, sin título, y con la franja que el plan le
+// ha reservado al objeto (tramo = {inicioMs, finMs}) resaltada.
 
 import * as Astronomy from "../atlas/vendor/astronomy-engine-2.1.19.esm.js";
 
@@ -109,4 +113,88 @@ export function graficoAltura(contenedor, objeto, observador, ahoraMs, alturaMin
         (d.deNoche ? _("de noche, máximo {max}° a las {hora}", { max: Math.round(m.alt), hora: hhmm(new Date(m.ms)) })
                    : _("máximo {max}° a las {hora}", { max: Math.round(m.alt), hora: hhmm(new Date(m.ms)) }));
     return d;
+}
+
+// ——— Versión compacta para listas ———
+// La altura del Sol es la misma para todos los objetos de la lista: se calcula una vez por noche
+const solesPorNoche = new Map();
+function solDeLaNoche(observador, inicioMs) {
+    const clave = `${observador.latitudeDeg.toFixed(2)}|${observador.longitudeDeg.toFixed(2)}|${inicioMs}`;
+    if (!solesPorNoche.has(clave)) {
+        const obs = new Astronomy.Observer(observador.latitudeDeg, observador.longitudeDeg, observador.elevationM || 0);
+        const sol = [];
+        for (let m = 0; m <= 24 * 60; m += PASO_MIN) {
+            const fecha = new Date(inicioMs + m * 60000);
+            const eq = Astronomy.Equator(Astronomy.Body.Sun, fecha, obs, true, true);
+            sol.push(Astronomy.Horizon(fecha, obs, eq.ra, eq.dec, "normal").altitude);
+        }
+        if (solesPorNoche.size > 4) solesPorNoche.clear();
+        solesPorNoche.set(clave, sol);
+    }
+    return solesPorNoche.get(clave);
+}
+
+export function miniAltura(contenedor, objeto, observador, ahoraMs, alturaMinima = 0, tramo = null) {
+    contenedor.innerHTML = "";
+    const obs = new Astronomy.Observer(observador.latitudeDeg, observador.longitudeDeg, observador.elevationM || 0);
+    const ini = new Date(ahoraMs);
+    if (ini.getHours() < 12) ini.setDate(ini.getDate() - 1);
+    ini.setHours(12, 0, 0, 0);
+    const inicioMs = ini.getTime();
+    let sol;
+    try { sol = solDeLaNoche(observador, inicioMs); } catch (e) { console.warn("altura", e); return null; }
+    // Ventana: del final del crepúsculo civil de la tarde al comienzo del de la mañana, con media hora de margen
+    const oscuros = sol.map((a, i) => (a < -6 ? i : -1)).filter(i => i >= 0);
+    const i0 = oscuros.length ? Math.max(0, oscuros[0] - 3) : 0;
+    const i1 = oscuros.length ? Math.min(sol.length - 1, oscuros[oscuros.length - 1] + 3) : sol.length - 1;
+    const puntos = [];
+    for (let i = i0; i <= i1; i++) {
+        const ms = inicioMs + i * PASO_MIN * 60000, fecha = new Date(ms);
+        let ra = objeto.raDeg / 15, dec = objeto.decDeg;
+        if (objeto.cuerpo && Astronomy.Body[objeto.cuerpo]) {
+            const eq = Astronomy.Equator(objeto.cuerpo, fecha, obs, true, true);
+            ra = eq.ra; dec = eq.dec;
+        }
+        puntos.push({ ms, sol: sol[i], alt: Astronomy.Horizon(fecha, obs, ra, dec, "normal").altitude });
+    }
+    if (puntos.length < 2) return null;
+    const AN = 160, AL = 48, IZ = 1, DE = 1, AR = 2, AB = 13;   // misma proporción que la caja (112 × 34)
+    const t0 = puntos[0].ms, t1 = puntos[puntos.length - 1].ms;
+    const w = AN - IZ - DE, h = AL - AR - AB;
+    const x = ms => IZ + (ms - t0) / (t1 - t0) * w;
+    const y = alt => AR + (1 - Math.max(0, Math.min(90, alt)) / 90) * h;
+    const svg = el("svg", { viewBox: `0 0 ${AN} ${AL}`, class: "grafico-altura mini", role: "img", preserveAspectRatio: "none",
+                            "aria-label": _("Altura del objeto a lo largo de la noche") }, contenedor);
+    let desde = 0;
+    const colorEn = i => FRANJAS.find(([limite]) => (puntos[i].sol + puntos[i + 1].sol) / 2 >= limite)[1];
+    for (let i = 1; i <= puntos.length - 1; i++) {
+        if (i < puntos.length - 1 && colorEn(i) === colorEn(desde)) continue;
+        el("rect", { x: x(puntos[desde].ms).toFixed(1), y: AR, width: (x(puntos[i].ms) - x(puntos[desde].ms)).toFixed(1), height: h, fill: colorEn(desde) }, svg);
+        desde = i;
+    }
+    if (tramo && tramo.finMs > t0 && tramo.inicioMs < t1) {
+        const a = x(Math.max(t0, tramo.inicioMs)), b = x(Math.min(t1, tramo.finMs));
+        el("rect", { x: a.toFixed(1), y: AR, width: Math.max(1.5, b - a).toFixed(1), height: h, class: "ga-tramo" }, svg);
+    }
+    el("line", { x1: IZ, x2: IZ + w, y1: y(45), y2: y(45), class: "ga-rejilla" }, svg);
+    if (alturaMinima > 0) el("line", { x1: IZ, x2: IZ + w, y1: y(alturaMinima), y2: y(alturaMinima), class: "ga-minima" }, svg);
+    const linea = (cond, clase) => {
+        let dd = "", dentro = false;
+        for (const p of puntos) {
+            if (cond(p)) { dd += `${dentro ? "L" : "M"}${x(p.ms).toFixed(1)},${y(p.alt).toFixed(1)} `; dentro = true; }
+            else dentro = false;
+        }
+        if (dd) el("path", { d: dd, class: clase, "vector-effect": "non-scaling-stroke" }, svg);
+    };
+    linea(p => p.alt >= alturaMinima, "ga-curva");
+    linea(p => p.alt < alturaMinima, "ga-curva baja");
+    if (ahoraMs > t0 && ahoraMs < t1) el("line", { x1: x(ahoraMs), x2: x(ahoraMs), y1: AR, y2: AR + h, class: "ga-ahora", "vector-effect": "non-scaling-stroke" }, svg);
+    // Horas en punto, cada cuatro
+    const primera = new Date(t0); primera.setMinutes(0, 0, 0);
+    for (let ms = primera.getTime() + 3600000; ms < t1; ms += 3600000) {
+        const hora = new Date(ms).getHours();
+        if (hora % 4) continue;
+        el("text", { x: x(ms), y: AL - 2, class: "ga-eje", "text-anchor": "middle" }, svg).textContent = `${String(hora).padStart(2, "0")}h`;
+    }
+    return { puntos };
 }
