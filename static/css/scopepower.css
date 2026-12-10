@@ -1233,3 +1233,12 @@ a.guia-tarjeta, a.guia-tarjeta:hover { text-decoration: none; color: #fff; }
 .grafico-altura .ga-tramo { fill: var(--accent); opacity: 0.4; }
 .grafico-altura.mini .ga-curva { stroke-width: 1.6; }
 .grafico-altura.mini .ga-curva.baja { stroke-width: 1; }
+
+/* «Añadir al plan» con varios planes guardados: a cuál va (static/js/plan.js) */
+.menu-planes { position: fixed; z-index: 1000; min-width: 200px; max-width: min(320px, calc(100vw - 16px)); max-height: 60vh; overflow-y: auto;
+               background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 6px; }
+.menu-planes-titulo { font-size: 12px; font-weight: 700; color: var(--text-3); padding: 4px 8px 6px; text-transform: uppercase; letter-spacing: 0.05em; }
+.menu-planes button { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; font-size: 14.5px;
+                      padding: 10px; border-radius: 8px; cursor: pointer; }
+.menu-planes button:hover, .menu-planes button:focus-visible { background: var(--surface-2); }
+.menu-planes button.activo { font-weight: 700; }

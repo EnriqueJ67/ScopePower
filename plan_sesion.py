@@ -368,11 +368,12 @@ def _buscar(plan, id_):
 
 
 def anadir(nombre, ra_h, dec_deg, tipo="", dinamico=None, fotos=None, zoom=None, exposicion=None,
-           estado="pendiente", resultado=None, prioritario=False, giro=None, mosaico=None):
+           estado="pendiente", resultado=None, prioritario=False, giro=None, mosaico=None, en_plan=None):
     """
     Añade un objeto. Devuelve (objeto, duplicado): si ya había uno con ese nombre no se repite
     (pero si llega con giro y el que había no lo tenía, se le pone). Si llega con un mosaico,
     el que había se cambia a ese mosaico, con su centro y sus fotos: duplicado = "actualizado".
+    `en_plan`: nombre de un plan guardado que no es el activo; el objeto va a ese (su fichero).
     """
     def fn(plan):
         clave = normalizar_clave(nombre)
@@ -397,7 +398,24 @@ def anadir(nombre, ra_h, dec_deg, tipo="", dinamico=None, fotos=None, zoom=None,
         })
         plan["objetos"].append(o)
         return o, False
+    if en_plan and normalizar_clave(en_plan) != normalizar_clave(leer()["nombre"]):
+        return _modificar_guardado(en_plan, fn)
     return _modificar(fn)
+
+
+def _modificar_guardado(nombre_plan, fn):
+    """Como _modificar, pero sobre un plan guardado que no es el activo (datos/planes/<nombre>.json)."""
+    ruta = _ruta_plan(nombre_plan)
+    with _lock:
+        try:
+            d = _leer_guardado(ruta)
+        except (OSError, ValueError):
+            raise ValueError(_("No encuentro el plan «{nombre}»", nombre=_nombre_plan(nombre_plan)))
+        plan = _normalizar_plan({"nombre": d["nombre"], "ajustes": d.get("ajustes"), "objetos": d.get("objetos")})
+        resultado = fn(plan)
+        _guardar_con_nombre(plan)
+        _cache["version"] += 1          # la lista de planes (cuántos objetos tiene cada uno) ha cambiado
+        return copy.deepcopy(resultado)
 
 
 def editar(id_, **campos):

@@ -12778,6 +12778,10 @@ msgstr ""
 msgid "el dark está a {d} °C de diferencia: conviene hacer uno a esta temperatura"
 msgstr ""
 
+#: static/js/plan.js
+msgid "el de ahora"
+msgstr ""
+
 #: enfoque.py
 msgid "el disco no es el de antes (¿cortado por el borde?)"
 msgstr ""
@@ -15462,6 +15466,10 @@ msgstr ""
 #. js
 #: templates/configuracion.html
 msgid "· por debajo del aviso"
+msgstr ""
+
+#: static/js/plan.js
+msgid "¿A qué plan?"
 msgstr ""
 
 #: consola_conexion.py

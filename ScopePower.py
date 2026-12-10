@@ -7931,10 +7931,13 @@ def plan_anadir():
         o, dup = plan_sesion.anadir(ficha["nombre"], ficha["ra_h"], ficha["dec_deg"], ficha.get("tipo", ""),
                                     ficha.get("dinamico"), fotos=datos.get("fotos"), zoom=datos.get("zoom"),
                                     exposicion=datos.get("exposicion"), prioritario=bool(datos.get("prioritario")),
-                                    giro=datos.get("giro"), mosaico=datos.get("mosaico"))
+                                    giro=datos.get("giro"), mosaico=datos.get("mosaico"), en_plan=datos.get("plan") or None)
     except (TypeError, ValueError) as e:
         return jsonify({"ok": False, "error": _("Datos no válidos: {e}", e=e)}), 400
     plan = plan_sesion.leer()
+    destino = next((p for p in plan_sesion.planes() if datos.get("plan") and plan_sesion.normalizar_clave(p["nombre"]) == plan_sesion.normalizar_clave(datos["plan"])), None)
+    if destino and not destino["activo"]:
+        return jsonify({"ok": True, "objeto": o, "duplicado": dup, "total": destino["total"], "plan": destino["nombre"]})
     return jsonify({"ok": True, "objeto": o, "duplicado": dup, "total": plan_sesion.resumen(plan)["total"], "plan": plan["nombre"]})
 
 

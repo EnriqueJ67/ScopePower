@@ -17,8 +17,64 @@
         });
     }
 
-    // objeto: {nombre, ra (horas), dec (grados), tipo}; ra/dec opcionales (el servidor resuelve el nombre)
+    // objeto: {nombre, ra (horas), dec (grados), tipo}; ra/dec opcionales (el servidor resuelve el nombre).
+    // Con varios planes guardados, un menú junto al botón pregunta a cuál va (el activo, el primero).
     window.anadirAlPlan = function (objeto, boton) {
+        if (!boton) return enviarAlPlan(objeto, null, null);
+        return fetch("/plan/planes").then(function (r) { return r.json(); }).then(function (d) {
+            var opciones = (d.planes || []).map(function (p) { return { nombre: p.nombre, activo: p.activo, total: p.total }; });
+            if (!d.activo) opciones.unshift({ nombre: "", activo: true, etiqueta: _("Plan sin nombre") });
+            if (opciones.length <= 1) return enviarAlPlan(objeto, boton, null);
+            return elegirPlanDestino(boton, opciones).then(function (o) {
+                if (!o) return { ok: false, cancelado: true };
+                return enviarAlPlan(objeto, boton, o.activo ? null : o.nombre);
+            });
+        }).catch(function () { return enviarAlPlan(objeto, boton, null); });
+    };
+
+    function elegirPlanDestino(boton, opciones) {
+        return new Promise(function (resolver) {
+            var viejo = document.getElementById("menu-planes");
+            if (viejo) viejo.remove();
+            var menu = document.createElement("div");
+            menu.id = "menu-planes";
+            menu.className = "menu-planes";
+            menu.setAttribute("role", "menu");
+            var titulo = document.createElement("div");
+            titulo.className = "menu-planes-titulo";
+            titulo.textContent = _("¿A qué plan?");
+            menu.appendChild(titulo);
+            var cerrar = function (valor) {
+                menu.remove();
+                document.removeEventListener("click", fuera, true);
+                document.removeEventListener("keydown", tecla, true);
+                resolver(valor);
+            };
+            opciones.forEach(function (o) {
+                var b = document.createElement("button");
+                b.type = "button";
+                b.setAttribute("role", "menuitem");
+                b.textContent = (o.etiqueta || o.nombre) + (o.total !== undefined ? " · " + o.total : "") + (o.activo ? " · " + _("el de ahora") : "");
+                if (o.activo) b.className = "activo";
+                b.onclick = function (ev) { ev.stopPropagation(); cerrar(o); };
+                menu.appendChild(b);
+            });
+            var fuera = function (ev) { if (!menu.contains(ev.target)) { ev.stopPropagation(); ev.preventDefault(); cerrar(null); } };
+            var tecla = function (ev) { if (ev.key === "Escape") cerrar(null); };
+            document.body.appendChild(menu);
+            var r = boton.getBoundingClientRect(), ancho = menu.offsetWidth, alto = menu.offsetHeight;
+            var x = Math.max(8, Math.min(window.innerWidth - ancho - 8, r.left));
+            var y = r.bottom + 6 + alto > window.innerHeight ? Math.max(8, r.top - alto - 6) : r.bottom + 6;
+            menu.style.left = x + "px";
+            menu.style.top = y + "px";
+            setTimeout(function () {
+                document.addEventListener("click", fuera, true);
+                document.addEventListener("keydown", tecla, true);
+            }, 0);
+        });
+    }
+
+    function enviarAlPlan(objeto, boton, nombrePlan) {
         var texto = boton ? boton.innerHTML : "";
         if (boton) { boton.disabled = true; }
         var cuerpo = { nombre: objeto.nombre };
@@ -29,6 +85,7 @@
         if (objeto.giro !== undefined && objeto.giro !== null) cuerpo.giro = objeto.giro;
         if (objeto.fotos) cuerpo.fotos = objeto.fotos;
         if (objeto.mosaico) cuerpo.mosaico = objeto.mosaico;
+        if (nombrePlan) cuerpo.plan = nombrePlan;
         return post("/plan/objetos", cuerpo).then(function (d) {
             if (boton) {
                 boton.disabled = false;
@@ -43,7 +100,7 @@
             if (boton) { boton.disabled = false; boton.innerHTML = _("⚠️ Sin conexión"); setTimeout(function () { boton.innerHTML = texto; }, 2500); }
             return { ok: false, error: String(e) };
         });
-    };
+    }
 
     if (!document.getElementById("panel-plan")) return;
 

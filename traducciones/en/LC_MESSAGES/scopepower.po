@@ -12780,6 +12780,10 @@ msgstr "the catalog didn't end up in the ASTAP folder"
 msgid "el dark está a {d} °C de diferencia: conviene hacer uno a esta temperatura"
 msgstr "the dark is {d} °C away: it's worth making one at this temperature"
 
+#: static/js/plan.js
+msgid "el de ahora"
+msgstr "the current one"
+
 #: enfoque.py
 msgid "el disco no es el de antes (¿cortado por el borde?)"
 msgstr "the disk is not the one seen before (cut off by the edge?)"
@@ -15465,6 +15469,10 @@ msgstr "· almost full"
 #: templates/configuracion.html
 msgid "· por debajo del aviso"
 msgstr "· below the warning level"
+
+#: static/js/plan.js
+msgid "¿A qué plan?"
+msgstr "Which plan?"
 
 #: consola_conexion.py
 msgid "¿Abrir ScopePower en el navegador de este PC? Pulsa S en los próximos {s} s (si no, no se abre)"

@@ -9,6 +9,7 @@
 #   - Objetos que son un mosaico: rejilla válida, el planificador les reserva lo que duran y el
 #     hilo del plan lanza el mosaico (falso) y espera: hecho, a medias, en pausa o detenido.
 #   - Objetos desactivados: siguen en el plan, pero ni el planificador ni «Empezar plan» los cuentan.
+#   - Añadir a un plan guardado que no es el activo (el menú «¿A qué plan?»).
 #
 #   python herramientas\probar_planes.py
 #
@@ -224,6 +225,24 @@ def probar_desactivar():
         comprobar("con todo desactivado no empieza y lo dice", "desactivad" in str(e), e)
 
 
+def probar_a_otro_plan():
+    print("Añadir a un plan guardado que no es el activo:")
+    plan_sesion.nuevo("Primavera", descartar=True)
+    plan_sesion.nuevo("Verano")
+    o, dup = plan_sesion.anadir("M 13", 16.695, 36.46, en_plan="primavera")
+    comprobar("va al fichero de ese plan", [p["total"] for p in plan_sesion.planes() if p["nombre"] == "Primavera"] == [1])
+    comprobar("y el activo no cambia", plan_sesion.leer()["nombre"] == "Verano" and nombres() == [])
+    o, dup = plan_sesion.anadir("M 13", 16.695, 36.46, en_plan="Primavera")
+    comprobar("repetido en ese plan, no se duplica", dup is True)
+    plan_sesion.abrir("Primavera")
+    comprobar("al abrirlo está", nombres() == ["M 13"])
+    try:
+        plan_sesion.anadir("M 92", 17.28, 43.14, en_plan="No existe")
+        comprobar("a un plan que no existe da error", False)
+    except ValueError:
+        comprobar("a un plan que no existe da error", True)
+
+
 def main():
     carpeta = tempfile.mkdtemp(prefix="planes_")
     os.chdir(carpeta)
@@ -231,6 +250,7 @@ def main():
         probar()
         probar_mosaico()
         probar_desactivar()
+        probar_a_otro_plan()
     finally:
         os.chdir(RAIZ)
         shutil.rmtree(carpeta, ignore_errors=True)
