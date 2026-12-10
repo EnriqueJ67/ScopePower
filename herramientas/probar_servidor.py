@@ -86,6 +86,15 @@ def main():
             pedir(ruta)
     sp.idioma.cambiar("es")
 
+    print("Planetario: campo de la cámara sin cámara y cielo real (sin red):")
+    est = pedir("/planetario/estado").get_json() or {}
+    bien = (est.get("campo") or {}).get("ancho_deg", 0) > 0
+    print(f"  {'✅' if bien else '❌'} campo de la cámara supuesto sin cámara conectada: {est.get('campo')}")
+    if not bien:
+        fallos.append("/planetario/estado campo")
+    pedir("/planetario/dss-estado")
+    pedir("/planetario/dss/Norder3/x.png", 404)      # solo teselas HiPS válidas
+
     print("Conectar desde el móvil (Configuración): direcciones, QR y aviso del cortafuegos:")
     red = pedir("/red/estado").get_json() or {}
     bien = (isinstance(red.get("avisos_cortafuegos"), list) and "punto_acceso" in red

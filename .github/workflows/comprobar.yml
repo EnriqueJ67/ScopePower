@@ -55,6 +55,11 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python herramientas/probar_mosaico.py
 
+      - name: Prueba del cielo real del planetario (teselas DSS guardadas en el PC, sin red)
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python herramientas/probar_teselas_dss.py
+
       - name: Prueba del espejo de SIMBAD (cambio a Harvard si el CDS falla, sin red)
         env:
           PYTHONIOENCODING: utf-8

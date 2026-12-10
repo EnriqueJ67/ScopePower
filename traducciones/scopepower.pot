@@ -158,6 +158,11 @@ msgstr ""
 msgid "({p} sin el defecto)"
 msgstr ""
 
+#. js
+#: templates/planetario.html
+msgid "(ángulo de posición {pa}°)"
+msgstr ""
+
 #: anuncio_ip.py
 msgid ", punto, "
 msgstr ""
@@ -470,6 +475,10 @@ msgstr ""
 
 #: static/js/guia.js
 msgid "Abrir el mosaico"
+msgstr ""
+
+#: templates/planetario.html
+msgid "Abrir el mosaico con esta rejilla, centrado en el objeto"
 msgstr ""
 
 #: templates/configuracion.html
@@ -1275,6 +1284,11 @@ msgstr ""
 msgid "Aún no hay recorrido preparado."
 msgstr ""
 
+#. js
+#: templates/planetario.html
+msgid "Aún no se conoce el campo de la cámara: conéctala o haz una foto"
+msgstr ""
+
 #: guia.py
 msgid "Aún no se conoce la orientación de la cámara (se aprende con un plate solving de noche): el disco habrá que centrarlo a mano"
 msgstr ""
@@ -1572,6 +1586,11 @@ msgstr ""
 
 #: static/js/mosaico.js
 msgid "Campo de la cámara: {ancho} × {alto} ({origen})"
+msgstr ""
+
+#. js
+#: templates/planetario.html
+msgid "Campo de la cámara: {ancho}° × {alto}° ({origen})"
 msgstr ""
 
 #: static/js/asistente.js
@@ -1926,6 +1945,15 @@ msgstr ""
 msgid "Cielo profundo"
 msgstr ""
 
+#: templates/planetario.html
+msgid "Cielo real"
+msgstr ""
+
+#. js
+#: templates/planetario.html
+msgid "Cielo real guardado en el PC: {n} teselas ({mb} MB de {limite} MB)"
+msgstr ""
+
 #: templates/configuracion.html
 msgid "Clave del endpoint (solo para un hosting propio con alta manual)"
 msgstr ""
@@ -2114,6 +2142,11 @@ msgstr ""
 #. js
 #: guia.py
 msgid "Con el enfoque sin afinar se pierde el detalle: las estrellas salen gordas y el borde del Sol o de la Luna, blando."
+msgstr ""
+
+#. js
+#: templates/planetario.html
+msgid "Con el giro de ahora haría falta un mosaico {filas}×{columnas}; prueba el giro en Encuadre"
 msgstr ""
 
 #: guia.py
@@ -2764,6 +2797,10 @@ msgstr ""
 #. js
 #: templates/apilado.html
 msgid "Deriva"
+msgstr ""
+
+#: templates/planetario.html
+msgid "Descarga al PC el cielo real alrededor de los objetos pendientes del plan de la noche y del seleccionado, para verlo en el campo sin Internet"
 msgstr ""
 
 #: hardware.py
@@ -4009,6 +4046,7 @@ msgstr ""
 
 #. js
 #: guia.py templates/apilado.html templates/editar_foto.html
+#: templates/planetario.html
 msgid "Encuadre"
 msgstr ""
 
@@ -4022,6 +4060,10 @@ msgstr ""
 
 #: guia.py
 msgid "Encuadre sin comprobar"
+msgstr ""
+
+#: templates/planetario.html
+msgid "Encuadre: campo de la cámara, girarlo a mano y guardar el cielo real para el campo"
 msgstr ""
 
 #. js
@@ -5149,6 +5191,10 @@ msgstr ""
 msgid "Foto por ASCOM y por el SDK de la misma escena..."
 msgstr ""
 
+#: templates/planetario.html
+msgid "Foto real del cielo (DSS) de fondo al acercarte, para ver el tamaño de verdad de los objetos. El PC guarda lo que descarga para verlo después sin Internet"
+msgstr ""
+
 #: ScopePower.py
 msgid "Foto restaurada a su original"
 msgstr ""
@@ -5436,6 +5482,10 @@ msgstr ""
 msgid "Giro + foto 3"
 msgstr ""
 
+#: templates/planetario.html
+msgid "Giro de la cámara"
+msgstr ""
+
 #: mosaico.py
 msgid "Giro de la cámara medido en el centro: {g}°"
 msgstr ""
@@ -5456,8 +5506,18 @@ msgstr ""
 msgid "Giro guardado, pero no se pudo volver a girar la foto: {e}"
 msgstr ""
 
+#. js
+#: templates/planetario.html
+msgid "Giro medido por el último plate solving"
+msgstr ""
+
 #: ScopePower.py
 msgid "Giro no válido."
+msgstr ""
+
+#. js
+#: templates/planetario.html
+msgid "Giro puesto a mano, para planificar (la cámara no se mueve)"
 msgstr ""
 
 #: actualizar.py
@@ -5579,6 +5639,11 @@ msgstr ""
 msgid "Guardando"
 msgstr ""
 
+#. js
+#: templates/planetario.html
+msgid "Guardando el cielo de {n} objetos: {hechas} de {total} teselas…"
+msgstr ""
+
 #: mosaico.py
 msgid "Guardando el mosaico en la galería"
 msgstr ""
@@ -5616,6 +5681,10 @@ msgstr ""
 #. js
 #: templates/apilado.html
 msgid "Guardar el apilado en la galería"
+msgstr ""
+
+#: templates/planetario.html
+msgid "Guardar el cielo del plan para el campo"
 msgstr ""
 
 #. js
@@ -6700,6 +6769,11 @@ msgid "Listo"
 msgstr ""
 
 #. js
+#: templates/planetario.html
+msgid "Listo: {ok} teselas guardadas en el PC para {n} objetos"
+msgstr ""
+
+#. js
 #: guia.py
 msgid "Lleva el Sol al centro de la foto con el pad y pulsa «Hecho, siguiente»"
 msgstr ""
@@ -7220,6 +7294,11 @@ msgstr ""
 msgid "Mosaico terminado: {hechas} de {n} teselas, guardado como {archivo}"
 msgstr ""
 
+#. js
+#: templates/planetario.html
+msgid "Mosaico {filas}×{columnas}"
+msgstr ""
+
 #: static/js/mosaico.js
 msgid "Mosaico {filas}×{columnas} ({n} teselas): {ancho} × {alto}"
 msgstr ""
@@ -7665,6 +7744,11 @@ msgstr ""
 msgid "No hay ningún mosaico en marcha"
 msgstr ""
 
+#. js
+#: templates/planetario.html
+msgid "No hay objetos pendientes en el plan de la noche ni ninguno seleccionado en el mapa"
+msgstr ""
+
 #: templates/rastros.html
 msgid "No hay rastros de este tipo."
 msgstr ""
@@ -7947,6 +8031,11 @@ msgstr ""
 
 #: montura_ejes.py
 msgid "No se pudo desactivar el seguimiento en SynScan Pro: {e}"
+msgstr ""
+
+#. js
+#: templates/planetario.html
+msgid "No se pudo descargar nada: el PC necesita Internet para guardar el cielo real"
 msgstr ""
 
 #: editor_fotos.py
@@ -10371,6 +10460,11 @@ msgid "Sin muestras de cielo"
 msgstr ""
 
 #. js
+#: templates/planetario.html
+msgid "Sin plate solving todavía: se supone 0°"
+msgstr ""
+
+#. js
 #: templates/imagen.html
 msgid "Sin plate solving: se usa la orientación de la cámara del último que salió bien ({orientacion})."
 msgstr ""
@@ -10635,6 +10729,11 @@ msgstr ""
 
 #: templates/editar_foto.html
 msgid "Tamaño de las estrellas"
+msgstr ""
+
+#. js
+#: templates/planetario.html
+msgid "Tamaño {medida}"
 msgstr ""
 
 #. js
@@ -11235,6 +11334,10 @@ msgstr ""
 msgid "Usar el dark que hay"
 msgstr ""
 
+#: templates/planetario.html
+msgid "Usar el de la cámara"
+msgstr ""
+
 #: templates/apilado.html
 msgid "Usar el último dark"
 msgstr ""
@@ -11534,6 +11637,10 @@ msgstr ""
 
 #: templates/apilado.html
 msgid "Volver a pendiente"
+msgstr ""
+
+#: templates/planetario.html
+msgid "Volver al giro que midió el último plate solving"
 msgstr ""
 
 #: templates/base.html templates/configuracion.html
@@ -11914,6 +12021,11 @@ msgid "ahora a {alt}° · máximo {max}° a las {hora}"
 msgstr ""
 
 #. js
+#: templates/planetario.html
+msgid "ahora sin conexión con el DSS"
+msgstr ""
+
+#. js
 #: camara_zwo.py
 msgid "ajuste no válido"
 msgstr ""
@@ -12019,6 +12131,17 @@ msgstr ""
 #. js
 #: camara_zwo.py
 msgid "búfer demasiado pequeño"
+msgstr ""
+
+#. js
+#: templates/planetario.html
+msgid "cabe si giras la cámara con el lado largo a lo largo del objeto"
+msgstr ""
+
+#. js
+#: templates/planetario.html
+#, python-format
+msgid "cabe: ocupa el {pct} % del campo"
 msgstr ""
 
 #. js
@@ -12202,6 +12325,11 @@ msgstr ""
 #. js
 #: static/js/mosaico.js templates/planetario.html
 msgid "cámara a {angulo}° ({origen})"
+msgstr ""
+
+#. js
+#: templates/planetario.html
+msgid "cámara conectada"
 msgstr ""
 
 #: ScopePower.py
@@ -13216,6 +13344,11 @@ msgid "movimiento cancelado"
 msgstr ""
 
 #. js
+#: templates/planetario.html
+msgid "mucho más grande que el campo ({ancho}° × {alto}°): ni un mosaico 6×6 lo cubre"
+msgstr ""
+
+#. js
 #: templates/imagen.html
 msgid "más clara"
 msgstr ""
@@ -13278,6 +13411,11 @@ msgstr ""
 #. js
 #: templates/imagen.html
 msgid "nivel {pct} %"
+msgstr ""
+
+#. js
+#: templates/planetario.html
+msgid "no cabe en el campo ({ancho}° × {alto}°): mosaico {filas}×{columnas}"
 msgstr ""
 
 #: static/js/plan.js
@@ -13776,6 +13914,11 @@ msgstr ""
 
 #: plan_sesion.py
 msgid "sin datos de altura"
+msgstr ""
+
+#. js
+#: templates/planetario.html
+msgid "sin datos de la cámara para saber si cabe"
 msgstr ""
 
 #. js
@@ -14664,6 +14807,11 @@ msgstr[1] ""
 #. js
 #: templates/imagen.html
 msgid "{n} sin alinear"
+msgstr ""
+
+#. js
+#: templates/planetario.html
+msgid "{n} sin conseguir"
 msgstr ""
 
 #. js

@@ -108,6 +108,7 @@ import aparcado
 import vigilante_seguimiento
 import plan_sesion
 import mosaico
+import teselas_dss
 import guia
 import actualizar
 
@@ -812,6 +813,9 @@ def verificar_autenticacion():
     rutas_publicas = {
         '/login', '/logout', '/static/',
         '/bienvenida',   # alta del primer usuario; solo responde mientras no haya ninguno
+        # Teselas del «Cielo real» del planetario: el motor las pide sin cookies (credentials: "omit")
+        # y son imágenes públicas del DSS; la ruta solo admite teselas HiPS válidas
+        '/planetario/dss/',
     }
 
     # Primera petición desde otro dispositivo: ya no hace falta anunciar la IP
@@ -2711,6 +2715,24 @@ _geometria_camara = {}
 _montura_sin_respuesta = {"hasta": 0.0, "error": ""}
 
 
+_campo_cache = {"hasta": 0.0, "focal": None, "campo": None}
+
+
+def _campo_planetario():
+    """mosaico.campo_camara() para el rectángulo del planetario, como mucho una vez por minuto (lee cabeceras FITS)."""
+    focal = _dispositivos()["focal"]
+    if time.time() < _campo_cache["hasta"] and _campo_cache["focal"] == focal:
+        return _campo_cache["campo"]
+    try:
+        c = mosaico.campo_camara(focal)
+        campo = {"ancho_deg": c["ancho_deg"], "alto_deg": c["alto_deg"], "origen": c.get("origen", "")}
+    except Exception as e:
+        log.debug("Campo de la cámara para el planetario no disponible: %s", e)
+        campo = None
+    _campo_cache.update({"hasta": time.time() + 60, "focal": focal, "campo": campo})
+    return campo
+
+
 @app.route('/planetario/estado')
 def planetario_estado():
     """
@@ -2749,6 +2771,8 @@ def planetario_estado():
         "altura_minima": float(ALTURA_MINIMA),
         "focal_mm": _dispositivos()["focal"],   # la de ahora, no la del arranque
         "camara": dict(_geometria_camara),
+        # Sin cámara conectada, el campo de la última foto o resolución (para planificar en casa)
+        "campo": _campo_planetario(),
         "montura": montura_info,
         "ultimo_goto": ({"objeto": ULTIMO_GOTO.get("objeto", ""), "ra_h": ULTIMO_GOTO.get("ra"),
                          "dec_deg": ULTIMO_GOTO.get("dec")} if ULTIMO_GOTO else None),
@@ -7003,6 +7027,23 @@ def planetario_fotos():
     except Exception as e:
         log.exception("Error listando las fotos para el planetario")
         return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/planetario/dss/<path:ruta>")
+def planetario_dss(ruta):
+    """Tesela del «Cielo real» (DSS2 color): la guardada en datos/dss/ o, si hay red, descargada y guardada."""
+    datos = teselas_dss.obtener(ruta)
+    if datos is None:
+        return "", 404
+    respuesta = Response(datos, mimetype="image/jpeg")
+    respuesta.headers["Cache-Control"] = "public, max-age=2592000"
+    return respuesta
+
+
+@app.route("/planetario/dss-estado")
+def planetario_dss_estado():
+    """Cuánto ocupa la caché del «Cielo real» y si hay red con el DSS."""
+    return jsonify(teselas_dss.estado())
 
 
 @app.route("/planetario/foto/<nombre>")

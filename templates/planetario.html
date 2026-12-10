@@ -45,6 +45,8 @@
     <label class="switch" title="{{ _('Las fotos de la galería (apilados y mosaicos con su posición) sobre el cielo, a su tamaño real') }}"><input type="checkbox" id="fotos-fondo"> {{ _("Fotos") }}</label>
     <input type="range" id="fotos-opacidad" min="10" max="100" step="5" value="70" title="{{ _('Transparencia de las fotos') }}" style="width: 90px;" hidden>
     <span id="fotos-cuenta" class="texto-3" style="font-size: 12.5px;" hidden></span>
+    <label class="switch" title="{{ _('Foto real del cielo (DSS) de fondo al acercarte, para ver el tamaño de verdad de los objetos. El PC guarda lo que descarga para verlo después sin Internet') }}"><input type="checkbox" id="cielo-real"> {{ _("Cielo real") }}</label>
+    <button type="button" class="btn" id="btn-encuadre" title="{{ _('Encuadre: campo de la cámara, girarlo a mano y guardar el cielo real para el campo') }}">📐<span class="oculto-movil"> {{ _("Encuadre") }}</span></button>
     <button type="button" class="btn" id="btn-mosaico" title="{{ _('Mosaico: rejilla de teselas sobre el cielo (se apilan una a una y se funden en una imagen)') }}">🧩<span class="oculto-movil"> {{ _("Mosaico") }}</span></button>
 </div>
 
@@ -95,6 +97,31 @@
         </div>
         <div class="panel-datos" id="ma-estado"></div>
     </div>
+    <!-- Encuadre: campo de la cámara, giro a mano (para planificar) y caché del cielo real -->
+    <div id="panel-encuadre" class="panel panel-mosaico" hidden>
+        <div class="panel-cab">
+            <div>
+                <div class="panel-nombre">📐 {{ _("Encuadre") }}</div>
+                <div class="panel-datos texto-2" id="en-campo"></div>
+            </div>
+            <button type="button" class="btn btn-icono" id="en-cerrar" title="{{ _('Cerrar') }}"><svg><use href="#i-cerrar"/></svg></button>
+        </div>
+        <div class="ma-form">
+            <label for="en-giro">{{ _("Giro de la cámara") }}</label><b id="en-giro-valor"></b>
+        </div>
+        <input type="range" id="en-giro" min="-180" max="180" step="1" value="0" style="width: 100%;">
+        <div class="panel-datos texto-3" id="en-giro-origen"></div>
+        <div class="panel-acciones">
+            <button type="button" class="btn btn-sm" id="en-giro-camara" title="{{ _('Volver al giro que midió el último plate solving') }}">{{ _("Usar el de la cámara") }}</button>
+        </div>
+        <div class="panel-datos" id="en-dss" style="margin-top: 10px;"></div>
+        <div class="panel-acciones">
+            <button type="button" class="btn btn-sm" id="en-guardar" title="{{ _('Descarga al PC el cielo real alrededor de los objetos pendientes del plan de la noche y del seleccionado, para verlo en el campo sin Internet') }}">⬇ {{ _("Guardar el cielo del plan para el campo") }}</button>
+        </div>
+        <div class="panel-datos texto-3" id="en-guardar-estado"></div>
+    </div>
+    <!-- Contorno a tamaño real del objeto seleccionado y de los cúmulos (el motor no los dibuja) -->
+    <svg id="capa-contornos" class="capa-contornos" aria-hidden="true"></svg>
     <div id="marca-punto" class="marca-punto" hidden aria-hidden="true"></div>
     <div id="estado" class="estado-atlas"><span class="spinner"></span> {{ _("Cargando el cielo…") }}</div>
     <!-- Brújula: la aguja marca el acimut del centro del mapa (hacia dónde se mira) -->
@@ -112,11 +139,13 @@
             <div>
                 <div class="panel-nombre" id="p-nombre"></div>
                 <div class="panel-datos texto-2" id="p-datos"></div>
+                <div class="panel-datos" id="p-encuadre" hidden></div>
             </div>
             <button type="button" class="btn btn-icono" id="btn-cerrar" title="{{ _('Cerrar') }}"><svg><use href="#i-cerrar"/></svg></button>
         </div>
         <div class="panel-acciones">
             <button type="button" class="btn btn-primary" id="btn-ir"><svg><use href="#i-goto"/></svg><span id="btn-ir-texto">{{ _("Ir") }}</span></button>
+            <button type="button" class="btn" id="btn-p-mosaico" hidden title="{{ _('Abrir el mosaico con esta rejilla, centrado en el objeto') }}"></button>
             <button type="button" class="btn" id="btn-centrar-mapa" title="{{ _('Poner el centro del mapa (y el rectángulo de la cámara) aquí') }}"><svg><use href="#i-planetario"/></svg>{{ _("Centrar mapa") }}</button>
             <a class="btn" id="btn-info" href="#" target="_blank" rel="noopener" hidden><svg><use href="#i-info"/></svg>{{ _("Info") }}</a>
         </div>
@@ -219,6 +248,13 @@
     .capa-mosaico .contorno polygon { fill: rgba(120, 200, 255, 0.06); stroke: rgba(140, 210, 255, 0.75); stroke-width: 1; stroke-dasharray: none; }
     .capa-mosaico .contorno text { font-size: 10.5px; font-weight: 600; fill: rgba(170, 220, 255, 0.95); }
     .panel-mosaico { bottom: auto; top: 44px; }
+    /* Contornos a tamaño real: el del objeto seleccionado, destacado; los de los cúmulos, discretos */
+    .capa-contornos { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+    .capa-contornos polygon { fill: none; stroke: rgba(255, 220, 140, 0.45); stroke-width: 1; stroke-dasharray: 4 3; }
+    .capa-contornos .sel polygon { fill: rgba(255, 220, 140, 0.06); stroke: #ffdc8c; stroke-width: 1.6; stroke-dasharray: none; }
+    .capa-contornos text { fill: #ffdc8c; font-size: 11px; font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 3px; }
+    .encaje-ok { color: var(--ok); }
+    .encaje-no { color: var(--warn); }
     @media (min-width: 700px) { .panel-mosaico { left: 8px; right: auto; width: 320px; } }
     .ma-form { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; font-size: 13.5px; margin-top: 8px; }
     .ma-form input[type=number] { width: 58px; padding: 4px 6px; }
@@ -300,6 +336,7 @@
         }
         aplicarTema();
         ponerPaisaje();
+        ponerCieloReal();
         // Vista inicial: mirando al sur, a 45° de altura, campo ancho
         try { vistaInicial(atlas, viewer, observador, cfg.hora_utc_ms); } catch (e) { console.warn("vista inicial", e); }
         // El motor no puede dibujar con un canvas de 0×0 (pestaña en segundo plano,
@@ -456,19 +493,43 @@
     // como se ve, pero en RA/Dec lo pinta en espejo (este a la derecha) y su rotación del
     // rectángulo no lo compensa, así que ahí hace falta la convención contraria (comprobado
     // proyectando el borde de una foto real con su WCS).
+    // Sin cámara conectada se usa el campo de la última foto o resolución (/planetario/estado → campo),
+    // para poder planificar en casa; el giro puede ponerse a mano en el panel Encuadre.
     function ponerEncuadre() {
-        const c = cfg;
-        if (!viewer || !c?.camara?.ancho_px || !c.camara.pixel_um || !c.focal_mm) return;
-        const rot = c.rotacion_camara?.grados, rotDeg = Number.isFinite(rot) ? rot : 0;
-        const clave = `${rotDeg}|${modo}`;
+        const campo = campoCamara();
+        if (!viewer || !campo) return;
+        const rotDeg = giroActual().grados;
+        const clave = `${campo.anchoDeg.toFixed(4)}|${campo.altoDeg.toFixed(4)}|${rotDeg}|${modo}`;
         if (clave === encuadrePuesto) return;
         try {
-            const cam = calculateCameraFieldOfView({ sensorWidthPx: c.camara.ancho_px, sensorHeightPx: c.camara.alto_px,
-                pixelSizeMicrons: c.camara.pixel_um, focalLengthMm: c.focal_mm });
-            viewer.setFieldOfView({ widthDeg: cam.widthDeg, heightDeg: cam.heightDeg, rotationDeg: rotDeg,
+            viewer.setFieldOfView({ widthDeg: campo.anchoDeg, heightDeg: campo.altoDeg, rotationDeg: rotDeg,
                 rotationConvention: modo === "horizontal" ? "clockwise-from-celestial-north" : "counterclockwise-from-celestial-north" });
             encuadrePuesto = clave;
         } catch (e) { console.warn("encuadre", e); }
+        pintarPanelEncuadre();
+        if (seleccionado) pintarEncaje(seleccionado);
+    }
+    // Campo de la cámara en grados: el de la cámara conectada o, sin ella, el de la última foto
+    function campoCamara() {
+        const c = cfg;
+        if (!c) return null;
+        if (c.camara?.ancho_px && c.camara.pixel_um && c.focal_mm) {
+            try {
+                const cam = calculateCameraFieldOfView({ sensorWidthPx: c.camara.ancho_px, sensorHeightPx: c.camara.alto_px,
+                    pixelSizeMicrons: c.camara.pixel_um, focalLengthMm: c.focal_mm });
+                return { anchoDeg: cam.widthDeg, altoDeg: cam.heightDeg, origen: _("cámara conectada") };
+            } catch (e) {}
+        }
+        if (c.campo?.ancho_deg > 0 && c.campo.alto_deg > 0) return { anchoDeg: c.campo.ancho_deg, altoDeg: c.campo.alto_deg, origen: c.campo.origen || "" };
+        return null;
+    }
+    // Giro del rectángulo: el puesto a mano en Encuadre o, si no, el del último plate solving
+    let giroManual = null;
+    try { const g = parseFloat(localStorage.getItem("planetario.giro")); if (Number.isFinite(g)) giroManual = g; } catch (e) {}
+    function giroActual() {
+        if (giroManual !== null) return { grados: giroManual, aMano: true };
+        const r = cfg?.rotacion_camara?.grados;
+        return { grados: Number.isFinite(r) ? Math.round(r) : 0, aMano: false, medido: Number.isFinite(r) };
     }
 
     function pintarEstado(c) {
@@ -495,7 +556,9 @@
         // La marca solo se pinta para puntos elegidos a dedo; los objetos ya los recuadra el motor
         puntoLibre = t?.libre && c ? c : null;
         if (!puntoLibre) $("marca-punto").hidden = true;
+        ponerContornoSeleccionado(t);
         if (!t) { p.hidden = true; return; }
+        if (!$("panel-encuadre").hidden) abrirEncuadre(false);
         const nombre = nombreObjeto(t);
         $("p-nombre").textContent = nombre;
         const tipoT = tipos[t.typeCode] || tipos[t.type];
@@ -513,6 +576,7 @@
             html += `<br>RA ${horas(c.raDeg)} · Dec ${grados(c.decDeg)}${alt}`;
         }
         $("p-datos").innerHTML = html;
+        pintarEncaje(t);
         $("btn-ir").disabled = !c;
         $("btn-centrar-mapa").disabled = !c;
         p.hidden = false;
@@ -660,7 +724,8 @@
         const hayChinchetas = !capa.hidden && chinchetas.length > 0;
         const hayMosaico = !$("capa-mosaico").hasAttribute("hidden");
         const hayFotos = !lienzoFotos.hidden && capaFotos.fotos().length > 0;
-        if (!viewer || (!hayChinchetas && !puntoLibre && !hayMosaico && !hayFotos) || t - ultimaRecolocacion < 80) return;   // ~12 veces por segundo basta
+        const hayContornos = contornoSel !== null || $("capa-contornos").childElementCount > 0 || cumulosVistos !== null;
+        if (!viewer || (!hayChinchetas && !puntoLibre && !hayMosaico && !hayFotos && !hayContornos) || t - ultimaRecolocacion < 80) return;   // ~12 veces por segundo basta
         ultimaRecolocacion = t;
         const w = $("atlas").clientWidth, h = $("atlas").clientHeight;
         if (!w || !h) return;
@@ -679,6 +744,7 @@
         }
         if (hayFotos) capaFotos.pintar(vista, w, h);
         if (hayMosaico) recolocarMosaico(vista, ahora, w, h);
+        if (hayContornos) recolocarContornosVista(vista, ahora, w, h);
         if (!hayChinchetas) return;
         const conEtiqueta = vista.fovDeg <= 100;
         for (const { o, el } of chinchetas) {
@@ -783,6 +849,292 @@
     document.addEventListener("visibilitychange", sincronizarVisibilidad);
     window.addEventListener("resize", sincronizarVisibilidad);
     document.addEventListener("fullscreenchange", () => setTimeout(sincronizarVisibilidad, 100));
+
+    // ——— Encuadre: ¿cabe el objeto en el campo?, contornos a tamaño real y giro a mano ———
+    const tamanoObjeto = t => {
+        const major = t?.shape?.majorArcmin ?? t?.major, minor = t?.shape?.minorArcmin ?? t?.minor;
+        if (!Number.isFinite(major) || major <= 0) return null;
+        return { major, minor: Number.isFinite(minor) && minor > 0 ? minor : major, pa: t?.shape?.positionAngleDeg ?? t?.positionAngle ?? null };
+    };
+    // Teselas por lado para cubrir `tam` con campos de `lado` (misma unidad) y el solape del mosaico
+    const MARGEN_ENCAJE = 0.9;      // que quede un poco de cielo alrededor del objeto
+    function teselasPorLado(tam, lado, solape) {
+        if (tam <= lado * MARGEN_ENCAJE) return 1;
+        return Math.ceil((tam / (lado * MARGEN_ENCAJE) - solape) / (1 - solape));
+    }
+    // Medida de la elipse del objeto a lo largo de una dirección que forma `ang` grados con su eje mayor
+    const extension = (tam, ang) => { const r = ang * Math.PI / 180; return 2 * Math.hypot(tam.major / 2 * Math.cos(r), tam.minor / 2 * Math.sin(r)); };
+    // Cómo encaja un objeto de major × minor (minutos de arco) en el campo de la cámara con su giro
+    // actual (el del plate solving o el puesto a mano). El giro y el ángulo de posición pueden ir en
+    // sentidos contrarios según el modo del mapa, así que se toma lo peor de los dos (nunca se queda corto).
+    function encaje(tam) {
+        const campo = campoCamara();
+        if (!campo || !tam) return null;
+        const ancho = campo.anchoDeg * 60, alto = campo.altoDeg * 60;
+        const giro = giroActual().grados, pa = Number.isFinite(tam.pa) ? tam.pa : 0;
+        let enAlto = 0, enAncho = 0;
+        for (const signo of [1, -1]) {
+            const d = signo * giro - pa;               // eje vertical de la foto respecto al eje mayor
+            enAlto = Math.max(enAlto, extension(tam, d));
+            enAncho = Math.max(enAncho, extension(tam, d + 90));
+        }
+        const ocupa = Math.max(enAncho / ancho, enAlto / alto);
+        const largo = Math.max(ancho, alto), corto = Math.min(ancho, alto);
+        const ocupaGirando = Math.max(tam.major / largo, tam.minor / corto);
+        if (ocupa <= MARGEN_ENCAJE) return { cabe: true, pct: Math.round(ocupa * 100), campo };
+        const s = Math.min(0.6, Math.max(0.05, (+$("ma-solape").value || 20) / 100));
+        const columnas = teselasPorLado(enAncho, ancho, s), filas = teselasPorLado(enAlto, alto, s);
+        return { cabe: false, cabeGirando: ocupaGirando <= MARGEN_ENCAJE, pct: Math.round(ocupa * 100),
+                 filas, columnas, demasiado: filas > 6 || columnas > 6, campo };
+    }
+    const fmtArcmin = (m, grados = m >= 120) => grados ? `${fmtNum(m / 60, 1)}°` : `${fmtNum(m, m < 10 ? 1 : 0)}′`;
+    // «178′ × 70′» o «3,0° × 1,2°»: los dos ejes en la misma unidad
+    const medidaObjeto = tam => Math.abs(tam.minor - tam.major) > 0.05
+        ? `${fmtArcmin(tam.major)} × ${fmtArcmin(tam.minor, tam.major >= 120)}` : fmtArcmin(tam.major);
+    function pintarEncaje(t) {
+        const caja = $("p-encuadre"), boton = $("btn-p-mosaico");
+        const tam = t && !t.libre ? tamanoObjeto(t) : null;
+        boton.hidden = true;
+        if (!tam) { caja.hidden = true; return; }
+        const medida = medidaObjeto(tam);
+        const e = encaje(tam);
+        let html = "📐 " + _("Tamaño {medida}", { medida });
+        if (!e) html += ` · <span class="texto-3">` + _("sin datos de la cámara para saber si cabe") + `</span>`;
+        else if (e.cabe) {
+            html += ` · <span class="encaje-ok">✅ ` + _("cabe: ocupa el {pct} % del campo", { pct: e.pct }) + `</span>`;
+        } else if (e.cabeGirando) {
+            html += ` · <span class="encaje-ok">↻ ` + _("cabe si giras la cámara con el lado largo a lo largo del objeto") +
+                (Number.isFinite(tam.pa) ? " " + _("(ángulo de posición {pa}°)", { pa: Math.round(tam.pa) }) : "") + "</span>" +
+                `<br><span class="texto-3">` + _("Con el giro de ahora haría falta un mosaico {filas}×{columnas}; prueba el giro en Encuadre", { filas: e.filas, columnas: e.columnas }) + `</span>`;
+        } else if (e.demasiado) {
+            html += ` · <span class="encaje-no">⚠️ ` + _("mucho más grande que el campo ({ancho}° × {alto}°): ni un mosaico 6×6 lo cubre", { ancho: fmtNum(e.campo.anchoDeg, 2), alto: fmtNum(e.campo.altoDeg, 2) }) + `</span>`;
+        } else {
+            html += ` · <span class="encaje-no">⚠️ ` + _("no cabe en el campo ({ancho}° × {alto}°): mosaico {filas}×{columnas}", { ancho: fmtNum(e.campo.anchoDeg, 2), alto: fmtNum(e.campo.altoDeg, 2), filas: e.filas, columnas: e.columnas }) + `</span>`;
+            boton.textContent = "🧩 " + _("Mosaico {filas}×{columnas}", { filas: e.filas, columnas: e.columnas });
+            boton.onclick = async () => {
+                await mosaicoAtlas.abrir(true);
+                $("ma-filas").value = e.filas; $("ma-columnas").value = e.columnas;
+                pedirTeselas(true);
+            };
+            boton.hidden = false;
+        }
+        caja.innerHTML = html;
+        caja.hidden = false;
+    }
+
+    // Puntos (RA/Dec) de la elipse de un objeto: semiejes en grados, ángulo de posición desde el norte hacia el este
+    function puntosElipse(raDeg, decDeg, majorArcmin, minorArcmin, paDeg) {
+        const pa = (paDeg || 0) * Math.PI / 180, a = majorArcmin / 120, b = minorArcmin / 120;
+        const cosd = Math.max(Math.cos(decDeg * Math.PI / 180), 1e-3), puntos = [];
+        for (let k = 0; k < 36; k++) {
+            const th = k * Math.PI * 2 / 36;
+            const u = a * Math.cos(th), v = b * Math.sin(th);   // u a lo largo del eje mayor
+            const este = u * Math.sin(pa) + v * Math.cos(pa), norte = u * Math.cos(pa) - v * Math.sin(pa);
+            puntos.push([raDeg + este / cosd, decDeg + norte]);
+        }
+        return puntos;
+    }
+    const capaContornos = $("capa-contornos");
+    let contornoSel = null;          // {puntos, el, poly, txt, coords} del objeto seleccionado
+    let cumulosVistos = null;        // [{puntos, el, poly, txt, coords}] de los cúmulos cerca del centro
+    let claveCumulos = "";
+    function crearContorno(o, tam, clase, etiqueta) {
+        const c = coordsDe(o);
+        const g = document.createElementNS(svgNS, "g");
+        if (clase) g.setAttribute("class", clase);
+        const poly = document.createElementNS(svgNS, "polygon"), txt = document.createElementNS(svgNS, "text");
+        txt.textContent = etiqueta;
+        g.appendChild(poly); g.appendChild(txt);
+        g.setAttribute("visibility", "hidden");
+        capaContornos.appendChild(g);
+        return { puntos: puntosElipse(c.raDeg, c.decDeg, tam.major, tam.minor, tam.pa), el: g, poly, txt, coords: c };
+    }
+    function ponerContornoSeleccionado(t) {
+        if (contornoSel) contornoSel.el.remove();
+        contornoSel = null;
+        const tam = t && !t.libre ? tamanoObjeto(t) : null;
+        if (!tam || !coordsDe(t)) return;
+        contornoSel = crearContorno(t, tam, "sel", medidaObjeto(tam));
+    }
+    // Los cúmulos (abiertos, globulares, con nebulosa, asociaciones) no tienen contorno en el
+    // motor: aquí se dibujan con trazo discreto los que caen cerca del centro al acercarse
+    const TIPOS_CUMULO = new Set(["OCl", "GCl", "Cl+N", "*Ass"]);
+    function actualizarCumulos(vista) {
+        const v = vista.center;
+        if (vista.fovDeg > 30) {
+            if (cumulosVistos) { for (const o of cumulosVistos) o.el.remove(); cumulosVistos = null; claveCumulos = ""; }
+            return;
+        }
+        const paso = vista.fovDeg / 4;
+        const clave = `${Math.round(v.raDeg * Math.cos(v.decDeg * Math.PI / 180) / paso)}|${Math.round(v.decDeg / paso)}|${Math.round(Math.log2(vista.fovDeg) * 3)}`;
+        if (clave === claveCumulos) return;
+        claveCumulos = clave;
+        if (cumulosVistos) for (const o of cumulosVistos) o.el.remove();
+        cumulosVistos = [];
+        const radio = vista.fovDeg * 0.9, cosd = Math.cos(v.decDeg * Math.PI / 180), minimo = vista.fovDeg * 60 / 80;   // que mida algo en pantalla
+        for (const o of catalog) {
+            if (!TIPOS_CUMULO.has(o.typeCode) || o === seleccionado) continue;
+            const tam = tamanoObjeto(o);
+            if (!tam || tam.major < minimo || !Number.isFinite(o.raDeg)) continue;
+            const dRa = ((o.raDeg - v.raDeg + 540) % 360 - 180) * cosd;
+            if (Math.hypot(dRa, o.decDeg - v.decDeg) > radio + tam.major / 120) continue;
+            cumulosVistos.push(crearContorno(o, tam, "", ""));
+            if (cumulosVistos.length >= 60) break;
+        }
+    }
+    function proyectarContorno(o, vista, ahora, w, h) {
+        let ok = true;
+        if (modo === "horizontal") {
+            try { if (equatorialToHorizontal(o.coords, observador, ahora).altitudeDeg < -1) ok = false; } catch (e) {}
+        }
+        const pts = [];
+        if (ok) for (const [raDeg, decDeg] of o.puntos) {
+            let p = null;
+            try { p = projectEquatorial({ raDeg, decDeg, frame: "ICRS" }, vista, w, h); } catch (e) {}
+            if (!p || !isFinite(p.x) || !isFinite(p.y) || Math.abs(p.x) > 4 * w || Math.abs(p.y) > 4 * h) { ok = false; break; }
+            pts.push(p);
+        }
+        const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+        // Demasiado pequeño para verse (el motor ya pinta su icono) o fuera de la vista
+        if (!ok || Math.max(...xs) - Math.min(...xs) < 10 || Math.max(...xs) < 0 || Math.min(...xs) > w || Math.max(...ys) < 0 || Math.min(...ys) > h) {
+            o.el.setAttribute("visibility", "hidden"); return;
+        }
+        o.el.setAttribute("visibility", "visible");
+        o.poly.setAttribute("points", pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" "));
+        o.txt.setAttribute("x", ((Math.min(...xs) + Math.max(...xs)) / 2).toFixed(1));
+        o.txt.setAttribute("y", (Math.max(...ys) + 13).toFixed(1));
+        o.txt.setAttribute("visibility", o.txt.textContent && Math.max(...xs) - Math.min(...xs) > 30 ? "visible" : "hidden");
+    }
+    function recolocarContornosVista(vista, ahora, w, h) {
+        if (capaContornos.getAttribute("width") !== String(w)) { capaContornos.setAttribute("width", w); capaContornos.setAttribute("height", h); }
+        actualizarCumulos(vista);
+        if (contornoSel) proyectarContorno(contornoSel, vista, ahora, w, h);
+        for (const o of cumulosVistos || []) proyectarContorno(o, vista, ahora, w, h);
+    }
+
+    // Panel Encuadre: campo, giro a mano y caché del cielo real
+    const panelEncuadre = $("panel-encuadre");
+    function abrirEncuadre(abrir) {
+        panelEncuadre.hidden = !abrir;
+        $("btn-encuadre").classList.toggle("btn-primary", abrir);
+        if (!abrir) return;
+        if (!panelMosaico.hidden) mosaicoAtlas.abrir(false);
+        $("panel").hidden = true;   // comparten sitio en el móvil
+        pintarPanelEncuadre();
+        pintarEstadoDss();
+    }
+    function pintarPanelEncuadre() {
+        if (panelEncuadre.hidden) return;
+        const campo = campoCamara(), giro = giroActual();
+        $("en-campo").textContent = campo
+            ? _("Campo de la cámara: {ancho}° × {alto}° ({origen})", { ancho: fmtNum(campo.anchoDeg, 2), alto: fmtNum(campo.altoDeg, 2), origen: campo.origen })
+            : _("Aún no se conoce el campo de la cámara: conéctala o haz una foto");
+        $("en-giro").value = giro.grados;
+        $("en-giro-valor").textContent = `${giro.grados}°`;
+        $("en-giro-origen").textContent = giro.aMano ? _("Giro puesto a mano, para planificar (la cámara no se mueve)")
+            : giro.medido ? _("Giro medido por el último plate solving") : _("Sin plate solving todavía: se supone 0°");
+        $("en-giro-camara").disabled = !giro.aMano;
+    }
+    $("btn-encuadre").onclick = () => abrirEncuadre(panelEncuadre.hidden);
+    $("en-cerrar").onclick = () => abrirEncuadre(false);
+    $("en-giro").addEventListener("input", () => {
+        giroManual = +$("en-giro").value;
+        try { localStorage.setItem("planetario.giro", String(giroManual)); } catch (e) {}
+        ponerEncuadre();
+    });
+    $("en-giro-camara").onclick = () => {
+        giroManual = null;
+        try { localStorage.removeItem("planetario.giro"); } catch (e) {}
+        ponerEncuadre();
+    };
+
+    // Cielo real: teselas DSS2 en color a través del PC (/planetario/dss, teselas_dss.py), que las
+    // guarda para verlas sin Internet. El motor las funde con el cielo dibujado al acercarse.
+    const fuenteDss = { ...atlas.DEFAULT_DSS_SKY_SURVEY_SOURCE, url: new URL("/planetario/dss", location.href).href };
+    try { if (localStorage.getItem("planetario.cielo_real") === "si") $("cielo-real").checked = true; } catch (e) {}
+    function ponerCieloReal() {
+        if (!viewer) return;
+        const si = $("cielo-real").checked;
+        try { viewer.setSkySurvey(si ? fuenteDss : null); } catch (e) { console.warn("cielo real", e); }
+        try { localStorage.setItem("planetario.cielo_real", si ? "si" : "no"); } catch (e) {}
+    }
+    $("cielo-real").addEventListener("change", ponerCieloReal);
+    async function pintarEstadoDss() {
+        try {
+            const d = await (await fetch("/planetario/dss-estado")).json();
+            $("en-dss").innerHTML = "🌌 " + _("Cielo real guardado en el PC: {n} teselas ({mb} MB de {limite} MB)", { n: d.teselas, mb: fmtNum(d.mb, 0), limite: fmtNum(d.limite_mb, 0) }) +
+                (d.sin_red ? ` · <span class="encaje-no">` + _("ahora sin conexión con el DSS") + `</span>` : "");
+        } catch (e) { $("en-dss").textContent = ""; }
+    }
+    // Teselas alrededor de un punto: de la resolución más gruesa a la que hace falta para ver el campo
+    // de la cámara con detalle (unos 1500 píxeles de pantalla para 1,5 veces el campo)
+    function teselasAlrededor(raDeg, decDeg, radioDeg, campoDeg, rutas) {
+        for (let orden = 4; orden <= fuenteDss.maxOrder; orden++) {
+            const lado = 58.6 / 2 ** orden;           // lado aproximado de una tesela HiPS, en grados
+            const paso = lado / 3, cosd = Math.max(Math.cos(decDeg * Math.PI / 180), 0.05);
+            for (let dy = -radioDeg; dy <= radioDeg + 1e-9; dy += paso)
+                for (let dx = -radioDeg; dx <= radioDeg + 1e-9; dx += paso) {
+                    if (Math.hypot(dx, dy) > radioDeg + paso) continue;
+                    const dec = Math.max(-89.999, Math.min(89.999, decDeg + dy));
+                    try {
+                        const t = atlas.equatorialToHipsTile({ raDeg: ((raDeg + dx / cosd) % 360 + 360) % 360, decDeg: dec, frame: "ICRS" }, fuenteDss, orden);
+                        rutas.add(atlas.skySurveyTilePath(orden, t.tileIndex, fuenteDss.format));
+                    } catch (e) {}
+                }
+            if (atlas.skySurveyPixelAngularSizeDeg(orden, fuenteDss.tileWidth) * 1500 <= campoDeg * 1.5) break;
+        }
+    }
+    // El objeto del catálogo del motor más grande a menos de 0,2° (para saber el tamaño de los del plan)
+    function tamanoCerca(raDeg, decDeg) {
+        let mejor = null;
+        const cosd = Math.cos(decDeg * Math.PI / 180);
+        for (const o of catalog) {
+            if (!Number.isFinite(o.raDeg) || Math.abs(o.decDeg - decDeg) > 0.2) continue;
+            if (Math.hypot(((o.raDeg - raDeg + 540) % 360 - 180) * cosd, o.decDeg - decDeg) > 0.2) continue;
+            const tam = tamanoObjeto(o);
+            if (tam && (!mejor || tam.major > mejor.major)) mejor = tam;
+        }
+        return mejor;
+    }
+    $("en-guardar").onclick = async () => {
+        const boton = $("en-guardar"), estado = $("en-guardar-estado");
+        boton.disabled = true;
+        const objetos = [];
+        try {
+            const d = await (await fetch("/plan/exportar")).json();
+            for (const o of d.objetos || []) if (o.estado !== "hecho" && Number.isFinite(o.ra_h)) objetos.push({ raDeg: o.ra_h * 15, decDeg: o.dec_deg });
+        } catch (e) {}
+        const c = coordsDe(seleccionado);
+        if (c) objetos.push({ raDeg: c.raDeg, decDeg: c.decDeg });
+        if (!objetos.length) {
+            estado.textContent = _("No hay objetos pendientes en el plan de la noche ni ninguno seleccionado en el mapa");
+            boton.disabled = false; return;
+        }
+        const campo = campoCamara(), campoDeg = campo ? Math.hypot(campo.anchoDeg, campo.altoDeg) : 2;
+        const rutas = new Set(["Norder3/Allsky.jpg"]);
+        for (const o of objetos) {
+            const tam = tamanoCerca(o.raDeg, o.decDeg);
+            const radio = Math.min(6, Math.max(campoDeg, (tam?.major || 0) / 60 * 1.2) * 0.75 + 0.1);
+            teselasAlrededor(o.raDeg, o.decDeg, radio, campoDeg, rutas);
+        }
+        const lista = [...rutas];
+        let hechas = 0, fallos = 0;
+        const siguiente = async () => {
+            while (lista.length) {
+                const ruta = lista.shift();
+                try { const r = await fetch("/planetario/dss/" + ruta); if (!r.ok) fallos++; await r.arrayBuffer(); } catch (e) { fallos++; }
+                hechas++;
+                if (hechas % 5 === 0) estado.textContent = _("Guardando el cielo de {n} objetos: {hechas} de {total} teselas…", { n: objetos.length, hechas, total: rutas.size });
+            }
+        };
+        estado.textContent = _("Guardando el cielo de {n} objetos: {hechas} de {total} teselas…", { n: objetos.length, hechas: 0, total: rutas.size });
+        await Promise.all([siguiente(), siguiente(), siguiente(), siguiente()]);
+        estado.textContent = fallos >= rutas.size ? "⚠️ " + _("No se pudo descargar nada: el PC necesita Internet para guardar el cielo real")
+            : "✅ " + _("Listo: {ok} teselas guardadas en el PC para {n} objetos", { ok: rutas.size - fallos, n: objetos.length }) +
+              (fallos ? " · " + _("{n} sin conseguir", { n: fallos }) : "");
+        boton.disabled = false;
+        pintarEstadoDss();
+    };
 
     // ——— Mosaico: rejilla de teselas sobre el cielo (mosaico.py, rutas /mosaico/*) ———
     // Las huellas de las teselas las calcula el PC (/mosaico/previsualizar: campo de la cámara y
@@ -1052,6 +1404,7 @@
         clearInterval(timerEstadoMosaico); timerEstadoMosaico = null;
         if (!abrir) return;
         $("panel").hidden = true;   // el panel del objeto y el del mosaico ocupan el mismo sitio en el móvil
+        if (!panelEncuadre.hidden) abrirEncuadre(false);
         if (!configMosaico) {
             try {
                 const d = await (await fetch("/mosaico")).json();
