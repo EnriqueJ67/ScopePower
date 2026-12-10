@@ -6,6 +6,8 @@
 #   - Un plan nuevo empieza vacío; abrir otro trae sus objetos y sus ajustes.
 #   - Un plan sin nombre con objetos no se pierde: cambiar de plan pide nombrarlo antes.
 #   - Renombrar mueve la copia; no se repiten nombres; borrar el activo lo deja sin nombre.
+#   - Objetos que son un mosaico: rejilla válida, el planificador les reserva lo que duran y el
+#     hilo del plan lanza el mosaico (falso) y espera: hecho, a medias, en pausa o detenido.
 #
 #   python herramientas\probar_planes.py
 #
@@ -18,6 +20,10 @@ import tempfile
 
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, RAIZ)
+
+import time             # noqa: E402
+import threading        # noqa: E402
+from types import SimpleNamespace   # noqa: E402
 
 import plan_sesion       # noqa: E402
 
@@ -83,11 +89,113 @@ def probar():
         comprobar("abrir uno que no existe da error", True)
 
 
+class MosaicoFalso:
+    """Lo justo de mosaico.TrabajoMosaico: hace sus teselas en un hilo (una cada 0,3 s)."""
+    def __init__(self, fallan=0):
+        self.en_curso = False
+        self.teselas = []
+        self.resultado = ""
+        self.archivo_galeria = ""
+        self.mensaje = ""
+        self.fallan = fallan
+        self._parar = threading.Event()
+        self._pausa = threading.Event()
+        self.llamada = None
+
+    @property
+    def pausado(self):
+        return self._pausa.is_set()
+
+    def pausar(self):
+        self._pausa.set()
+
+    def reanudar(self):
+        self._pausa.clear()
+
+    def detener(self):
+        self._parar.set()
+
+    def iniciar(self, nombre, ra, dec, filas, columnas, solape, fotos, **kw):
+        self.llamada = dict(nombre=nombre, ra=ra, dec=dec, filas=filas, columnas=columnas, solape=solape, fotos=fotos, **kw)
+        self.teselas = [{"i": i, "estado": "prevista"} for i in range(filas * columnas)]
+        self.en_curso = True
+        self._parar.clear()
+
+        def hilo():
+            self.resultado = "terminado"
+            for t in self.teselas:
+                while self._pausa.is_set() and not self._parar.is_set():
+                    time.sleep(0.05)
+                if self._parar.is_set():
+                    self.resultado = "detenido"
+                    break
+                time.sleep(0.3)
+                t["estado"] = "fallida" if t["i"] < self.fallan else "hecha"
+            if self.resultado == "terminado":
+                self.archivo_galeria = "Mosaico_prueba.jpg"
+            self.en_curso = False
+        threading.Thread(target=hilo, daemon=True).start()
+
+
+def probar_mosaico():
+    print("Objetos que son un mosaico:")
+    comprobar("rejilla válida", plan_sesion._mosaico({"filas": "2", "columnas": 3, "solape_pct": 90}) == {"filas": 2, "columnas": 3, "solape_pct": 60.0})
+    comprobar("1×1 o 7×1 no son mosaicos", plan_sesion._mosaico({"filas": 1, "columnas": 1}) is None and plan_sesion._mosaico({"filas": 7, "columnas": 1}) is None)
+    plan_sesion.abrir("Otoño", descartar=True)
+    plan_sesion.nuevo("Mosaicos", descartar=True)
+    o, dup = plan_sesion.anadir("Burbuja y pinzas", 23.3, 60.5, fotos=10)
+    o, dup = plan_sesion.anadir("Burbuja y pinzas", 23.35, 60.6, fotos=12, mosaico={"filas": 2, "columnas": 2, "solape_pct": 20})
+    comprobar("añadir el mosaico a una entrada que ya estaba la cambia", dup == "actualizado" and o["mosaico"]["filas"] == 2
+              and o["fotos"] == 12 and abs(o["ra_h"] - 23.35) < 1e-9, o)
+    comprobar("4 teselas", plan_sesion.teselas(o) == 4)
+    tpf = plan_sesion.tiempo_por_foto_objeto(o, 10.0)
+    dur = o["fotos"] * tpf + plan_sesion.FIJO_POR_OBJETO_S
+    comprobar("el planificador le reserva lo que dura", abs(dur - 4 * (12 * 10.0 + plan_sesion.FIJO_POR_OBJETO_S)) < 1e-6, dur)
+
+    def ejecutar(falso, accion=None):
+        t = plan_sesion.TrabajoPlan()
+        t.deps = SimpleNamespace(iniciar_mosaico=falso.iniciar, trabajo_mosaico=falso, decir=lambda x: None)
+        plan_sesion.cambiar_estado(o["id"], "pendiente")
+        plan = plan_sesion.leer()
+        obj = next(x for x in plan["objetos"] if x["id"] == o["id"])
+        if accion:
+            threading.Timer(0.5, accion, args=(t,)).start()
+        detenido = False
+        try:
+            t._fotografiar_mosaico(plan, obj, obj["ra_h"], obj["dec_deg"])
+        except plan_sesion.PlanDetenido:
+            detenido = True
+        return t, detenido, next(x for x in plan_sesion.leer()["objetos"] if x["id"] == o["id"])
+
+    falso = MosaicoFalso()
+    t, detenido, final = ejecutar(falso)
+    comprobar("lanza el mosaico con su rejilla y sus fotos por tesela",
+              falso.llamada and falso.llamada["filas"] == 2 and falso.llamada["fotos"] == 12 and falso.llamada["centrar"] is True, falso.llamada)
+    comprobar("todas las teselas: hecho", final["estado"] == "hecho" and final["resultado"]["teselas"] == "4/4"
+              and final["resultado"]["archivo"] == "Mosaico_prueba.jpg" and t.hechos_noche == 1, final)
+    t, detenido, final = ejecutar(MosaicoFalso(fallan=1))
+    comprobar("una tesela fallida: pendiente con lo hecho", final["estado"] == "pendiente" and final["resultado"]["teselas"] == "3/4"
+              and final["intentos"] == 1, final)
+    pausado = {}
+
+    def pausar_y_seguir(t):
+        t._pausa.set()
+        time.sleep(0.6)
+        pausado["mosaico"] = t.deps.trabajo_mosaico.pausado
+        t._pausa.clear()
+    falso = MosaicoFalso()
+    t, detenido, final = ejecutar(falso, pausar_y_seguir)
+    comprobar("la pausa del plan pausa el mosaico y reanudar lo sigue", pausado.get("mosaico") is True and final["estado"] == "hecho", (pausado, final))
+    t, detenido, final = ejecutar(MosaicoFalso(), lambda t: t._cancelar.set())
+    comprobar("detener el plan detiene el mosaico", detenido and final["estado"] == "pendiente" and final["motivo"] == "detenido", final)
+
+
 def main():
     carpeta = tempfile.mkdtemp(prefix="planes_")
     os.chdir(carpeta)
     try:
         probar()
+        probar_mosaico()
     finally:
         os.chdir(RAIZ)
         shutil.rmtree(carpeta, ignore_errors=True)

@@ -27,10 +27,13 @@
         }
         if (objeto.tipo) cuerpo.tipo = objeto.tipo;
         if (objeto.giro !== undefined && objeto.giro !== null) cuerpo.giro = objeto.giro;
+        if (objeto.fotos) cuerpo.fotos = objeto.fotos;
+        if (objeto.mosaico) cuerpo.mosaico = objeto.mosaico;
         return post("/plan/objetos", cuerpo).then(function (d) {
             if (boton) {
                 boton.disabled = false;
-                if (d.ok && d.plan) boton.innerHTML = d.duplicado ? _("Ya estaba en «{plan}»", { plan: d.plan }) : _("✅ Añadido a «{plan}» ({n})", { plan: d.plan, n: d.total });
+                if (d.ok && d.duplicado === "actualizado") boton.innerHTML = d.plan ? _("✅ Cambiado en «{plan}»", { plan: d.plan }) : _("✅ Cambiado en el plan");
+                else if (d.ok && d.plan) boton.innerHTML = d.duplicado ? _("Ya estaba en «{plan}»", { plan: d.plan }) : _("✅ Añadido a «{plan}» ({n})", { plan: d.plan, n: d.total });
                 else if (d.ok) boton.innerHTML = d.duplicado ? _("Ya estaba en el plan") : _("✅ Añadido al plan ({n})", { n: d.total });
                 else boton.innerHTML = "⚠️ " + (d.error || _("No se pudo añadir"));
                 setTimeout(function () { boton.innerHTML = texto; }, 2500);
@@ -57,7 +60,7 @@
     var iconos = { "Galaxia": "🌌", "Nebulosa": "☁️", "Nebulosa planetaria": "💍", "Cúmulo abierto": "✨", "Cúmulo globular": "🔮",
                    "Resto de supernova": "💥", "Planeta": "🪐", "Luna": "🌙", "Nebulosa oscura": "🐴", "Cometa": "☄️", "Asteroide": "🪨" };
     var fases = { esperando: _("esperando"), goto: _("moviendo el telescopio"), centrando: _("centrando"), apilando: _("apilando"),
-                  guardando: _("guardando en la galería"), pausado: _("en pausa"), terminado: _("terminado") };
+                  guardando: _("guardando en la galería"), mosaico: _("haciendo el mosaico"), pausado: _("en pausa"), terminado: _("terminado") };
 
     function icono(tipo) {
         if (!tipo) return "🔭";
@@ -70,6 +73,11 @@
         if (!datos) return null;
         for (var i = 0; i < datos.objetos.length; i++) if (datos.objetos[i].id === id) return datos.objetos[i];
         return null;
+    }
+    // «🧩 mosaico 2×2 (20 fotos por tesela)»: las fotos del objeto son las de cada tesela
+    function textoMosaico(o) {
+        return _("🧩 mosaico {rejilla}, solape {s} %", { rejilla: o.mosaico.filas + "×" + o.mosaico.columnas, s: Math.round(o.mosaico.solape_pct) }) +
+            " · " + ngettext("{n} foto por tesela", "{n} fotos por tesela", o.fotos);
     }
     function textoZoom(z) { return z ? _("{p} % del campo", { p: 100 - z }) : _("campo entero"); }
     function fotos(n) { return ngettext("{n} foto", "{n} fotos", n); }
@@ -170,10 +178,13 @@
         var p = o.previsto;
         if (o.estado === "en_curso") {
             var f = estado && estado.objeto && estado.objeto.id === o.id ? estado.objeto.fotos : 0;
-            chip = '<span class="chip chip-warn chip-busy"><span class="dot"></span>' + _("en curso {n}/{total}", { n: f, total: o.fotos }) + "</span>";
+            chip = '<span class="chip chip-warn chip-busy"><span class="dot"></span>' + (o.mosaico
+                ? _("teselas {n}/{total}", { n: f, total: o.mosaico.filas * o.mosaico.columnas })
+                : _("en curso {n}/{total}", { n: f, total: o.fotos })) + "</span>";
         } else if (o.estado === "hecho") {
             chip = '<span class="chip chip-ok">' + _("hecho") + '</span>';
-            if (o.resultado) detalle.push(esc(o.resultado.fecha || "") + (o.resultado.fotos ? " · " + fotos(o.resultado.fotos) : ""));
+            if (o.resultado) detalle.push(esc(o.resultado.fecha || "") + (o.resultado.teselas ? " · " + _("{t} teselas", { t: o.resultado.teselas })
+                                                                          : o.resultado.fotos ? " · " + fotos(o.resultado.fotos) : ""));
         } else if (contexto === "noche" && p && p.programado) {
             chip = '<span class="chip ' + (o.prioritario ? "chip-warn" : "chip-info") + '">' + (o.prioritario ? "⭐ " : "") + esc(p.inicio) + "–" + esc(p.fin) + "</span>";
         } else if (o.estado === "error") {
@@ -183,7 +194,7 @@
             chip = '<span class="chip">' + _("otra noche") + '</span>';
             motivo = p ? p.motivo : (o.motivo || "");
         }
-        var ajustes = fotos(o.fotos) + " · " + textoZoom(o.zoom) + (o.exposicion ? " · " + o.exposicion + " s" : "") +
+        var ajustes = (o.mosaico ? textoMosaico(o) : fotos(o.fotos)) + " · " + textoZoom(o.zoom) + (o.exposicion ? " · " + o.exposicion + " s" : "") +
             (o.giro !== null && o.giro !== undefined ? " · ↻ " + Math.round(o.giro) + "°" : "");
         if (o.resultado && o.resultado.parcial && o.estado !== "hecho") motivo = (motivo ? motivo + " · " : "") + ngettext("guardado parcial de {n} foto", "guardado parcial de {n} fotos", o.resultado.fotos);
         if (o.estado !== "hecho" && v.alt_ahora !== undefined && contexto !== "hechos") {
@@ -514,6 +525,9 @@
         $("po-icono").textContent = icono(o.tipo);
         var v = o.vis || {};
         var datosTxt = [o.tipo ? _(o.tipo) : "", "RA " + o.ra_h.toFixed(3) + " h · Dec " + o.dec_deg.toFixed(2) + "°"];
+        if (o.mosaico) datosTxt.push(textoMosaico(o));
+        $("po-fotos-titulo").textContent = o.mosaico ? _("Fotos por tesela") : _("Fotos apiladas");
+        $("po-quitar-mosaico").hidden = !o.mosaico || o.estado === "en_curso";
         if (v.alt_ahora !== undefined) datosTxt.push(_("ahora a {alt}° · máximo {max}° a las {hora}", { alt: v.alt_ahora, max: v.alt_max, hora: v.hora_max }));
         if (o.prioritario) datosTxt.push(_("⭐ prioritario"));
         $("po-datos").textContent = datosTxt.filter(Boolean).join(" · ");
@@ -559,6 +573,10 @@
         var o = porId(modalId);
         if (nombre && (!o || nombre !== o.nombre)) cuerpo.nombre = nombre;
         post("/plan/objetos/" + modalId, cuerpo).then(function (d) { if (!d.ok) error(d.error); else { cerrarObjeto(); Plan.cargar(); } });
+    };
+    Plan.quitarMosaico = function () {
+        if (!modalId || !confirm(_("¿Hacerlo como un objeto normal, sin mosaico? Se quedará con el centro del mosaico."))) return;
+        post("/plan/objetos/" + modalId, { mosaico: null }).then(function (d) { if (!d.ok) error(d.error); else Plan.cargar(); });
     };
     Plan.estadoObjeto = function (estadoNuevo) {
         if (!modalId) return;

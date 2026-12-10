@@ -3646,6 +3646,10 @@ msgstr "The plan sets the shots for each object: tap it in the plan list to chan
 msgid "El plan irá a cada objeto, lo centrará, apilará sus fotos y lo guardará en la galería. Lo que no quepa esta noche se queda para otra."
 msgstr "The plan will go to each object, center it, stack its shots and save it to the gallery. Whatever does not fit tonight is left for another night."
 
+#: templates/apilado.html
+msgid "El plan lo hará como una sola foto apilada en el centro del mosaico"
+msgstr "The plan will take it as a single stacked shot at the center of the mosaic"
+
 #: plan_sesion.py
 msgid "El plan necesita un nombre"
 msgstr "The plan needs a name"
@@ -5361,7 +5365,7 @@ msgstr "Frames to stack"
 msgid "Fotos"
 msgstr "Shots"
 
-#: templates/apilado.html
+#: static/js/plan.js templates/apilado.html
 msgid "Fotos apiladas"
 msgstr "Stacked shots"
 
@@ -5404,7 +5408,8 @@ msgstr "Shots rejected from stacking because of a plane, satellite or meteor tra
 msgid "Fotos por objeto (por defecto)"
 msgstr "Shots per object (default)"
 
-#: templates/_guia.html templates/apilado.html templates/planetario.html
+#: static/js/plan.js templates/_guia.html templates/apilado.html
+#: templates/planetario.html
 msgid "Fotos por tesela"
 msgstr "Shots per tile"
 
@@ -5791,6 +5796,10 @@ msgstr "Save the mosaic to the gallery when done"
 #: templates/imagen.html templates/luna_3d.html templates/visor_video.html
 msgid "Guardar en la galería"
 msgstr "Save to gallery"
+
+#: templates/planetario.html
+msgid "Guardar este mosaico (centro, rejilla, solape y fotos por tesela) en el plan de la noche, para que el plan lo haga solo"
+msgstr "Save this mosaic (center, grid, overlap and shots per tile) in the night plan, so the plan does it on its own"
 
 #: templates/apilado.html
 msgid "Guardar los ajustes actuales con un nombre"
@@ -7365,6 +7374,10 @@ msgid_plural "Mosaico de {objeto} terminado, {n} teselas"
 msgstr[0] "Mosaic of {objeto} finished, {n} tile"
 msgstr[1] "Mosaic of {objeto} finished, {n} tiles"
 
+#: plan_sesion.py
+msgid "Mosaico de {objeto}: {motivo}; queda pendiente"
+msgstr "Mosaic of {objeto}: {motivo}; left pending"
+
 #: mosaico.py
 msgid "Mosaico detenido"
 msgstr "Mosaic stopped"
@@ -7409,6 +7422,10 @@ msgstr "Mosaic {filas}×{columnas}"
 #: static/js/mosaico.js
 msgid "Mosaico {filas}×{columnas} ({n} teselas): {ancho} × {alto}"
 msgstr "Mosaic {filas}×{columnas} ({n} tiles): {ancho} × {alto}"
+
+#: plan_sesion.py
+msgid "Mosaico {rejilla} de {objeto} hecho"
+msgstr "{rejilla} mosaic of {objeto} done"
 
 #: mosaico.py
 msgid "Mosaico {rejilla} de {objeto}: {ancho}° × {alto}°, {n} foto por tesela, cámara a {angulo}° ({origen})"
@@ -8478,6 +8495,10 @@ msgstr "Name in the address"
 msgid "Nombre para el plan (p. ej. Burbuja y M52)"
 msgstr "Name for the plan (e.g. Bubble and M52)"
 
+#: templates/planetario.html
+msgid "Nombre para el plan (si no, el del centro)"
+msgstr "Name for the plan (otherwise the center's)"
+
 #: templates/apilado.html
 msgid "Nombre para el rótulo"
 msgstr "Caption name"
@@ -9479,6 +9500,10 @@ msgstr "Remove green cast (SCNR)"
 #: templates/editar_foto.html
 msgid "Quitar el halo de las estrellas brillantes"
 msgstr "Remove the halo of bright stars"
+
+#: templates/apilado.html
+msgid "Quitar el mosaico"
+msgstr "Remove the mosaic"
 
 #. js
 #: templates/imagen.html
@@ -13167,6 +13192,10 @@ msgid "hace {n} min"
 msgstr "{n} min ago"
 
 #: static/js/plan.js
+msgid "haciendo el mosaico"
+msgstr "doing the mosaic"
+
+#: static/js/plan.js
 msgid "hasta las {hora}"
 msgstr "until {hora}"
 
@@ -14309,6 +14338,10 @@ msgstr "tile {k}/{n}: projecting"
 msgid "tesela {n}/{total}"
 msgstr "tile {n}/{total}"
 
+#: static/js/plan.js
+msgid "teselas {n}/{total}"
+msgstr "tiles {n}/{total}"
+
 #. js
 #: camara_toupcam.py
 msgid "tiempo agotado"
@@ -14594,6 +14627,10 @@ msgstr "{gb} GB free"
 msgid "{hechas} / {total} fotos"
 msgstr "{hechas} / {total} shots"
 
+#: plan_sesion.py
+msgid "{hechas} de {n} teselas"
+msgstr "{hechas} of {n} tiles"
+
 #: static/js/plan.js
 msgid "{h}h"
 msgstr "{h}:00"
@@ -14844,6 +14881,12 @@ msgid "{n} foto por el núcleo"
 msgid_plural "{n} fotos por el núcleo"
 msgstr[0] "{n} shot on the nucleus"
 msgstr[1] "{n} shots on the nucleus"
+
+#: static/js/plan.js
+msgid "{n} foto por tesela"
+msgid_plural "{n} fotos por tesela"
+msgstr[0] "{n} shot per tile"
+msgstr[1] "{n} shots per tile"
 
 #: nota_apilado.py
 msgid "{n} foto puntuada"
@@ -15301,6 +15344,10 @@ msgstr "{t} ahead"
 msgid "{t} atrasado"
 msgstr "{t} behind"
 
+#: static/js/plan.js
+msgid "{t} teselas"
+msgstr "{t} tiles"
+
 #. js
 #: templates/apilado.html
 msgid "{ultima} px la última · {inicial} al inicio · {minima} la mejor"
@@ -15497,6 +15544,10 @@ msgstr ""
 "Is the SOLAR FILTER in front of the lens and the finder covered?\n"
 "\n"
 "Without a filter, the Sun destroys the camera and can blind anyone looking through the telescope."
+
+#: static/js/plan.js
+msgid "¿Hacerlo como un objeto normal, sin mosaico? Se quedará con el centro del mosaico."
+msgstr "Do it as a normal object, without a mosaic? It keeps the center of the mosaic."
 
 #: static/js/filtro_solar.js
 msgid "¿Has puesto ya el filtro solar?"
@@ -16156,6 +16207,14 @@ msgstr "✅ Added to the plan ({n})"
 msgid "✅ Calibrado con un blanco el {fecha}: {valores}."
 msgstr "✅ Calibrated with a white target on {fecha}: {valores}."
 
+#: static/js/plan.js
+msgid "✅ Cambiado en el plan"
+msgstr "✅ Changed in the plan"
+
+#: static/js/plan.js
+msgid "✅ Cambiado en «{plan}»"
+msgstr "✅ Changed in “{plan}”"
+
 #. js
 #: templates/apagar.html
 msgid "✅ Cancelado. El equipo sigue encendido (hay que volver a conectar el equipo desde Inicio)."
@@ -16727,4 +16786,8 @@ msgstr "🧩 {n}-tile mosaic, {ancho}×{alto} px, {pct}% covered ({hora}, {s} s)
 #: static/js/mosaico.js
 msgid "🧩 Mosaico {filas}×{columnas} de {nombre}"
 msgstr "🧩 {filas}×{columnas} mosaic of {nombre}"
+
+#: static/js/plan.js
+msgid "🧩 mosaico {rejilla}, solape {s} %"
+msgstr "🧩 {rejilla} mosaic, {s} % overlap"
 

@@ -7804,9 +7804,20 @@ def _deps_plan():
         es_de_dia=es_de_dia,
         otro_trabajo_en_curso=_trabajos_en_curso,
         cancelar_centrado=lambda: centrado.trabajo_centrado.cancelar(),
+        iniciar_mosaico=_mosaico_desde_plan,
+        trabajo_mosaico=mosaico.trabajo_mosaico,
         bucle=bucle,
         decir=voz.decir,
     )
+
+
+def _mosaico_desde_plan(nombre, ra_h, dec_deg, filas, columnas, solape_pct, fotos_por_tesela, usar_dark=True, tipo="", centrar=True):
+    """Un objeto del plan que es un mosaico: lo lanza el trabajo del mosaico (el plan espera)."""
+    motivo = _sin_espacio_en_disco()
+    if motivo:
+        raise RuntimeError(motivo)
+    mosaico.trabajo_mosaico.iniciar(_deps_mosaico(), nombre, ra_h, dec_deg, filas, columnas, solape_pct, fotos_por_tesela,
+                                    usar_dark=usar_dark, tipo=tipo, centrar=centrar, desde_plan=True)
 
 
 def _resolver_nombre_plan(nombre):
@@ -7893,7 +7904,8 @@ def plan_estado():
 
 @app.route('/plan/objetos', methods=['POST'])
 def plan_anadir():
-    """{nombre, ra?, dec?, tipo?, fotos?, zoom?, exposicion?, giro?}: sin ra/dec se resuelve el nombre."""
+    """{nombre, ra?, dec?, tipo?, fotos?, zoom?, exposicion?, giro?, mosaico?}: sin ra/dec se resuelve el nombre.
+    mosaico = {filas, columnas, solape_pct}; fotos son entonces las de cada tesela."""
     datos = request.get_json(silent=True) or {}
     nombre = " ".join(str(datos.get("nombre", "")).split())
     if not nombre:
@@ -7917,7 +7929,7 @@ def plan_anadir():
         o, dup = plan_sesion.anadir(ficha["nombre"], ficha["ra_h"], ficha["dec_deg"], ficha.get("tipo", ""),
                                     ficha.get("dinamico"), fotos=datos.get("fotos"), zoom=datos.get("zoom"),
                                     exposicion=datos.get("exposicion"), prioritario=bool(datos.get("prioritario")),
-                                    giro=datos.get("giro"))
+                                    giro=datos.get("giro"), mosaico=datos.get("mosaico"))
     except (TypeError, ValueError) as e:
         return jsonify({"ok": False, "error": _("Datos no válidos: {e}", e=e)}), 400
     plan = plan_sesion.leer()
@@ -7928,7 +7940,7 @@ def plan_anadir():
 def plan_editar(id_):
     datos = request.get_json(silent=True) or {}
     try:
-        o = plan_sesion.editar(id_, **{k: datos[k] for k in ("fotos", "zoom", "exposicion", "nombre", "prioritario", "giro") if k in datos})
+        o = plan_sesion.editar(id_, **{k: datos[k] for k in ("fotos", "zoom", "exposicion", "nombre", "prioritario", "giro", "mosaico") if k in datos})
     except (TypeError, ValueError) as e:
         return jsonify({"ok": False, "error": _("Datos no válidos: {e}", e=e)}), 400
     if o is None:

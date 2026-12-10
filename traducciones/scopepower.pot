@@ -3644,6 +3644,10 @@ msgstr ""
 msgid "El plan irá a cada objeto, lo centrará, apilará sus fotos y lo guardará en la galería. Lo que no quepa esta noche se queda para otra."
 msgstr ""
 
+#: templates/apilado.html
+msgid "El plan lo hará como una sola foto apilada en el centro del mosaico"
+msgstr ""
+
 #: plan_sesion.py
 msgid "El plan necesita un nombre"
 msgstr ""
@@ -5359,7 +5363,7 @@ msgstr ""
 msgid "Fotos"
 msgstr ""
 
-#: templates/apilado.html
+#: static/js/plan.js templates/apilado.html
 msgid "Fotos apiladas"
 msgstr ""
 
@@ -5402,7 +5406,8 @@ msgstr ""
 msgid "Fotos por objeto (por defecto)"
 msgstr ""
 
-#: templates/_guia.html templates/apilado.html templates/planetario.html
+#: static/js/plan.js templates/_guia.html templates/apilado.html
+#: templates/planetario.html
 msgid "Fotos por tesela"
 msgstr ""
 
@@ -5788,6 +5793,10 @@ msgstr ""
 #: templates/apilado.html templates/editar_dia.html templates/editar_foto.html
 #: templates/imagen.html templates/luna_3d.html templates/visor_video.html
 msgid "Guardar en la galería"
+msgstr ""
+
+#: templates/planetario.html
+msgid "Guardar este mosaico (centro, rejilla, solape y fotos por tesela) en el plan de la noche, para que el plan lo haga solo"
 msgstr ""
 
 #: templates/apilado.html
@@ -7363,6 +7372,10 @@ msgid_plural "Mosaico de {objeto} terminado, {n} teselas"
 msgstr[0] ""
 msgstr[1] ""
 
+#: plan_sesion.py
+msgid "Mosaico de {objeto}: {motivo}; queda pendiente"
+msgstr ""
+
 #: mosaico.py
 msgid "Mosaico detenido"
 msgstr ""
@@ -7406,6 +7419,10 @@ msgstr ""
 
 #: static/js/mosaico.js
 msgid "Mosaico {filas}×{columnas} ({n} teselas): {ancho} × {alto}"
+msgstr ""
+
+#: plan_sesion.py
+msgid "Mosaico {rejilla} de {objeto} hecho"
 msgstr ""
 
 #: mosaico.py
@@ -8476,6 +8493,10 @@ msgstr ""
 msgid "Nombre para el plan (p. ej. Burbuja y M52)"
 msgstr ""
 
+#: templates/planetario.html
+msgid "Nombre para el plan (si no, el del centro)"
+msgstr ""
+
 #: templates/apilado.html
 msgid "Nombre para el rótulo"
 msgstr ""
@@ -9476,6 +9497,10 @@ msgstr ""
 
 #: templates/editar_foto.html
 msgid "Quitar el halo de las estrellas brillantes"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Quitar el mosaico"
 msgstr ""
 
 #. js
@@ -13165,6 +13190,10 @@ msgid "hace {n} min"
 msgstr ""
 
 #: static/js/plan.js
+msgid "haciendo el mosaico"
+msgstr ""
+
+#: static/js/plan.js
 msgid "hasta las {hora}"
 msgstr ""
 
@@ -14307,6 +14336,10 @@ msgstr ""
 msgid "tesela {n}/{total}"
 msgstr ""
 
+#: static/js/plan.js
+msgid "teselas {n}/{total}"
+msgstr ""
+
 #. js
 #: camara_toupcam.py
 msgid "tiempo agotado"
@@ -14592,6 +14625,10 @@ msgstr ""
 msgid "{hechas} / {total} fotos"
 msgstr ""
 
+#: plan_sesion.py
+msgid "{hechas} de {n} teselas"
+msgstr ""
+
 #: static/js/plan.js
 msgid "{h}h"
 msgstr ""
@@ -14840,6 +14877,12 @@ msgstr[1] ""
 #: templates/apilado.html
 msgid "{n} foto por el núcleo"
 msgid_plural "{n} fotos por el núcleo"
+msgstr[0] ""
+msgstr[1] ""
+
+#: static/js/plan.js
+msgid "{n} foto por tesela"
+msgid_plural "{n} fotos por tesela"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -15299,6 +15342,10 @@ msgstr ""
 msgid "{t} atrasado"
 msgstr ""
 
+#: static/js/plan.js
+msgid "{t} teselas"
+msgstr ""
+
 #. js
 #: templates/apilado.html
 msgid "{ultima} px la última · {inicial} al inicio · {minima} la mejor"
@@ -15491,6 +15538,10 @@ msgid ""
 "¿Está puesto el FILTRO SOLAR delante del objetivo y tapado el buscador?\n"
 "\n"
 "Sin filtro, el Sol destroza la cámara y puede cegar a quien mire por el telescopio."
+msgstr ""
+
+#: static/js/plan.js
+msgid "¿Hacerlo como un objeto normal, sin mosaico? Se quedará con el centro del mosaico."
 msgstr ""
 
 #: static/js/filtro_solar.js
@@ -16151,6 +16202,14 @@ msgstr ""
 msgid "✅ Calibrado con un blanco el {fecha}: {valores}."
 msgstr ""
 
+#: static/js/plan.js
+msgid "✅ Cambiado en el plan"
+msgstr ""
+
+#: static/js/plan.js
+msgid "✅ Cambiado en «{plan}»"
+msgstr ""
+
 #. js
 #: templates/apagar.html
 msgid "✅ Cancelado. El equipo sigue encendido (hay que volver a conectar el equipo desde Inicio)."
@@ -16721,5 +16780,9 @@ msgstr ""
 
 #: static/js/mosaico.js
 msgid "🧩 Mosaico {filas}×{columnas} de {nombre}"
+msgstr ""
+
+#: static/js/plan.js
+msgid "🧩 mosaico {rejilla}, solape {s} %"
 msgstr ""
 

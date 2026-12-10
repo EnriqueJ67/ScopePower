@@ -115,6 +115,7 @@ def _normalizar_objeto(o):
         "prioritario": bool(o.get("prioritario", False)),
         # Giro del encuadre planificado (p. ej. en Telescopius), en grados; None = sin planificar
         "giro": _giro(o.get("giro")),
+        "mosaico": _mosaico(o.get("mosaico")),
         "estado": o.get("estado") if o.get("estado") in ESTADOS else "pendiente",
         "intentos": int(o.get("intentos") or 0),
         "motivo": str(o.get("motivo") or ""),
@@ -123,6 +124,27 @@ def _normalizar_objeto(o):
     if n["estado"] == "en_curso":          # la app se cerró a medias
         n["estado"] = "pendiente"
     return n
+
+
+def _mosaico(valor):
+    """Rejilla de un objeto que se hace como mosaico: {filas, columnas, solape_pct} o None.
+    Las fotos de cada tesela son las del objeto."""
+    if not isinstance(valor, dict):
+        return None
+    try:
+        filas, columnas = int(valor.get("filas")), int(valor.get("columnas"))
+        solape = float(valor.get("solape_pct", 20))
+    except (TypeError, ValueError):
+        return None
+    if not (1 <= filas <= 6 and 1 <= columnas <= 6) or filas * columnas < 2:
+        return None
+    return {"filas": filas, "columnas": columnas, "solape_pct": round(max(5.0, min(60.0, solape)), 1)}
+
+
+def teselas(objeto):
+    """Teselas que hay que fotografiar para el objeto (1 si no es un mosaico)."""
+    m = objeto.get("mosaico")
+    return m["filas"] * m["columnas"] if m else 1
 
 
 def _giro(valor):
@@ -345,10 +367,11 @@ def _buscar(plan, id_):
 
 
 def anadir(nombre, ra_h, dec_deg, tipo="", dinamico=None, fotos=None, zoom=None, exposicion=None,
-           estado="pendiente", resultado=None, prioritario=False, giro=None):
+           estado="pendiente", resultado=None, prioritario=False, giro=None, mosaico=None):
     """
     Añade un objeto. Devuelve (objeto, duplicado): si ya había uno con ese nombre no se repite
-    (pero si llega con giro y el que había no lo tenía, se le pone).
+    (pero si llega con giro y el que había no lo tenía, se le pone). Si llega con un mosaico,
+    el que había se cambia a ese mosaico, con su centro y sus fotos: duplicado = "actualizado".
     """
     def fn(plan):
         clave = normalizar_clave(nombre)
@@ -356,6 +379,12 @@ def anadir(nombre, ra_h, dec_deg, tipo="", dinamico=None, fotos=None, zoom=None,
             if normalizar_clave(o["nombre"]) == clave:
                 if o.get("giro") is None and _giro(giro) is not None:
                     o["giro"] = _giro(giro)
+                m = _mosaico(mosaico)
+                if m and o["estado"] != "en_curso":
+                    o.update(mosaico=m, ra_h=float(ra_h) % 24.0, dec_deg=max(-90.0, min(90.0, float(dec_deg))))
+                    if fotos:
+                        o["fotos"] = max(1, min(999, int(fotos)))
+                    return o, "actualizado"
                 return o, True
         a = plan["ajustes"]
         o = _normalizar_objeto({
@@ -363,6 +392,7 @@ def anadir(nombre, ra_h, dec_deg, tipo="", dinamico=None, fotos=None, zoom=None,
             "dinamico": dinamico, "fotos": fotos if fotos else a["fotos_por_defecto"], "prioritario": prioritario,
             "zoom": zoom if zoom is not None else a["zoom_por_defecto"], "exposicion": exposicion,
             "estado": estado if estado in ESTADOS else "pendiente", "resultado": resultado, "giro": giro,
+            "mosaico": mosaico,
         })
         plan["objetos"].append(o)
         return o, False
@@ -387,6 +417,8 @@ def editar(id_, **campos):
             o["prioritario"] = bool(campos["prioritario"])
         if "giro" in campos:
             o["giro"] = _giro(campos["giro"])
+        if "mosaico" in campos:
+            o["mosaico"] = _mosaico(campos["mosaico"])
         if "nombre" in campos and str(campos["nombre"]).strip():
             o["nombre"] = " ".join(str(campos["nombre"]).split())[:60]
         return o
@@ -556,7 +588,7 @@ def importar(datos, resolver_nombre):
             continue
         o, dup = anadir(ficha["nombre"], ficha["ra_h"], ficha["dec_deg"], ficha.get("tipo", ""),
                         ficha.get("dinamico"), fotos=e.get("fotos"), zoom=e.get("zoom"), prioritario=bool(e.get("prioritario")),
-                        exposicion=e.get("exposicion"), giro=e.get("giro"),
+                        exposicion=e.get("exposicion"), giro=e.get("giro"), mosaico=e.get("mosaico"),
                         estado=e.get("estado", "pendiente"), resultado=e.get("resultado"))
         if dup:
             duplicados += 1
@@ -699,6 +731,18 @@ def tiempo_por_foto(exposicion_s, medido=None):
         extra = max(2.0, float(medido["segundos_por_foto"]) - float(medido["exposicion"]))
         return float(exposicion_s) + extra
     return (float(exposicion_s) + EXTRA_POR_FOTO_DEFECTO_S) / TASA_ACEPTACION_DEFECTO
+
+
+def tiempo_por_foto_objeto(objeto, tpf):
+    """
+    Segundos por foto «de tesela» para el planificador. Un mosaico de n teselas tarda
+    n × (fotos × tpf + FIJO) = fotos × (n·tpf + (n−1)·FIJO/fotos) + FIJO, así que con este
+    tiempo por foto la simulación de un objeto normal le reserva justo lo que dura.
+    """
+    n = teselas(objeto)
+    if n <= 1:
+        return tpf
+    return n * tpf + (n - 1) * FIJO_POR_OBJETO_S / max(1, int(objeto["fotos"]))
 
 
 def fotos_posibles(objeto, v, t, tpf):
@@ -1028,7 +1072,7 @@ class TrabajoPlan:
                     self._cache_vis = {"clave": clave, "cuando": time.time(), "vis": vis}
         exp_cfg = float(deps.exposicion_config())
         medido = plan.get("medido") or {}
-        tpf = lambda o: tiempo_por_foto(o["exposicion"] or exp_cfg, medido)
+        tpf = lambda o: tiempo_por_foto_objeto(o, tiempo_por_foto(o["exposicion"] or exp_cfg, medido))
         programa = simular(plan["objetos"], vis, tpf, plan["ajustes"]["max_intentos"], ahora or vis.ahora)
         return vis, programa
 
@@ -1143,6 +1187,8 @@ class TrabajoPlan:
         exposicion = objeto["exposicion"] or float(originales.get("exposicion_captura") or deps.exposicion_config())
         deps.guardar_config("Dispositivos", {"numero_maximo_imagenes": objeto["fotos"], "zoom_preview": objeto["zoom"],
                                              "exposicion_captura": exposicion})
+        if objeto.get("mosaico"):
+            return self._fotografiar_mosaico(plan, objeto, ra, dec)
 
         # GoTo y centrado
         self._set(fase="goto")
@@ -1214,6 +1260,67 @@ class TrabajoPlan:
         deps.reiniciar_apilado()
         if motivo == "detenido":
             raise PlanDetenido()
+
+    def _fotografiar_mosaico(self, plan, objeto, ra, dec):
+        """
+        Un objeto del plan que es un mosaico: lo hace el trabajo del mosaico (GoTo y centrado
+        de cada tesela, apilado, combinación y galería) y el plan espera a que acabe, pasándole
+        la pausa, la parada y el salto. Hecho si salen todas las teselas.
+        """
+        deps = self.deps
+        ajustes = plan["ajustes"]
+        m = objeto["mosaico"]
+        rejilla = f"{m['filas']}×{m['columnas']}"
+        self._set(fase="mosaico")
+        try:
+            deps.iniciar_mosaico(objeto["nombre"], ra, dec, m["filas"], m["columnas"], m["solape_pct"], objeto["fotos"],
+                                 usar_dark=ajustes["usar_dark"], tipo=objeto.get("tipo", ""), centrar=ajustes["centrar"])
+        except (RuntimeError, ValueError) as e:
+            marcar(objeto["id"], "pendiente", str(e), sumar_intento=True)
+            self._evento(_("{objeto}: {motivo}; se deja para más tarde", objeto=objeto['nombre'], motivo=e))
+            self._dormir(2)
+            return
+        tm = deps.trabajo_mosaico
+        detenido = saltado = pausado_aqui = False
+        while tm.en_curso:
+            if self._cancelar.is_set() and not detenido:
+                detenido = True
+                tm.detener()
+            if self._saltar.is_set():
+                self._saltar.clear()
+                saltado = True
+                tm.detener()
+            if self._pausa.is_set() and not tm.pausado:
+                tm.pausar()
+                pausado_aqui = True
+            elif not self._pausa.is_set() and pausado_aqui and tm.pausado:
+                tm.reanudar()
+                pausado_aqui = False
+            hechas = sum(1 for t in tm.teselas if t.get("estado") == "hecha")
+            self._set(fase="pausado" if tm.pausado else "mosaico", fotos=hechas)
+            time.sleep(1.0)
+        n = len(tm.teselas) or m["filas"] * m["columnas"]
+        hechas = sum(1 for t in tm.teselas if t.get("estado") == "hecha")
+        self._set(fotos=hechas)
+        res = {"archivo": tm.archivo_galeria or None, "fotos": objeto["fotos"], "teselas": f"{hechas}/{n}",
+               "fecha": datetime.now().strftime(formato_fecha()), "parcial": hechas < n}
+        if detenido or self._cancelar.is_set():
+            marcar(objeto["id"], "pendiente", "detenido", res if hechas else None)
+            raise PlanDetenido()
+        if tm.resultado == "terminado" and hechas == n:
+            res["motivo"] = "completo"
+            marcar(objeto["id"], "hecho", "", res)
+            with self._lock:
+                self.hechos_noche += 1
+            self._evento(_("Mosaico {rejilla} de {objeto} hecho", rejilla=rejilla, objeto=objeto['nombre'])
+                         + (": " + res["archivo"] if res["archivo"] else ""),
+                         decir=_("{objeto} terminado y guardado en la galería", objeto=objeto['nombre']))
+            return
+        motivo = _("saltado a mano") if saltado else (_("{hechas} de {n} teselas", hechas=hechas, n=n) if tm.resultado == "terminado"
+                                                      else tm.mensaje or tm.resultado)
+        res["motivo"] = motivo
+        marcar(objeto["id"], "pendiente", motivo, res if hechas else None, sumar_intento=True)
+        self._evento(_("Mosaico de {objeto}: {motivo}; queda pendiente", objeto=objeto['nombre'], motivo=motivo))
 
     def _vigilar_apilado(self, plan, objeto, altura_min, ra, dec):
         """Sigue el apilado hasta que toque parar; devuelve el motivo."""

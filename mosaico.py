@@ -952,7 +952,8 @@ class TrabajoMosaico:
 
     # ── Control ───────────────────────────────────────────────────────
     def iniciar(self, deps, nombre, ra_h, dec_deg, filas, columnas, solape_pct, fotos_por_tesela,
-                usar_dark=True, tipo="", centrar=None):
+                usar_dark=True, tipo="", centrar=None, desde_plan=False):
+        """`desde_plan`: lo lanza el plan de la noche, que sigue en marcha esperando a que acabe."""
         conf = leer_config()
         with self._lock:
             if self.en_curso:
@@ -960,7 +961,7 @@ class TrabajoMosaico:
             otro = deps.otro_trabajo_en_curso()
             if otro:
                 raise RuntimeError(_("Espera a que termine el trabajo de {otro}", otro=otro))
-            plan = deps.plan_en_marcha()
+            plan = None if desde_plan else deps.plan_en_marcha()
             if plan:
                 raise RuntimeError(plan)
             filas, columnas = int(filas), int(columnas)
