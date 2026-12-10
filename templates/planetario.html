@@ -261,7 +261,9 @@
     .capa-mosaico .perimetro text { font-size: 11.5px; font-weight: 700; fill: #fff; }
     .capa-mosaico .contorno polygon { fill: rgba(120, 200, 255, 0.06); stroke: rgba(140, 210, 255, 0.75); stroke-width: 1; stroke-dasharray: none; }
     .capa-mosaico .contorno text { font-size: 10.5px; font-weight: 600; fill: rgba(170, 220, 255, 0.95); }
-    .panel-mosaico { bottom: auto; top: 44px; }
+    .panel { max-height: calc(100% - 16px); overflow-y: auto; overscroll-behavior: contain; }
+    /* Si no cabe en la altura del mapa, el panel se desplaza por dentro y los botones de abajo siempre se alcanzan */
+    .panel-mosaico { bottom: auto; top: 44px; max-height: calc(100% - 52px); }
     /* Contornos a tamaño real: el del objeto seleccionado, destacado; los de los cúmulos, discretos */
     .capa-contornos { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
     .capa-contornos polygon { fill: none; stroke: rgba(255, 220, 140, 0.45); stroke-width: 1; stroke-dasharray: 4 3; }
