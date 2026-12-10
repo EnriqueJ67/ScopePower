@@ -44,7 +44,7 @@ The screenshots show the Spanish interface. More in [docs/capturas](docs/captura
   framing; every object with its true-size outline and whether it fits the field or needs a mosaic, and
   the “Real sky” (DSS photos the PC keeps for the field). “Tonight” suggests what to observe and the
   **night plan** chains objects on its own; **Telescopius** lists (through its API or the exported CSV)
-  enter the plan with their framing.
+  enter the plan with their framing. Several named plans are kept, and you pick which one to run.
 - **Special modes**: tiled mosaics, stacking on the comet nucleus, tracking of moving objects with
   video, daytime imaging and guiding on the disk of the Sun or the Moon, timelapse.
 - **Camera**: test shot, live mode, assisted focusing (Bahtinov and daytime), darks and flats, a

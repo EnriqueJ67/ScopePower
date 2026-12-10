@@ -7882,6 +7882,7 @@ def plan_ver():
         "tiempo_por_foto_s": round(plan_sesion.tiempo_por_foto(deps.exposicion_config(), plan.get("medido")), 1),
         "exposicion_config": deps.exposicion_config(),
         "estado": t.estado(), "version_lista": plan_sesion.version(), "resumen": plan_sesion.resumen(plan),
+        "nombre": plan["nombre"], "planes": plan_sesion.planes(),
     })
 
 
@@ -7919,7 +7920,8 @@ def plan_anadir():
                                     giro=datos.get("giro"))
     except (TypeError, ValueError) as e:
         return jsonify({"ok": False, "error": _("Datos no válidos: {e}", e=e)}), 400
-    return jsonify({"ok": True, "objeto": o, "duplicado": dup, "total": plan_sesion.resumen()["total"]})
+    plan = plan_sesion.leer()
+    return jsonify({"ok": True, "objeto": o, "duplicado": dup, "total": plan_sesion.resumen(plan)["total"], "plan": plan["nombre"]})
 
 
 @app.route('/plan/objetos/<id_>', methods=['POST'])
@@ -7962,6 +7964,37 @@ def plan_vaciar():
         return jsonify({"ok": False, "error": _("Detén el plan antes de vaciarlo")}), 409
     plan_sesion.vaciar()
     return jsonify({"ok": True})
+
+
+@app.route('/plan/planes')
+def plan_planes():
+    """Planes guardados con nombre y el nombre del activo."""
+    return jsonify({"activo": plan_sesion.leer()["nombre"], "planes": plan_sesion.planes()})
+
+
+@app.route('/plan/planes/<accion>', methods=['POST'])
+def plan_planes_accion(accion):
+    """{nombre, descartar?}: nombrar el activo, empezar uno nuevo, abrir uno guardado o borrarlo."""
+    datos = request.get_json(silent=True) or {}
+    nombre = str(datos.get("nombre") or "")
+    if accion in ("nuevo", "abrir") and plan_sesion.trabajo_plan.en_curso:
+        return jsonify({"ok": False, "error": _("Detén el plan antes de cambiar a otro")}), 409
+    try:
+        if accion == "nombrar":
+            plan_sesion.nombrar(nombre)
+        elif accion == "nuevo":
+            plan_sesion.nuevo(nombre, descartar=bool(datos.get("descartar")))
+        elif accion == "abrir":
+            plan_sesion.abrir(nombre, descartar=bool(datos.get("descartar")))
+        elif accion == "borrar":
+            plan_sesion.borrar_plan(nombre)
+        else:
+            return jsonify({"ok": False, "error": _("Acción desconocida")}), 404
+    except PermissionError as e:
+        return jsonify({"ok": False, "error": str(e), "sin_nombre": True}), 409
+    except (ValueError, OSError) as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    return jsonify({"ok": True, "activo": plan_sesion.leer()["nombre"], "planes": plan_sesion.planes()})
 
 
 @app.route('/plan/reiniciar-resultados', methods=['POST'])

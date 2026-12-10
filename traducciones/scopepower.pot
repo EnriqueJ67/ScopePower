@@ -494,6 +494,10 @@ msgid "Abrir la galería pública en el hosting"
 msgstr ""
 
 #: ScopePower.py
+msgid "Acción desconocida"
+msgstr ""
+
+#: ScopePower.py
 msgid "Acción no válida"
 msgstr ""
 
@@ -1408,6 +1412,10 @@ msgstr ""
 #. js
 #: templates/galeria.html templates/imagen.html templates/visor_video.html
 msgid "Borrar el vídeo del mini PC"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Borrar este plan guardado"
 msgstr ""
 
 #: templates/rastros.html
@@ -2924,6 +2932,10 @@ msgid "Detenido por el usuario"
 msgstr ""
 
 #: ScopePower.py
+msgid "Detén el plan antes de cambiar a otro"
+msgstr ""
+
+#: ScopePower.py
 msgid "Detén el plan antes de reiniciar los resultados"
 msgstr ""
 
@@ -3590,6 +3602,14 @@ msgstr ""
 msgid "El pad está en una esquina de la foto (⇆ lo cambia de esquina). Aquí quedan la velocidad y el sentido."
 msgstr ""
 
+#: static/js/plan.js
+msgid "El plan de ahora no tiene nombre. ¿Cómo lo guardo?"
+msgstr ""
+
+#: plan_sesion.py
+msgid "El plan de ahora no tiene nombre: pónselo antes para no perderlo"
+msgstr ""
+
 #. js
 #: templates/apilado.html
 msgid "El plan de la noche está en marcha: detenlo antes de reiniciar el apilado."
@@ -3622,6 +3642,10 @@ msgstr ""
 
 #: templates/_guia.html
 msgid "El plan irá a cada objeto, lo centrará, apilará sus fotos y lo guardará en la galería. Lo que no quepa esta noche se queda para otra."
+msgstr ""
+
+#: plan_sesion.py
+msgid "El plan necesita un nombre"
 msgstr ""
 
 #: ScopePower.py
@@ -3912,6 +3936,10 @@ msgstr ""
 
 #: templates/_guia.html templates/apilado.html templates/planetario.html
 msgid "Empezar mosaico"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Empezar otro plan, vacío (este queda guardado)"
 msgstr ""
 
 #: templates/_guia.html templates/apilado.html
@@ -7645,6 +7673,10 @@ msgstr ""
 msgid "No encuentro el cometa {objeto}"
 msgstr ""
 
+#: plan_sesion.py
+msgid "No encuentro el plan «{nombre}»"
+msgstr ""
+
 #: consola_conexion.py
 msgid "No encuentro ninguna red: conecta este PC a la Wi-Fi para entrar desde el móvil."
 msgstr ""
@@ -8403,6 +8435,10 @@ msgstr ""
 msgid "Nombre con el que se guarda en el plan"
 msgstr ""
 
+#: static/js/plan.js
+msgid "Nombre de este plan:"
+msgstr ""
+
 #: ScopePower.py
 msgid "Nombre de foto no válido"
 msgstr ""
@@ -8417,6 +8453,10 @@ msgstr ""
 
 #: templates/apilado.html templates/editar_foto.html
 msgid "Nombre del objeto"
+msgstr ""
+
+#: static/js/plan.js
+msgid "Nombre del plan nuevo (p. ej. «Cisne en verano» o «Burbuja y M52»):"
 msgstr ""
 
 #. js
@@ -8929,6 +8969,14 @@ msgstr ""
 msgid "Plan reanudado"
 msgstr ""
 
+#: static/js/plan.js
+msgid "Plan sin nombre"
+msgstr ""
+
+#: static/js/plan.js templates/apilado.html
+msgid "Planes guardados: elige cuál lanzar"
+msgstr ""
+
 #. js
 #: catalogo_offline.py esta_noche.py static/publico/galeria_publica.js
 #: templates/planetario.html
@@ -8992,6 +9040,10 @@ msgstr ""
 
 #: templates/planetario.html
 msgid "Poner el centro del mapa (y el rectángulo de la cámara) aquí"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Poner o cambiar el nombre de este plan"
 msgstr ""
 
 #. js
@@ -11945,6 +11997,10 @@ msgstr ""
 msgid "Ya estaba en la galería ({archivo})."
 msgstr ""
 
+#: static/js/plan.js
+msgid "Ya estaba en «{plan}»"
+msgstr ""
+
 #: templates/_guia.html
 msgid "Ya está alineada"
 msgstr ""
@@ -11995,6 +12051,10 @@ msgstr ""
 
 #: guia.py
 msgid "Ya hay un mosaico en marcha: detenlo antes de empezar otro"
+msgstr ""
+
+#: plan_sesion.py
+msgid "Ya hay un plan que se llama «{nombre}»"
 msgstr ""
 
 #: foto_dia.py
@@ -13129,6 +13189,10 @@ msgstr ""
 
 #: static/js/plan.js templates/apilado.html
 msgid "hecho"
+msgstr ""
+
+#: static/js/plan.js
+msgid "hechos/total"
 msgstr ""
 
 #. js
@@ -15357,6 +15421,10 @@ msgstr ""
 msgid "¿Aparcar la montura? Se detiene lo que esté en marcha (apilado, pad), se para el seguimiento y la montura va a su posición de aparcado (contrapesos abajo, mirando al polo)."
 msgstr ""
 
+#: static/js/plan.js
+msgid "¿Borrar el plan guardado «{nombre}»? Sus objetos siguen en pantalla como plan sin nombre hasta que cambies de plan."
+msgstr ""
+
 #. js
 #: templates/editar_foto.html
 msgid "¿Borrar el preset «{nombre}»?"
@@ -16071,6 +16139,10 @@ msgid "✅ Avisará con menos del {pct} % libre"
 msgstr ""
 
 #: static/js/plan.js
+msgid "✅ Añadido a «{plan}» ({n})"
+msgstr ""
+
+#: static/js/plan.js
 msgid "✅ Añadido al plan ({n})"
 msgstr ""
 
@@ -16461,6 +16533,10 @@ msgstr ""
 
 #: static/js/plan.js
 msgid "⭐ prioritario"
+msgstr ""
+
+#: templates/apilado.html
+msgid "＋ Nuevo"
 msgstr ""
 
 #. js

@@ -231,6 +231,13 @@
             </div>
             <div class="panel-cuerpo">
                 <!-- Lista de objetos que se fotografían solos, uno tras otro (plan_sesion.py, static/js/plan.js) -->
+                <!-- Varios planes con nombre: se elige cuál es el activo (el que se ejecuta) -->
+                <div class="fila plan-elegir">
+                    <select id="plan-elegido" onchange="Plan.elegirPlan(this)" title="{{ _('Planes guardados: elige cuál lanzar') }}" aria-label="{{ _('Plan') }}"></select>
+                    <button type="button" class="btn btn-sm btn-ghost" onclick="Plan.nombrarPlan()" title="{{ _('Poner o cambiar el nombre de este plan') }}">✏️</button>
+                    <button type="button" class="btn btn-sm btn-ghost" onclick="Plan.nuevoPlan()" title="{{ _('Empezar otro plan, vacío (este queda guardado)') }}">{{ _("＋ Nuevo") }}</button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="plan-btn-borrar-plan" onclick="Plan.borrarPlan()" title="{{ _('Borrar este plan guardado') }}">🗑</button>
+                </div>
                 <div class="acciones-grid dos">
                     <button type="button" id="plan-btn-empezar" class="btn btn-primary" onclick="Plan.iniciar()" title="{{ _('GoTo, centrado, apilado y guardado de cada objeto, en el orden del cronograma') }}"><svg><use href="#i-play"/></svg>{{ _("Empezar plan") }}</button>
                     <button type="button" id="plan-btn-pausar" class="btn btn-warning" onclick="Plan.pausar()" hidden>{{ _("⏸ Pausar plan") }}</button>

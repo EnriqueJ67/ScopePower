@@ -41,6 +41,7 @@ from idioma import _, ngettext, N_, formato_fecha
 log = logging.getLogger("scopepower.plan")
 
 RUTA = os.path.join("datos", "plan.json")
+CARPETA_PLANES = os.path.join("datos", "planes")   # planes guardados con nombre (uno por fichero)
 PASO_MIN = 5                     # muestreo de la altura (más fino que Esta noche: el "hasta" manda en el orden)
 FIJO_POR_OBJETO_S = 120.0        # GoTo + centrado + guardar en la galería
 EXTRA_POR_FOTO_DEFECTO_S = 8.0   # procesado y descartes, mientras no haya medida real
@@ -75,7 +76,7 @@ _cache = {"plan": None, "version": 0}
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _plan_vacio():
-    return {"version": 1, "ajustes": dict(AJUSTES_DEFECTO), "restaurar": None,
+    return {"version": 1, "nombre": "", "ajustes": dict(AJUSTES_DEFECTO), "restaurar": None,
             "medido": {}, "objetos": []}
 
 
@@ -87,6 +88,7 @@ def _normalizar_plan(plan):
     ajustes = dict(AJUSTES_DEFECTO)
     ajustes.update({k: v for k, v in (plan.get("ajustes") or {}).items() if k in AJUSTES_DEFECTO})
     base["ajustes"] = _validar_ajustes(ajustes)
+    base["nombre"] = _nombre_plan(plan.get("nombre"))
     base["restaurar"] = plan.get("restaurar") if isinstance(plan.get("restaurar"), dict) else None
     base["medido"] = plan.get("medido") if isinstance(plan.get("medido"), dict) else {}
     objetos = []
@@ -179,7 +181,8 @@ def version():
 
 
 def _modificar(fn):
-    """Aplica fn(plan) bajo el cerrojo, guarda y sube la versión. Devuelve lo que devuelva fn."""
+    """Aplica fn(plan) bajo el cerrojo, guarda y sube la versión. Devuelve lo que devuelva fn.
+    Si el plan tiene nombre, su copia en datos/planes se guarda a la vez (nunca se queda atrás)."""
     with _lock:
         plan = _cargar()
         resultado = fn(plan)
@@ -188,7 +191,142 @@ def _modificar(fn):
             _escribir(plan)
         except OSError as e:
             log.error("No se pudo guardar %s: %s", RUTA, e)
+        if plan.get("nombre"):
+            _guardar_con_nombre(plan)
         return copy.deepcopy(resultado)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  Varios planes con nombre: el activo vive en datos/plan.json (el que se ejecuta)
+#  y cada plan con nombre tiene su copia en datos/planes/<nombre>.json. Cambiar de
+#  plan guarda el activo y carga el elegido; los ajustes van con cada plan.
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _nombre_plan(nombre):
+    return " ".join(str(nombre or "").split())[:60]
+
+
+def _ruta_plan(nombre):
+    clave = re.sub(r"[^a-z0-9]+", "_", unidecode(_nombre_plan(nombre)).lower()).strip("_")[:60]
+    if not clave:
+        raise ValueError(_("El plan necesita un nombre"))
+    return os.path.join(CARPETA_PLANES, clave + ".json")
+
+
+def _guardar_con_nombre(plan):
+    try:
+        ruta = _ruta_plan(plan["nombre"])
+        os.makedirs(CARPETA_PLANES, exist_ok=True)
+        datos = {"scopepower_plan": 1, "nombre": plan["nombre"], "guardado": datetime.now().isoformat(timespec="seconds"),
+                 "ajustes": plan["ajustes"], "objetos": plan["objetos"]}
+        tmp = ruta + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(datos, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, ruta)
+    except (OSError, ValueError) as e:
+        log.error("No se pudo guardar el plan «%s»: %s", plan.get("nombre"), e)
+
+
+def _leer_guardado(ruta):
+    with open(ruta, encoding="utf-8") as f:
+        d = json.load(f)
+    if not isinstance(d, dict) or not _nombre_plan(d.get("nombre")):
+        raise ValueError("sin nombre")
+    return d
+
+
+def planes():
+    """Planes guardados: [{nombre, total, hechos, guardado, activo}], el activo primero."""
+    activo = leer()["nombre"]
+    lista = []
+    try:
+        ficheros = sorted(os.listdir(CARPETA_PLANES))
+    except OSError:
+        ficheros = []
+    for nf in ficheros:
+        if not nf.endswith(".json"):
+            continue
+        try:
+            d = _leer_guardado(os.path.join(CARPETA_PLANES, nf))
+        except (OSError, ValueError) as e:
+            log.warning("Plan guardado ilegible %s: %s", nf, e)
+            continue
+        objetos = [o for o in d.get("objetos") or [] if isinstance(o, dict)]
+        nombre = _nombre_plan(d["nombre"])
+        lista.append({"nombre": nombre, "total": len(objetos), "hechos": sum(1 for o in objetos if o.get("estado") == "hecho"),
+                      "guardado": str(d.get("guardado") or ""), "activo": normalizar_clave(nombre) == normalizar_clave(activo)})
+    lista.sort(key=lambda p: (not p["activo"], unidecode(p["nombre"]).lower()))
+    return lista
+
+
+def _existe_otro(nombre, actual=""):
+    if normalizar_clave(nombre) == normalizar_clave(actual):
+        return False
+    return os.path.exists(_ruta_plan(nombre))
+
+
+def nombrar(nombre):
+    """Pone o cambia el nombre del plan activo (y mueve su copia guardada)."""
+    nombre = _nombre_plan(nombre)
+    ruta_nueva = _ruta_plan(nombre)
+    with _lock:
+        antes = _cargar()["nombre"]
+        if _existe_otro(nombre, antes):
+            raise ValueError(_("Ya hay un plan que se llama «{nombre}»", nombre=nombre))
+        ruta_vieja = _ruta_plan(antes) if antes else None
+        _modificar(lambda plan: plan.update(nombre=nombre))
+        if ruta_vieja and ruta_vieja != ruta_nueva and os.path.exists(ruta_vieja):
+            try:
+                os.remove(ruta_vieja)
+            except OSError as e:
+                log.warning("No se pudo borrar %s: %s", ruta_vieja, e)
+    return nombre
+
+
+def _sin_guardar(plan):
+    """El activo no tiene nombre pero sí objetos: cambiar de plan los perdería."""
+    return not plan["nombre"] and bool(plan["objetos"])
+
+
+def nuevo(nombre, descartar=False):
+    """Empieza un plan vacío con ese nombre (el activo queda guardado si tenía nombre)."""
+    nombre = _nombre_plan(nombre)
+    _ruta_plan(nombre)
+    with _lock:
+        if _sin_guardar(_cargar()) and not descartar:
+            raise PermissionError(_("El plan de ahora no tiene nombre: pónselo antes para no perderlo"))
+        if _existe_otro(nombre):
+            raise ValueError(_("Ya hay un plan que se llama «{nombre}»", nombre=nombre))
+        _modificar(lambda plan: plan.update(nombre=nombre, objetos=[]))
+    return nombre
+
+
+def abrir(nombre, descartar=False):
+    """Hace activo un plan guardado; el que estaba activo ya tiene su copia al día."""
+    ruta = _ruta_plan(nombre)
+    with _lock:
+        if _sin_guardar(_cargar()) and not descartar:
+            raise PermissionError(_("El plan de ahora no tiene nombre: pónselo antes para no perderlo"))
+        try:
+            d = _leer_guardado(ruta)
+        except (OSError, ValueError):
+            raise ValueError(_("No encuentro el plan «{nombre}»", nombre=_nombre_plan(nombre)))
+        cargado = _normalizar_plan({"nombre": d["nombre"], "ajustes": d.get("ajustes"), "objetos": d.get("objetos")})
+
+        def fn(plan):
+            plan.update(nombre=cargado["nombre"], ajustes=cargado["ajustes"], objetos=cargado["objetos"])
+        _modificar(fn)
+    return cargado["nombre"]
+
+
+def borrar_plan(nombre):
+    """Borra un plan guardado. Si es el activo, sus objetos se quedan como plan sin nombre."""
+    ruta = _ruta_plan(nombre)
+    with _lock:
+        if normalizar_clave(_cargar()["nombre"]) == normalizar_clave(nombre):
+            _modificar(lambda plan: plan.update(nombre=""))
+        if os.path.exists(ruta):
+            os.remove(ruta)
 
 
 def _nuevo_id():
@@ -379,7 +517,7 @@ def resumen(plan=None):
 def exportar():
     """Plan completo con estados y resultados (copia de seguridad y para seguir en otro PC)."""
     plan = leer()
-    return {"scopepower_plan": 1, "exportado": datetime.now().isoformat(timespec="seconds"),
+    return {"scopepower_plan": 1, "exportado": datetime.now().isoformat(timespec="seconds"), "nombre": plan["nombre"],
             "ajustes": plan["ajustes"], "objetos": plan["objetos"]}
 
 

@@ -30,7 +30,8 @@
         return post("/plan/objetos", cuerpo).then(function (d) {
             if (boton) {
                 boton.disabled = false;
-                if (d.ok) boton.innerHTML = d.duplicado ? _("Ya estaba en el plan") : _("✅ Añadido al plan ({n})", { n: d.total });
+                if (d.ok && d.plan) boton.innerHTML = d.duplicado ? _("Ya estaba en «{plan}»", { plan: d.plan }) : _("✅ Añadido a «{plan}» ({n})", { plan: d.plan, n: d.total });
+                else if (d.ok) boton.innerHTML = d.duplicado ? _("Ya estaba en el plan") : _("✅ Añadido al plan ({n})", { n: d.total });
                 else boton.innerHTML = "⚠️ " + (d.error || _("No se pudo añadir"));
                 setTimeout(function () { boton.innerHTML = texto; }, 2500);
             }
@@ -84,6 +85,7 @@
             versionLista = d.version_lista;
             estado = d.estado;
             pintarLista();
+            pintarPlanes();
             pintarAjustes();
             pintarEstado();
             if ($("modal-noche").classList.contains("abierto")) pintarNoche();
@@ -120,6 +122,7 @@
         $("plan-btn-reanudar").hidden = !enCurso || !pausado;
         $("plan-btn-saltar").hidden = !enCurso || !(estado.objeto);
         $("plan-btn-detener").hidden = !enCurso;
+        if ($("plan-elegido")) $("plan-elegido").disabled = enCurso;
         var caja = $("plan-estado");
         var r = datos ? datos.resumen : null;
         var nTramos = datos && datos.programa ? datos.programa.tramos.length : 0;
@@ -202,6 +205,65 @@
         li.innerHTML = "<span>" + esc(titulo) + "</span>" + (extra ? "<span>" + esc(extra) + "</span>" : "");
         return li;
     }
+
+    // ——— Varios planes con nombre ———
+    function pintarPlanes() {
+        var sel = $("plan-elegido");
+        if (!datos || !sel) return;
+        var planes = datos.planes || [];
+        var html = "";
+        if (!datos.nombre) html += '<option value="" selected>' + esc(_("Plan sin nombre") + " · " + datos.objetos.length) + "</option>";
+        planes.forEach(function (p) {
+            html += '<option value="' + esc(p.nombre) + '"' + (p.activo ? " selected" : "") + ">" +
+                esc(p.nombre + " · " + p.hechos + "/" + p.total) + "</option>";
+        });
+        sel.innerHTML = html;
+        sel.title = _("Planes guardados: elige cuál lanzar") + " (" + _("hechos/total") + ")";
+        sel.disabled = Plan.enCurso();
+        $("plan-btn-borrar-plan").hidden = !datos.nombre;
+    }
+    function accionPlan(accion, cuerpo) {
+        return post("/plan/planes/" + accion, cuerpo).then(function (d) {
+            if (!d.ok) error(d.error); else error("");
+            Plan.cargar();
+            return d;
+        });
+    }
+    function pedirNombre(texto, valor) {
+        var n = prompt(texto, valor || "");
+        return n === null ? null : n.trim();
+    }
+    // Antes de dejar un plan sin nombre con objetos, se le pone nombre para no perderlo
+    function asegurarGuardado() {
+        if (!datos || datos.nombre || !datos.objetos.length) return Promise.resolve(true);
+        var n = pedirNombre(_("El plan de ahora no tiene nombre. ¿Cómo lo guardo?"), "");
+        if (!n) return Promise.resolve(false);
+        return accionPlan("nombrar", { nombre: n }).then(function (d) { return !!d.ok; });
+    }
+    Plan.elegirPlan = function (sel) {
+        var nombre = sel.value;
+        if (!nombre) return;
+        asegurarGuardado().then(function (ok) {
+            if (!ok) { pintarPlanes(); return; }
+            accionPlan("abrir", { nombre: nombre });
+        });
+    };
+    Plan.nuevoPlan = function () {
+        asegurarGuardado().then(function (ok) {
+            if (!ok) return;
+            var n = pedirNombre(_("Nombre del plan nuevo (p. ej. «Cisne en verano» o «Burbuja y M52»):"), "");
+            if (n) accionPlan("nuevo", { nombre: n });
+        });
+    };
+    Plan.nombrarPlan = function () {
+        var n = pedirNombre(_("Nombre de este plan:"), datos ? datos.nombre : "");
+        if (n) accionPlan("nombrar", { nombre: n });
+    };
+    Plan.borrarPlan = function () {
+        if (!datos || !datos.nombre) return;
+        if (!confirm(_("¿Borrar el plan guardado «{nombre}»? Sus objetos siguen en pantalla como plan sin nombre hasta que cambies de plan.", { nombre: datos.nombre }))) return;
+        accionPlan("borrar", { nombre: datos.nombre });
+    };
 
     function pintarLista() {
         var ul = $("plan-lista");
