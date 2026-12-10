@@ -45,15 +45,27 @@ function alturas(objeto, obs, ms) {
              sol: Astronomy.Horizon(fecha, obs, sol.ra, sol.dec, "normal").altitude };
 }
 
+function altitudObjeto(objeto, obs, ms) {
+    const fecha = new Date(ms);
+    let ra = objeto.raDeg / 15, dec = objeto.decDeg;
+    if (objeto.cuerpo && Astronomy.Body[objeto.cuerpo]) {
+        const eq = Astronomy.Equator(objeto.cuerpo, fecha, obs, true, true);
+        ra = eq.ra; dec = eq.dec;
+    }
+    return Astronomy.Horizon(fecha, obs, ra, dec, "normal").altitude;
+}
+
 export function calcularNoche(objeto, observador, ahoraMs) {
     const obs = new Astronomy.Observer(observador.latitudeDeg, observador.longitudeDeg, observador.elevationM || 0);
     const inicio = new Date(ahoraMs);
     if (inicio.getHours() < 12) inicio.setDate(inicio.getDate() - 1);
     inicio.setHours(12, 0, 0, 0);
+    // El Sol es el mismo para todos los objetos: se calcula una vez por noche (listas largas)
+    const sol = solDeLaNoche(observador, inicio.getTime());
     const puntos = [];
-    for (let m = 0; m <= 24 * 60; m += PASO_MIN) {
+    for (let m = 0, i = 0; m <= 24 * 60; m += PASO_MIN, i++) {
         const ms = inicio.getTime() + m * 60000;
-        puntos.push({ ms, ...alturas(objeto, obs, ms) });
+        puntos.push({ ms, alt: altitudObjeto(objeto, obs, ms), sol: sol[i] });
     }
     // Lo más alto mientras el Sol está bajo −12° (de noche); si nunca, lo más alto del todo
     const noche = puntos.filter(p => p.sol < -12);

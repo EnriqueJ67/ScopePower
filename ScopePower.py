@@ -2796,7 +2796,8 @@ def esta_noche_objetos():
     except Exception as e:
         log.exception("Error calculando Esta noche")
         return jsonify({"error": str(e)}), 500
-    return jsonify(datos)
+    # El lugar va para la gráfica de altura que pinta el móvil (sin tocar lo que guarda esta_noche)
+    return jsonify(dict(datos, lugar={"lat": LATITUD_OBSERVATORIO, "lon": LONGITUD_OBSERVATORIO, "alt": ALTITUD_OBSERVATORIO}))
 
 
 @app.route('/foto-prueba')

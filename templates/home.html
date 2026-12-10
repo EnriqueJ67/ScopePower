@@ -59,7 +59,7 @@
         <!-- Con la montura en ecuatorial, esa pantalla lleva también la puesta en estación: el botón lo dice (pintarConexion) -->
         <span class="tile-texto"><span class="tile-titulo" id="tile-alineacion-titulo">{{ _("Alineación automática") }}</span><span class="tile-desc" id="tile-alineacion-desc">{{ _("Modelo de apuntado por plate solving") }}</span></span>
     </a>
-    <a href="/esta-noche" class="tile clic-audio requiere-conexion tile-foto" style="--foto: url('{{ url_for('static', filename='guia/menu_esta_noche.jpg') }}')">
+    <a href="/esta-noche" class="tile clic-audio tile-foto" style="--foto: url('{{ url_for('static', filename='guia/menu_esta_noche.jpg') }}')">
         <span class="tile-ico warn"><svg><use href="#i-noche"/></svg></span>
         <span class="tile-texto"><span class="tile-titulo">{{ _("Esta noche") }}</span><span class="tile-desc">{{ _("Objetos recomendados ahora") }}</span></span>
     </a>

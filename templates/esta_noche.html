@@ -105,6 +105,7 @@
                 <div class="datos">${datosTxt} <span class="estrellas">${"★".repeat(o.popularidad)}${"☆".repeat(5 - o.popularidad)}</span></div>
                 <div class="desc">${o.descripcion}</div>
                 <div class="visib ${visib}">${texto}</div>
+                <div class="caja-altura"></div>
                 <div class="acciones">
                     <a class="btn ${o.visible_ahora ? "btn-primary" : "btn-secondary"}" href="/goto?objeto=${encodeURIComponent(o.nombre)}&ra=${o.ra_h}&dec=${o.dec_deg}"><svg><use href="#i-goto"/></svg>` + _("Ir y centrar") + `</a>
                     <button type="button" class="btn btn-ghost" title="` + _("Añadir a la lista del plan de la noche (pantalla Apilado)") + `"><svg><use href="#i-apilado"/></svg>` + _("Añadir al plan") + `</button>
@@ -112,8 +113,27 @@
             const botonPlan = div.querySelector("button");
             botonPlan.onclick = () => anadirAlPlan(esCuerpo ? { nombre: o.nombre, tipo: o.tipo } : { nombre: o.nombre, ra: o.ra_h, dec: o.dec_deg, tipo: o.tipo }, botonPlan);
             cont.appendChild(div);
+            // Se vigila la tarjeta: la caja vacía no ocupa sitio (.caja-altura:empty) y nunca «aparecería»
+            div._objeto = { raDeg: o.ra_h * 15, decDeg: o.dec_deg, cuerpo: CUERPOS[o.nombre] };
+            vigiaAlturas.observe(div);
         }
     }
+
+    // Gráfica de altura de cada objeto a lo largo de la noche (static/js/altura_noche.js), como en el
+    // planetario. Se pinta cuando la tarjeta aparece en pantalla, que la lista puede ser larga.
+    const CUERPOS = { "Luna": "Moon", "Mercurio": "Mercury", "Venus": "Venus", "Marte": "Mars", "Júpiter": "Jupiter",
+                      "Saturno": "Saturn", "Urano": "Uranus", "Neptuno": "Neptune" };
+    let moduloAltura = null;
+    const vigiaAlturas = new IntersectionObserver(entradas => {
+        for (const e of entradas) {
+            if (!e.isIntersecting || !datos?.lugar) continue;
+            vigiaAlturas.unobserve(e.target);
+            moduloAltura = moduloAltura || import("{{ url_for('static', filename='js/altura_noche.js') }}");
+            moduloAltura.then(m => m.graficoAltura(e.target.querySelector(".caja-altura"), e.target._objeto,
+                { latitudeDeg: datos.lugar.lat, longitudeDeg: datos.lugar.lon, elevationM: datos.lugar.alt }, Date.now(), datos.altura_minima || 0))
+                .catch(err => console.warn("Esta noche: gráfica de altura", err));
+        }
+    }, { rootMargin: "300px" });
 
     cargar();
     setInterval(cargar, 5 * 60 * 1000);   // la altura "ahora" cambia; refrescar cada 5 min
