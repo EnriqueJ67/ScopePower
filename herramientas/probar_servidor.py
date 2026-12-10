@@ -94,6 +94,13 @@ def main():
         fallos.append("/planetario/estado campo")
     pedir("/planetario/dss-estado")
     pedir("/planetario/dss/Norder3/x.png", 404)      # solo teselas HiPS válidas
+    # El buscador del planetario encuentra por nombre común, sin tildes y en los dos idiomas
+    for q in ("corazon", "Nebulosa del Corazón", "heart"):
+        res = (pedir("/buscar-objetos?q=" + q).get_json() or {}).get("resultados", [])
+        bien = any("IC 1805" in (r.get("detalle") or "") for r in res)
+        print(f"  {'✅' if bien else '❌'} buscar «{q}» encuentra IC 1805")
+        if not bien:
+            fallos.append(f"/buscar-objetos {q}")
 
     print("Conectar desde el móvil (Configuración): direcciones, QR y aviso del cortafuegos:")
     red = pedir("/red/estado").get_json() or {}

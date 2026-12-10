@@ -2643,6 +2643,10 @@ def buscar_objetos():
             if not rx:
                 break
             principal = any(rx.search(cuerpos_menores._normalizar(x)) for x in (o["id"], o["nombre"]) if x)
+            if not principal:
+                # El nombre en el otro idioma («Heart Nebula» con la app en español, y al revés)
+                principal = any(rx.search(cuerpos_menores._normalizar(x))
+                                for x in [o.get("nombre_es", "")] + catalogo_offline.nombres(o["id"]) if x)
             por_alt = (not principal) and bool(o["nombre_alt"]) and bool(rx.search(cuerpos_menores._normalizar(o["nombre_alt"])))
             if principal or por_alt:
                 # Si encaja por el nombre alternativo (p. ej. "NGC 6531" de M21), mostrarlo para que se entienda

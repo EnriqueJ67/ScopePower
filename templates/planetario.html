@@ -878,23 +878,55 @@
     const inp = $("buscar"), sug = $("sugerencias");
     let resultados = [];
     function elegir(r) {
-        viewer.focusTarget(r); viewer.select(r); mostrarPanel(r);
+        if (r.delCatalogo) elegirDelCatalogo(r);
+        else { viewer.focusTarget(r); viewer.select(r); mostrarPanel(r); }
         sug.hidden = true; inp.value = ""; inp.blur();
     }
-    inp.addEventListener("input", () => {
-        const q = inp.value.trim();
-        sug.innerHTML = ""; resultados = [];
-        if (!viewer || q.length < 2) { sug.hidden = true; return; }
-        resultados = viewer.search(q).slice(0, 8);
+    // Una sugerencia: un objeto del motor, o una del catálogo de ScopePower (nombres comunes en
+    // español e inglés, alias_objetos.csv...) que se lleva al objeto del motor que haya en ese sitio
+    function pintarSugerencias() {
+        sug.innerHTML = "";
         for (const r of resultados) {
             const d = document.createElement("div");
-            const tipoR = tipos[r.typeCode] || tipos[r.type];
-            const tipo = tipoR ? _(tipoR) : "";
-            d.innerHTML = `${nombreObjeto(r)}${tipo ? `<small>${tipo}</small>` : ""}`;
+            if (r.delCatalogo) {
+                d.innerHTML = `${r.nombre}<small>${r.detalle || ""}</small>`;
+            } else {
+                const tipoR = tipos[r.typeCode] || tipos[r.type];
+                const tipo = tipoR ? _(tipoR) : "";
+                d.innerHTML = nombreObjeto(r) + (tipo ? "<small>" + tipo + "</small>" : "");
+            }
             d.onclick = () => elegir(r);
             sug.appendChild(d);
         }
         sug.hidden = resultados.length === 0;
+    }
+    function elegirDelCatalogo(r) {
+        const c = { raDeg: r.ra * 15, decDeg: r.dec };
+        const delMotor = objetoCerca(c.raDeg, c.decDeg);
+        if (delMotor) { viewer.focusTarget(delMotor); viewer.select(delMotor); mostrarPanel(delMotor); }
+        else { viewer.setView({ center: { ...c, frame: "ICRS" } }); seleccionarPunto(c); }
+    }
+    let consultaCatalogo = 0, esperaCatalogo = null;
+    inp.addEventListener("input", () => {
+        const q = inp.value.trim();
+        resultados = [];
+        clearTimeout(esperaCatalogo);
+        const n = ++consultaCatalogo;
+        if (!viewer || q.length < 2) { sug.innerHTML = ""; sug.hidden = true; return; }
+        resultados = viewer.search(q).slice(0, 8);
+        pintarSugerencias();
+        esperaCatalogo = setTimeout(async () => {
+            try {
+                const datos = await (await fetch("/buscar-objetos?q=" + encodeURIComponent(q))).json();
+                if (n !== consultaCatalogo) return;
+                const deCatalogo = (datos.resultados || []).filter(x => Number.isFinite(x.ra) && Number.isFinite(x.dec))
+                    .filter(x => !resultados.some(r => { const c = coordsDe(r); return c && Math.hypot(((c.raDeg - x.ra * 15 + 540) % 360 - 180) * Math.cos(x.dec * Math.PI / 180), c.decDeg - x.dec) < 0.1; }))
+                    .map(x => ({ ...x, delCatalogo: true }));
+                // Los del catálogo propio primero si el motor no conoce el nombre (p. ej. «corazón»)
+                resultados = [...deCatalogo.slice(0, 6), ...resultados].slice(0, 10);
+                pintarSugerencias();
+            } catch (e) { /* sin servidor: se queda con lo del motor */ }
+        }, 250);
     });
     inp.addEventListener("keydown", e => { if (e.key === "Enter" && resultados[0]) { e.preventDefault(); elegir(resultados[0]); } if (e.key === "Escape") sug.hidden = true; });
     document.addEventListener("click", e => { if (!e.target.closest(".buscador")) sug.hidden = true; });
