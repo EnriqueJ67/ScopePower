@@ -146,7 +146,8 @@ class GrabadorMP4:
 class Grabacion:
     """
     Una grabación con uno o varios formatos, escrita desde un hilo propio.
-    encolar(frame) copia el fotograma y vuelve enseguida.
+    encolar(frame) copia el fotograma y vuelve enseguida; su hora es la de ese momento salvo que
+    se dé otra en `cuando` (un datetime: la de la cámara, o una fija en las pruebas).
     """
 
     def __init__(self, carpeta=CARPETA_VIDEOS, formatos=("ser",), ancho=512, alto=512, fps=15.0, bayer="MONO",
@@ -187,11 +188,11 @@ class Grabacion:
         self._hilo.start()
         log.info("Grabación de vídeo iniciada: %s (%s, %dx%d, %s)", self.nombre, ", ".join(self.rutas), ancho, alto, bayer)
 
-    def encolar(self, frame):
+    def encolar(self, frame, cuando=None):
         if not self.activa:
             return False
         try:
-            self._cola.put_nowait((np.array(frame, copy=True), datetime.now()))
+            self._cola.put_nowait((np.array(frame, copy=True), cuando or datetime.now()))
             return True
         except queue.Full:
             with self._lock:
