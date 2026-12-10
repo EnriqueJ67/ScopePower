@@ -492,14 +492,10 @@
         var activo = $("po-zoom").querySelector("button.activo");
         var exp = parseFloat($("po-exposicion").value);
         var cuerpo = { fotos: parseInt($("po-fotos").value) || 20, zoom: activo ? parseInt(activo.dataset.zoom) : 0, exposicion: exp > 0 ? exp : null,
-<<<<<<< HEAD
                        prioritario: $("po-prioritario").checked, giro: $("po-giro").value === "" ? null : parseFloat($("po-giro").value) };
-=======
-                       prioritario: $("po-prioritario").checked };
         var nombre = $("po-nombre-campo").value.trim();
         var o = porId(modalId);
         if (nombre && (!o || nombre !== o.nombre)) cuerpo.nombre = nombre;
->>>>>>> claude/project-thread-3gyzcw
         post("/plan/objetos/" + modalId, cuerpo).then(function (d) { if (!d.ok) error(d.error); else { cerrarObjeto(); Plan.cargar(); } });
     };
     Plan.estadoObjeto = function (estadoNuevo) {
