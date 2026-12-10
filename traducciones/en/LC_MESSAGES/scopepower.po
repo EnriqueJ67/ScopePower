@@ -1582,6 +1582,10 @@ msgstr "Switch between horizon (Alt/Az) and equatorial (RA/Dec)"
 msgid "Cambiar entre tema noche (rojo) y oscuro"
 msgstr "Switch between night (red) and dark theme"
 
+#: templates/apilado.html
+msgid "Cambiar la clave"
+msgstr "Change the key"
+
 #: templates/seguimiento.html
 msgid "Campo"
 msgstr "Field"
@@ -1956,6 +1960,10 @@ msgstr "Real sky"
 msgid "Cielo real guardado en el PC: {n} teselas ({mb} MB de {limite} MB)"
 msgstr "Real sky saved on the PC: {n} tiles ({mb} MB of {limite} MB)"
 
+#: templates/apilado.html
+msgid "Clave de la API (en Telescopius: tu perfil, API Key)"
+msgstr "API key (in Telescopius: your profile, API Key)"
+
 #: templates/configuracion.html
 msgid "Clave del endpoint (solo para un hosting propio con alta manual)"
 msgstr "Endpoint key (only for your own hosting with manual sign-up)"
@@ -2087,6 +2095,10 @@ msgstr "Checking StarNet2..."
 #: templates/home.html
 msgid "Comprobando el equipo..."
 msgstr "Checking the equipment..."
+
+#: static/js/plan.js
+msgid "Comprobando la clave…"
+msgstr "Checking the key…"
 
 #. js
 #: templates/configuracion.html
@@ -3090,6 +3102,10 @@ msgstr "Polar axis and pointing model, by plate solving"
 msgid "El 'perro antes de Can Mayor'. Brilla en invierno y es parte del triángulo invernal."
 msgstr "The 'dog before Canis Major'. It shines in winter and is part of the Winter Triangle."
 
+#: telescopius.py
+msgid "El CSV no tiene ningún objeto con coordenadas que se puedan leer"
+msgstr "The CSV has no object with readable coordinates"
+
 #: editor_dia.py fotometria_solar.py
 msgid "El FITS de esta foto no es un apilado en color"
 msgstr "This photo's FITS is not a colour stack"
@@ -3390,6 +3406,10 @@ msgstr "The computer shuts down in {s} s"
 #: templates/apagar.html
 msgid "El equipo se reinicia en {s} s"
 msgstr "The computer restarts in {s} s"
+
+#: telescopius.py
+msgid "El fichero está vacío"
+msgstr "The file is empty"
 
 #: guia.py
 msgid "El filtro solar no está confirmado: vuelve al primer paso"
@@ -4365,6 +4385,10 @@ msgstr "It is one of the four Mesopotamian royal stars, along with Aldebaran, An
 msgid "Es {foto}: así quedarán todas las fotos del vídeo."
 msgstr "This is {foto}: every photo in the video will look like this."
 
+#: ScopePower.py
+msgid "Esa clave no tiene la forma de una clave de la API de Telescopius"
+msgstr "That does not look like a Telescopius API key"
+
 #: luna_3d.py
 msgid "Esa foto no sirve para las estrellas: tiene que ser un apilado de noche de la galería."
 msgstr "That photo cannot be used for the stars: it must be a night stack from the gallery."
@@ -4372,6 +4396,14 @@ msgstr "That photo cannot be used for the stars: it must be a night stack from t
 #: luna_3d.py
 msgid "Esa foto no sirve para rellenar la sombra: tiene que ser de la Luna, con su crudo, y estar más iluminada."
 msgstr "That photo cannot be used to fill the shadow: it must be a photo of the Moon, with its raw image, and more illuminated."
+
+#: ScopePower.py
+msgid "Esa lista de Telescopius no tiene objetos con coordenadas"
+msgstr "That Telescopius list has no objects with coordinates"
+
+#: telescopius.py
+msgid "Esa lista ya no está en Telescopius"
+msgstr "That list is no longer in Telescopius"
 
 #: static/js/fotometria_solar.js
 msgid "Escala de placa {s}″/px, de la focal de Configuración (aproximada: un plate solving la afina)."
@@ -4868,6 +4900,10 @@ msgstr "The object name is missing"
 #: guia.py
 msgid "Falta elegir el objeto"
 msgstr "An object has not been chosen yet"
+
+#: telescopius.py
+msgid "Falta la clave de la API de Telescopius"
+msgstr "The Telescopius API key is missing"
 
 #: publicar.py
 msgid "Falta la dirección del hosting ([Publicar] url_base, con https://)."
@@ -5488,6 +5524,10 @@ msgstr "Turn + photo 3"
 msgid "Giro de la cámara"
 msgstr "Camera rotation"
 
+#: templates/apilado.html
+msgid "Giro de la cámara del encuadre planificado (p. ej. en Telescopius), en grados desde el norte hacia el este. Vacío: sin planificar"
+msgstr "Camera rotation of the planned framing (e.g. in Telescopius), in degrees from north towards east. Empty: not planned"
+
 #: mosaico.py
 msgid "Giro de la cámara medido en el centro: {g}°"
 msgstr "Camera rotation measured at the center: {g}°"
@@ -5499,6 +5539,10 @@ msgstr "Shot rotation"
 #: templates/apilado.html templates/editar_foto.html
 msgid "Giro del encuadre"
 msgstr "Framing rotation"
+
+#: templates/apilado.html
+msgid "Giro del encuadre (°)"
+msgstr "Framing rotation (°)"
 
 #: templates/_puesta_estacion.html
 msgid "Giro entre fotos (°)"
@@ -6757,6 +6801,10 @@ msgstr "Reading the shot..."
 msgid "Leyendo la posición de la montura"
 msgstr "Reading the mount position"
 
+#: static/js/plan.js
+msgid "Leyendo tus listas de Telescopius…"
+msgstr "Reading your Telescopius lists…"
+
 #: templates/galeria.html
 msgid "Limbo y diámetro"
 msgstr "Limb and diameter"
@@ -6764,6 +6812,18 @@ msgstr "Limb and diameter"
 #: enfoque.py
 msgid "Limbo {px} px"
 msgstr "Limb {px} px"
+
+#: telescopius.py
+msgid "Lista de Telescopius no válida"
+msgstr "Invalid Telescopius list"
+
+#: telescopius.py
+msgid "Lista sin nombre"
+msgstr "Unnamed list"
+
+#: templates/apilado.html
+msgid "Listas de Telescopius"
+msgstr "Telescopius lists"
 
 #. js
 #: guia.py templates/seguimiento.html
@@ -7763,6 +7823,10 @@ msgstr "Not enough disk space: about {necesario} GB is needed and {libre} GB is 
 msgid "No hay teselas apiladas"
 msgstr "There are no stacked tiles"
 
+#: telescopius.py
+msgid "No parece una lista exportada de Telescopius: faltan las columnas de ascensión recta y declinación"
+msgstr "This does not look like a list exported from Telescopius: the right ascension and declination columns are missing"
+
 #: consola_conexion.py
 msgid "No se abre el navegador. Puedes entrar cuando quieras en {url}"
 msgstr "The browser will not be opened. You can open {url} whenever you like"
@@ -8014,6 +8078,10 @@ msgstr "Couldn't check"
 msgid "No se pudo comprobar ASTAP: {e}"
 msgstr "Couldn't check ASTAP: {e}"
 
+#: telescopius.py
+msgid "No se pudo conectar con Telescopius: el PC necesita Internet"
+msgstr "Could not connect to Telescopius: the PC needs Internet"
+
 #: publicar.py
 msgid "No se pudo conectar con el hosting: {e}"
 msgstr "Could not connect to the hosting: {e}"
@@ -8126,6 +8194,10 @@ msgstr "Could not start listening: {error}"
 #: estrellas_aparte.py
 msgid "No se pudo lanzar {producto}: {e}"
 msgstr "Could not launch {producto}: {e}"
+
+#: static/js/plan.js
+msgid "No se pudo leer Telescopius"
+msgstr "Could not read Telescopius"
 
 #. js
 #: templates/configuracion.html
@@ -8298,6 +8370,10 @@ msgstr "No bright disk visible."
 #: disco.py
 msgid "No se ve ningún disco: la imagen es casi uniforme (¿nubes, tapa puesta, fuera de campo?)."
 msgstr "No disk visible: the image is almost uniform (clouds, lens cap on, out of the field?)."
+
+#: static/js/plan.js
+msgid "No tienes listas en Telescopius todavía"
+msgstr "You have no lists in Telescopius yet"
 
 #: templates/apilado.html
 msgid "Noche"
@@ -8476,8 +8552,9 @@ msgid "Objetivo: {objeto} · tolerancia {tolerancia}'"
 msgstr "Target: {objeto} · tolerance {tolerancia}'"
 
 #. js
-#: ScopePower.py guia.py templates/apilado.html templates/constelacion.html
-#: templates/galeria.html templates/goto.html templates/publico/index.html
+#: ScopePower.py guia.py telescopius.py templates/apilado.html
+#: templates/constelacion.html templates/galeria.html templates/goto.html
+#: templates/publico/index.html
 msgid "Objeto"
 msgstr "Object"
 
@@ -8505,6 +8582,10 @@ msgstr "Object of the last GoTo"
 #: static/js/mosaico.js
 msgid "Objeto o coordenadas del centro"
 msgstr "Object or coordinates of the center"
+
+#: telescopius.py
+msgid "Objeto {n}"
+msgstr "Object {n}"
 
 #: templates/planetario.html
 msgid "Objetos"
@@ -8839,6 +8920,10 @@ msgstr "Planetarium"
 #: templates/esta_noche.html
 msgid "Planetas y Luna"
 msgstr "Planets and Moon"
+
+#: templates/apilado.html
+msgid "Planifica en telescopius.com (objeto, encuadre y giro) y guárdalo en una lista; aquí la traes al plan de la noche. El PC necesita Internet. Sin Internet: exporta la lista como CSV en Telescopius y usa «Importar»."
+msgstr "Plan on telescopius.com (object, framing and rotation) and save it in a list; here you bring it into tonight's plan. The PC needs Internet. Without Internet: export the list as CSV in Telescopius and use “Import”."
 
 #: templates/platesolve.html
 msgid "Plate solve"
@@ -10827,6 +10912,22 @@ msgid_plural "Telescopio sincronizado. Se equivocaba {n} minutos de arco"
 msgstr[0] "Telescope synced. It was off by {n} arcminute"
 msgstr[1] "Telescope synced. It was off by {n} arcminutes"
 
+#: telescopius.py
+msgid "Telescopius dice que se ha pasado el límite de peticiones de la API: prueba dentro de un rato"
+msgstr "Telescopius says the API request limit has been exceeded: try again in a while"
+
+#: telescopius.py
+msgid "Telescopius no acepta la clave de la API: compruébala en tu perfil de Telescopius"
+msgstr "Telescopius does not accept the API key: check it in your Telescopius profile"
+
+#: telescopius.py
+msgid "Telescopius respondió algo que no se entiende"
+msgstr "Telescopius sent a reply that cannot be understood"
+
+#: telescopius.py
+msgid "Telescopius respondió con un error {codigo}"
+msgstr "Telescopius replied with error {codigo}"
+
 #: templates/publico/index.html templates/publico/planetario.html
 msgid "Tema"
 msgstr "Theme"
@@ -11168,9 +11269,21 @@ msgstr "Dark frames"
 msgid "Toque no válido"
 msgstr "Invalid tap"
 
+#: static/js/plan.js
+msgid "Traer al plan"
+msgstr "Bring into the plan"
+
+#: templates/apilado.html
+msgid "Traer al plan una lista de Telescopius con sus encuadres"
+msgstr "Bring a Telescopius list with its framings into the plan"
+
 #: templates/planetario.html templates/publico/planetario.html
 msgid "Transparencia de las fotos"
 msgstr "Photo transparency"
+
+#: static/js/plan.js
+msgid "Trayendo {lista}…"
+msgstr "Bringing {lista}…"
 
 #. js
 #: catalogo_offline.py
@@ -11271,8 +11384,8 @@ msgstr[0] "One object chosen for tonight"
 msgstr[1] "{n} objects chosen for tonight"
 
 #: templates/apilado.html
-msgid "Un plan exportado o un texto con un nombre por línea"
-msgstr "An exported plan or a text file with one name per line"
+msgid "Un plan exportado, un texto con un nombre por línea o una lista exportada de Telescopius (CSV)"
+msgstr "An exported plan, a text file with one name per line or a list exported from Telescopius (CSV)"
 
 #: templates/editar_foto.html
 msgid "Un preset guarda los ajustes de luz, color y detalle (no el encuadre ni lo de las estrellas separadas); se puede cargar también en la pantalla de Apilado."
@@ -11464,6 +11577,10 @@ msgstr "Venus"
 #: static/js/guia.js
 msgid "Ver"
 msgstr "View"
+
+#: templates/apilado.html
+msgid "Ver el encuadre en el planetario"
+msgstr "View the framing in the planetarium"
 
 #: templates/editar_foto.html
 msgid "Ver el fondo que se resta en vez de la foto"
@@ -12819,6 +12936,10 @@ msgstr "set {bits} bits"
 #: camara_nativa.py camara_qhy.py camara_toupcam.py camara_zwo.py
 msgid "fijar {nombre}"
 msgstr "set {nombre}"
+
+#: telescopius.py
+msgid "fila {n}"
+msgstr "row {n}"
 
 #. js
 #: ScopePower.py
@@ -14474,6 +14595,10 @@ msgid_plural "{n} apartadas, se sumarán después"
 msgstr[0] "{n} set aside, will be added later"
 msgstr[1] "{n} set aside, will be added later"
 
+#: static/js/plan.js
+msgid "{n} con su giro de encuadre"
+msgstr "{n} with their framing rotation"
+
 #. js
 #: templates/imagen.html
 msgid "{n} corrección"
@@ -14742,7 +14867,7 @@ msgstr[0] "{n} move"
 msgstr[1] "{n} moves"
 
 #. js
-#: templates/esta_noche.html
+#: static/js/plan.js templates/esta_noche.html
 msgid "{n} objeto"
 msgid_plural "{n} objetos"
 msgstr[0] "{n} object"

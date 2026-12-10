@@ -179,7 +179,8 @@
             chip = '<span class="chip">' + _("otra noche") + '</span>';
             motivo = p ? p.motivo : (o.motivo || "");
         }
-        var ajustes = fotos(o.fotos) + " · " + textoZoom(o.zoom) + (o.exposicion ? " · " + o.exposicion + " s" : "");
+        var ajustes = fotos(o.fotos) + " · " + textoZoom(o.zoom) + (o.exposicion ? " · " + o.exposicion + " s" : "") +
+            (o.giro !== null && o.giro !== undefined ? " · ↻ " + Math.round(o.giro) + "°" : "");
         if (o.resultado && o.resultado.parcial && o.estado !== "hecho") motivo = (motivo ? motivo + " · " : "") + ngettext("guardado parcial de {n} foto", "guardado parcial de {n} fotos", o.resultado.fotos);
         if (o.estado !== "hecho" && v.alt_ahora !== undefined && contexto !== "hechos") {
             if (v.visible_ahora) detalle.push(_("ahora a {alt}°", { alt: v.alt_ahora }) + (v.hasta ? " · " + _("hasta las {hora}", { hora: esc(v.hasta) }) : ""));
@@ -350,19 +351,83 @@
         lector.onload = function () {
             var texto = String(lector.result || "");
             var cuerpo;
-            try { var j = JSON.parse(texto); cuerpo = (j && typeof j === "object" && j.objetos) ? { plan: j } : { nombres: texto }; }
-            catch (e) { cuerpo = { nombres: texto }; }
+            // Lista exportada de Telescopius: CSV con «Right Ascension» en la cabecera
+            var cabecera = texto.replace(/^\ufeff/, "").split(/\r\n|\n|\r/)[0].toLowerCase();
+            if (cabecera.indexOf("right ascension") >= 0 && cabecera.indexOf("declination") >= 0) cuerpo = { telescopius_csv: texto };
+            else {
+                try { var j = JSON.parse(texto); cuerpo = (j && typeof j === "object" && j.objetos) ? { plan: j } : { nombres: texto }; }
+                catch (e) { cuerpo = { nombres: texto }; }
+            }
             post("/plan/importar", cuerpo).then(function (d) {
                 if (!d.ok) { error(d.error); return; }
-                var t = _("✅ Importados {n}", { n: d.anadidos }) + (d.duplicados ? " · " + _("{n} ya estaban", { n: d.duplicados }) : "");
-                if (d.no_encontrados && d.no_encontrados.length) t += " · " + _("no encontrados: {lista}", { lista: d.no_encontrados.join(", ") });
-                $("plan-error").textContent = t;
+                $("plan-error").textContent = textoImportados(d);
                 Plan.cargar();
             });
             input.value = "";
         };
         lector.readAsText(f);
     };
+    function textoImportados(d) {
+        var t = _("✅ Importados {n}", { n: d.anadidos }) + (d.duplicados ? " · " + _("{n} ya estaban", { n: d.duplicados }) : "");
+        if (d.con_giro) t += " · " + _("{n} con su giro de encuadre", { n: d.con_giro });
+        if (d.no_encontrados && d.no_encontrados.length) t += " · " + _("no encontrados: {lista}", { lista: d.no_encontrados.join(", ") });
+        return t;
+    }
+
+    // ——— Telescopius: listas por la API (telescopius.py) ———
+    function pintarTelescopius(d) {
+        var lista = $("tl-listas");
+        lista.innerHTML = "";
+        $("tl-clave-caja").hidden = !!d.clave;
+        $("tl-cambiar-clave").hidden = !d.clave;
+        if (!d.ok) { $("tl-estado").textContent = "⚠️ " + (d.error || _("No se pudo leer Telescopius")); return; }
+        if (!d.clave) { $("tl-estado").textContent = ""; return; }
+        $("tl-estado").textContent = d.listas.length ? "" : _("No tienes listas en Telescopius todavía");
+        d.listas.forEach(function (l) {
+            var li = document.createElement("li");
+            li.className = "plan-fila";
+            li.innerHTML = '<div class="plan-texto"><div class="plan-nombre">' + esc(l.nombre) + "</div>" +
+                (l.n !== null && l.n !== undefined ? '<div class="plan-detalle">' + esc(ngettext("{n} objeto", "{n} objetos", l.n)) + "</div>" : "") + "</div>";
+            var b = document.createElement("button");
+            b.type = "button";
+            b.className = "btn btn-sm btn-primary";
+            b.textContent = _("Traer al plan");
+            b.onclick = function (ev) {
+                ev.stopPropagation();
+                b.disabled = true;
+                $("tl-estado").textContent = _("Trayendo {lista}…", { lista: l.nombre });
+                post("/plan/telescopius/importar", { lista: l.id }).then(function (r) {
+                    b.disabled = false;
+                    if (!r.ok) { $("tl-estado").textContent = "⚠️ " + r.error; return; }
+                    $("tl-estado").textContent = textoImportados(r);
+                    $("plan-error").textContent = textoImportados(r);
+                    Plan.cargar();
+                }).catch(function (e) { b.disabled = false; $("tl-estado").textContent = "⚠️ " + e; });
+            };
+            li.appendChild(b);
+            lista.appendChild(li);
+        });
+    }
+    Plan.abrirTelescopius = function () {
+        $("modal-telescopius").classList.add("abierto");
+        $("tl-listas").innerHTML = "";
+        $("tl-estado").textContent = _("Leyendo tus listas de Telescopius…");
+        fetch("/plan/telescopius").then(function (r) { return r.json(); }).then(pintarTelescopius)
+            .catch(function (e) { $("tl-estado").textContent = "⚠️ " + e; });
+    };
+    Plan.cerrarTelescopius = function () { $("modal-telescopius").classList.remove("abierto"); };
+    Plan.guardarClaveTelescopius = function () {
+        var clave = $("tl-clave").value.trim();
+        if (!clave) return;
+        $("tl-estado").textContent = _("Comprobando la clave…");
+        post("/plan/telescopius/clave", { clave: clave }).then(function (d) { $("tl-clave").value = ""; pintarTelescopius(d); });
+    };
+    Plan.cambiarClaveTelescopius = function () {
+        $("tl-clave-caja").hidden = false;
+        $("tl-listas").innerHTML = "";
+        $("tl-clave").focus();
+    };
+
     Plan.vaciar = function () {
         if (!datos || !datos.objetos.length) return;
         if (!confirm(_("¿Vaciar el plan? Se borran los {n} objetos y sus resultados. Exporta antes si quieres conservarlo.", { n: datos.objetos.length }))) return;
@@ -402,6 +467,9 @@
         for (var i = 0; i < botones.length; i++) botones[i].classList.toggle("activo", parseInt(botones[i].dataset.zoom) === o.zoom);
         $("po-exposicion").value = o.exposicion || "";
         $("po-prioritario").checked = !!o.prioritario;
+        $("po-giro").value = o.giro !== null && o.giro !== undefined ? Math.round(o.giro) : "";
+        $("po-ver-encuadre").href = "/planetario?" + ["ra=" + o.ra_h, "dec=" + o.dec_deg, "nombre=" + encodeURIComponent(o.nombre)]
+            .concat(o.giro !== null && o.giro !== undefined ? ["giro=" + o.giro] : []).join("&");
         $("po-exposicion").placeholder = datos ? _("la de config ({s} s)", { s: datos.exposicion_config }) : _("la de config");
         $("po-btn-pendiente").hidden = !(o.estado === "hecho" || (o.resultado && o.resultado.parcial));
         $("po-btn-hecho").hidden = o.estado === "hecho" || o.estado === "en_curso";
@@ -422,7 +490,7 @@
         var activo = $("po-zoom").querySelector("button.activo");
         var exp = parseFloat($("po-exposicion").value);
         var cuerpo = { fotos: parseInt($("po-fotos").value) || 20, zoom: activo ? parseInt(activo.dataset.zoom) : 0, exposicion: exp > 0 ? exp : null,
-                       prioritario: $("po-prioritario").checked };
+                       prioritario: $("po-prioritario").checked, giro: $("po-giro").value === "" ? null : parseFloat($("po-giro").value) };
         post("/plan/objetos/" + modalId, cuerpo).then(function (d) { if (!d.ok) error(d.error); else { cerrarObjeto(); Plan.cargar(); } });
     };
     Plan.estadoObjeto = function (estadoNuevo) {

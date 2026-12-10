@@ -109,6 +109,7 @@ import vigilante_seguimiento
 import plan_sesion
 import mosaico
 import teselas_dss
+import telescopius
 import guia
 import actualizar
 
@@ -7900,7 +7901,7 @@ def plan_anadir():
 def plan_editar(id_):
     datos = request.get_json(silent=True) or {}
     try:
-        o = plan_sesion.editar(id_, **{k: datos[k] for k in ("fotos", "zoom", "exposicion", "nombre", "prioritario") if k in datos})
+        o = plan_sesion.editar(id_, **{k: datos[k] for k in ("fotos", "zoom", "exposicion", "nombre", "prioritario", "giro") if k in datos})
     except (TypeError, ValueError) as e:
         return jsonify({"ok": False, "error": _("Datos no válidos: {e}", e=e)}), 400
     if o is None:
@@ -7964,8 +7965,17 @@ def plan_messier():
 
 @app.route('/plan/importar', methods=['POST'])
 def plan_importar():
-    """{"plan": {...exportado por ScopePower...}} o {"nombres": "M31\\nM42\\n..."} (un nombre por línea)."""
+    """
+    {"plan": {...exportado por ScopePower...}}, {"nombres": "M31\\nM42\\n..."} (un nombre por línea)
+    o {"telescopius_csv": "..."} (una lista exportada de Telescopius, con su encuadre).
+    """
     datos = request.get_json(silent=True) or {}
+    if datos.get("telescopius_csv"):
+        try:
+            objetos, malas = telescopius.leer_csv(str(datos["telescopius_csv"]))
+        except telescopius.ErrorTelescopius as e:
+            return jsonify({"ok": False, "error": str(e)}), 400
+        return jsonify(_importar_telescopius(objetos, malas))
     if isinstance(datos.get("plan"), dict):
         r = plan_sesion.importar(datos["plan"], _resolver_nombre_plan)
     elif datos.get("nombres"):
@@ -7973,6 +7983,48 @@ def plan_importar():
     else:
         return jsonify({"ok": False, "error": _("No hay nada que importar: un plan de ScopePower o una lista de nombres")}), 400
     return jsonify({"ok": True, **r, "total": plan_sesion.resumen()["total"]})
+
+
+def _importar_telescopius(objetos, malas):
+    r = plan_sesion.importar({"objetos": objetos}, _resolver_nombre_plan)
+    r["no_encontrados"] = list(r.get("no_encontrados") or []) + list(malas)
+    return {"ok": True, **r, "con_giro": sum(1 for o in objetos if o.get("giro") is not None),
+            "total": plan_sesion.resumen()["total"]}
+
+
+@app.route('/plan/telescopius')
+def plan_telescopius():
+    """Listas de Telescopius del usuario (API, con la clave de secretos.ini)."""
+    clave = secretos.obtener("telescopius_clave")
+    if not clave:
+        return jsonify({"ok": True, "clave": False, "listas": []})
+    try:
+        return jsonify({"ok": True, "clave": True, "listas": telescopius.listas(clave)})
+    except telescopius.ErrorTelescopius as e:
+        return jsonify({"ok": False, "clave": True, "error": str(e)})
+
+
+@app.route('/plan/telescopius/clave', methods=['POST'])
+def plan_telescopius_clave():
+    """Guarda (o borra, con "") la clave de la API de Telescopius en secretos.ini."""
+    clave = str((request.get_json(silent=True) or {}).get("clave") or "").strip()
+    if clave and not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", clave):
+        return jsonify({"ok": False, "error": _("Esa clave no tiene la forma de una clave de la API de Telescopius")}), 400
+    secretos.guardar("telescopius_clave", clave)
+    return plan_telescopius()
+
+
+@app.route('/plan/telescopius/importar', methods=['POST'])
+def plan_telescopius_importar():
+    """Trae al plan los objetos de una lista de Telescopius: {"lista": id}."""
+    id_lista = str((request.get_json(silent=True) or {}).get("lista") or "")
+    try:
+        objetos, malas = telescopius.objetos_lista(secretos.obtener("telescopius_clave"), id_lista)
+    except telescopius.ErrorTelescopius as e:
+        return jsonify({"ok": False, "error": str(e)})
+    if not objetos:
+        return jsonify({"ok": False, "error": _("Esa lista de Telescopius no tiene objetos con coordenadas")})
+    return jsonify(_importar_telescopius(objetos, malas))
 
 
 @app.route('/plan/exportar')

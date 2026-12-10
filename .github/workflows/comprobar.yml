@@ -60,6 +60,11 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python herramientas/probar_teselas_dss.py
 
+      - name: Prueba de la importación de Telescopius (CSV exportado y API simulada, sin red)
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python herramientas/probar_telescopius.py
+
       - name: Prueba del espejo de SIMBAD (cambio a Harvard si el CDS falla, sin red)
         env:
           PYTHONIOENCODING: utf-8

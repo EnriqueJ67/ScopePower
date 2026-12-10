@@ -1443,6 +1443,30 @@
         try { await fetch("/mosaico/detener", { method: "POST" }); } catch (e) {}
         refrescarEstadoMosaico();
     };
+    {
+        // Abierto desde el plan de la noche («📐» de un objeto): centrar el mapa en su encuadre
+        // y, si se planificó con giro (p. ej. en Telescopius), poner ese giro al rectángulo
+        const q = new URLSearchParams(location.search);
+        const ra = parseFloat(q.get("ra")), dec = parseFloat(q.get("dec")), giro = parseFloat(q.get("giro"));
+        if (Number.isFinite(ra) && Number.isFinite(dec)) {
+            const esperar = setInterval(() => {
+                if (!viewer || !cfg) return;
+                clearInterval(esperar);
+                if (Number.isFinite(giro)) {
+                    giroManual = Math.round(((giro + 180) % 360 + 360) % 360 - 180);
+                    try { localStorage.setItem("planetario.giro", String(giroManual)); } catch (e) {}
+                    ponerEncuadre();
+                }
+                const c = { raDeg: ra * 15, decDeg: dec };
+                const campo = campoCamara();
+                viewer.setView({ center: { ...c, frame: "ICRS" }, fovDeg: campo ? Math.max(1, Math.hypot(campo.anchoDeg, campo.altoDeg) * 2.2) : 6 });
+                // Si hay un objeto del catálogo justo ahí se selecciona (con su contorno y si cabe); si no, el punto
+                const nombre = q.get("nombre") || "";
+                const cerca = nombre ? viewer.search(nombre).find(o => coordsDe(o) && Math.hypot((coordsDe(o).raDeg - c.raDeg) * Math.cos(dec * Math.PI / 180), coordsDe(o).decDeg - dec) < 0.5) : null;
+                if (cerca) viewer.select(cerca); else seleccionarPunto(c);
+            }, 300);
+        }
+    }
     if (new URLSearchParams(location.search).get("mosaico")) {
         // Abierto desde el panel Mosaico de Apilado: enseñar la rejilla en cuanto el cielo esté listo
         const esperar = setInterval(() => { if (viewer) { clearInterval(esperar); mosaicoAtlas.abrir(true); } }, 300);

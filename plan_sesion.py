@@ -111,6 +111,8 @@ def _normalizar_objeto(o):
         "zoom": int(o.get("zoom") or 0) if int(o.get("zoom") or 0) in ZOOMS else 0,
         "exposicion": (float(o["exposicion"]) if o.get("exposicion") not in (None, "", 0) else None),
         "prioritario": bool(o.get("prioritario", False)),
+        # Giro del encuadre planificado (p. ej. en Telescopius), en grados; None = sin planificar
+        "giro": _giro(o.get("giro")),
         "estado": o.get("estado") if o.get("estado") in ESTADOS else "pendiente",
         "intentos": int(o.get("intentos") or 0),
         "motivo": str(o.get("motivo") or ""),
@@ -119,6 +121,13 @@ def _normalizar_objeto(o):
     if n["estado"] == "en_curso":          # la app se cerró a medias
         n["estado"] = "pendiente"
     return n
+
+
+def _giro(valor):
+    try:
+        return round(float(valor) % 360, 1) if valor not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
 
 
 def _validar_ajustes(a):
@@ -198,19 +207,24 @@ def _buscar(plan, id_):
 
 
 def anadir(nombre, ra_h, dec_deg, tipo="", dinamico=None, fotos=None, zoom=None, exposicion=None,
-           estado="pendiente", resultado=None, prioritario=False):
-    """Añade un objeto. Devuelve (objeto, duplicado): si ya había uno con ese nombre no se repite."""
+           estado="pendiente", resultado=None, prioritario=False, giro=None):
+    """
+    Añade un objeto. Devuelve (objeto, duplicado): si ya había uno con ese nombre no se repite
+    (pero si llega con giro y el que había no lo tenía, se le pone).
+    """
     def fn(plan):
         clave = normalizar_clave(nombre)
         for o in plan["objetos"]:
             if normalizar_clave(o["nombre"]) == clave:
+                if o.get("giro") is None and _giro(giro) is not None:
+                    o["giro"] = _giro(giro)
                 return o, True
         a = plan["ajustes"]
         o = _normalizar_objeto({
             "id": _nuevo_id(), "nombre": nombre, "ra_h": ra_h, "dec_deg": dec_deg, "tipo": tipo,
             "dinamico": dinamico, "fotos": fotos if fotos else a["fotos_por_defecto"], "prioritario": prioritario,
             "zoom": zoom if zoom is not None else a["zoom_por_defecto"], "exposicion": exposicion,
-            "estado": estado if estado in ESTADOS else "pendiente", "resultado": resultado,
+            "estado": estado if estado in ESTADOS else "pendiente", "resultado": resultado, "giro": giro,
         })
         plan["objetos"].append(o)
         return o, False
@@ -233,6 +247,8 @@ def editar(id_, **campos):
             o["exposicion"] = float(e) if e not in (None, "", 0, "0") else None
         if "prioritario" in campos:
             o["prioritario"] = bool(campos["prioritario"])
+        if "giro" in campos:
+            o["giro"] = _giro(campos["giro"])
         if "nombre" in campos and str(campos["nombre"]).strip():
             o["nombre"] = " ".join(str(campos["nombre"]).split())[:60]
         return o
@@ -402,7 +418,7 @@ def importar(datos, resolver_nombre):
             continue
         o, dup = anadir(ficha["nombre"], ficha["ra_h"], ficha["dec_deg"], ficha.get("tipo", ""),
                         ficha.get("dinamico"), fotos=e.get("fotos"), zoom=e.get("zoom"), prioritario=bool(e.get("prioritario")),
-                        exposicion=e.get("exposicion"),
+                        exposicion=e.get("exposicion"), giro=e.get("giro"),
                         estado=e.get("estado", "pendiente"), resultado=e.get("resultado"))
         if dup:
             duplicados += 1
