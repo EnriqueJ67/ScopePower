@@ -108,6 +108,7 @@ import aparcado
 import vigilante_seguimiento
 import plan_sesion
 import mosaico
+import teselas_dss
 import guia
 import actualizar
 
@@ -812,6 +813,9 @@ def verificar_autenticacion():
     rutas_publicas = {
         '/login', '/logout', '/static/',
         '/bienvenida',   # alta del primer usuario; solo responde mientras no haya ninguno
+        # Teselas del «Cielo real» del planetario: el motor las pide sin cookies (credentials: "omit")
+        # y son imágenes públicas del DSS; la ruta solo admite teselas HiPS válidas
+        '/planetario/dss/',
     }
 
     # Primera petición desde otro dispositivo: ya no hace falta anunciar la IP
@@ -2638,6 +2642,10 @@ def buscar_objetos():
             if not rx:
                 break
             principal = any(rx.search(cuerpos_menores._normalizar(x)) for x in (o["id"], o["nombre"]) if x)
+            if not principal:
+                # El nombre en el otro idioma («Heart Nebula» con la app en español, y al revés)
+                principal = any(rx.search(cuerpos_menores._normalizar(x))
+                                for x in [o.get("nombre_es", "")] + catalogo_offline.nombres(o["id"]) if x)
             por_alt = (not principal) and bool(o["nombre_alt"]) and bool(rx.search(cuerpos_menores._normalizar(o["nombre_alt"])))
             if principal or por_alt:
                 # Si encaja por el nombre alternativo (p. ej. "NGC 6531" de M21), mostrarlo para que se entienda
@@ -2711,6 +2719,24 @@ _geometria_camara = {}
 _montura_sin_respuesta = {"hasta": 0.0, "error": ""}
 
 
+_campo_cache = {"hasta": 0.0, "focal": None, "campo": None}
+
+
+def _campo_planetario():
+    """mosaico.campo_camara() para el rectángulo del planetario, como mucho una vez por minuto (lee cabeceras FITS)."""
+    focal = _dispositivos()["focal"]
+    if time.time() < _campo_cache["hasta"] and _campo_cache["focal"] == focal:
+        return _campo_cache["campo"]
+    try:
+        c = mosaico.campo_camara(focal)
+        campo = {"ancho_deg": c["ancho_deg"], "alto_deg": c["alto_deg"], "origen": c.get("origen", "")}
+    except Exception as e:
+        log.debug("Campo de la cámara para el planetario no disponible: %s", e)
+        campo = None
+    _campo_cache.update({"hasta": time.time() + 60, "focal": focal, "campo": campo})
+    return campo
+
+
 @app.route('/planetario/estado')
 def planetario_estado():
     """
@@ -2749,6 +2775,8 @@ def planetario_estado():
         "altura_minima": float(ALTURA_MINIMA),
         "focal_mm": _dispositivos()["focal"],   # la de ahora, no la del arranque
         "camara": dict(_geometria_camara),
+        # Sin cámara conectada, el campo de la última foto o resolución (para planificar en casa)
+        "campo": _campo_planetario(),
         "montura": montura_info,
         "ultimo_goto": ({"objeto": ULTIMO_GOTO.get("objeto", ""), "ra_h": ULTIMO_GOTO.get("ra"),
                          "dec_deg": ULTIMO_GOTO.get("dec")} if ULTIMO_GOTO else None),
@@ -7005,6 +7033,43 @@ def planetario_fotos():
         return jsonify({"ok": False, "error": str(e)}), 500
 
 
+@app.route("/planetario/dss/<path:ruta>")
+def planetario_dss(ruta):
+    """Tesela del «Cielo real» (DSS2 color): la guardada en datos/dss/ o, si hay red, descargada y guardada."""
+    datos = teselas_dss.obtener(ruta)
+    if datos is None:
+        return "", 404
+    respuesta = Response(datos, mimetype="image/jpeg")
+    respuesta.headers["Cache-Control"] = "public, max-age=2592000"
+    return respuesta
+
+
+@app.route("/planetario/giro")
+def planetario_giro():
+    """
+    Giro previsto de la cámara apuntando a ?ra_h&dec_deg ahora, con la misma previsión que el
+    mosaico (mosaico.wcs_previsto: orientación respecto a los ejes si está calibrada; si no, el
+    último plate solving; si no, norte arriba). Así el rectángulo del planetario y la rejilla
+    del mosaico salen con el mismo giro.
+    """
+    try:
+        ra_h, dec = float(request.args["ra_h"]), float(request.args["dec_deg"])
+        campo = mosaico.campo_camara()
+        wcs, origen = mosaico.wcs_previsto(ra_h, dec, campo, (LATITUD_OBSERVATORIO, LONGITUD_OBSERVATORIO, ALTITUD_OBSERVATORIO))
+        return jsonify({"ok": True, "grados": round(mosaico.angulo_de(mosaico.cd_de(wcs)), 1), "origen": origen})
+    except (KeyError, ValueError) as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    except Exception as e:
+        log.warning("Giro previsto para el planetario no disponible: %s", e)
+        return jsonify({"ok": False, "error": str(e)})
+
+
+@app.route("/planetario/dss-estado")
+def planetario_dss_estado():
+    """Cuánto ocupa la caché del «Cielo real» y si hay red con el DSS."""
+    return jsonify(teselas_dss.estado())
+
+
 @app.route("/planetario/foto/<nombre>")
 def planetario_foto(nombre):
     """La foto de la galería reducida para pintarla en el planetario (se hace la primera vez)."""
@@ -8082,7 +8147,7 @@ def _centro_mosaico(datos):
     return {"nombre": "Mosaico", "ra_h": pos[0], "dec_deg": pos[1], "tipo": "", "fuente": N_("posición de la montura")}
 
 
-def _previsualizar_mosaico(centro, filas, columnas, solape_pct, fotos=None):
+def _previsualizar_mosaico(centro, filas, columnas, solape_pct, fotos=None, giro_manual=None):
     """
     Teselas previstas para dibujarlas en el planetario y en el panel: centros y esquinas en grados
     con el giro de la cámara que tendrá cada una a su hora (altacimutal), el solape real entre
@@ -8093,7 +8158,13 @@ def _previsualizar_mosaico(centro, filas, columnas, solape_pct, fotos=None):
     t = mosaico.trabajo_mosaico
     wcs_base, origen = None, ""
     wcs_ultimo = getattr(t, "_ultimo_wcs", None) if t.en_curso else None
-    if wcs_ultimo is not None:
+    if giro_manual is not None and not t.en_curso:
+        # Giro puesto a mano en el panel Encuadre del planetario (planificar): la rejilla lo sigue
+        wcs_base = mosaico.wcs_tangente(centro["ra_h"] * 15.0, centro["dec_deg"],
+                                        mosaico.cd_desde_angulo(campo["escala_arcsec"] / 3600.0, giro_manual),
+                                        campo["ancho_px"], campo["alto_px"])
+        origen = _("giro puesto a mano en Encuadre")
+    elif wcs_ultimo is not None:
         wcs_base = mosaico.wcs_tangente(centro["ra_h"] * 15.0, centro["dec_deg"], mosaico.cd_de(wcs_ultimo), campo["ancho_px"], campo["alto_px"])
         origen = _("WCS de la tesela anterior")
     try:
@@ -8102,7 +8173,9 @@ def _previsualizar_mosaico(centro, filas, columnas, solape_pct, fotos=None):
         exposicion = 20.0
     spf = plan_sesion.tiempo_por_foto(exposicion, (plan_sesion.leer() or {}).get("medido"))
     r = mosaico.prever_rejilla(centro["ra_h"], centro["dec_deg"], campo, filas, columnas, solape_pct,
-                               fotos or conf["fotos_por_tesela"], (LATITUD_OBSERVATORIO, LONGITUD_OBSERVATORIO, ALTITUD_OBSERVATORIO),
+                               fotos or conf["fotos_por_tesela"],
+                               # Con giro a mano no se prevé cómo gira cada tesela: todas van con ese giro
+                               None if giro_manual is not None and not t.en_curso else (LATITUD_OBSERVATORIO, LONGITUD_OBSERVATORIO, ALTITUD_OBSERVATORIO),
                                wcs_base=wcs_base, origen_base=origen, segundos_por_foto=spf, exposicion_s=exposicion,
                                centrar=conf["centrar"])
     if not r["origen_angulo"]:
@@ -8158,7 +8231,11 @@ def mosaico_previsualizar():
             fotos = max(1, int(datos.get("fotos_por_tesela"))) if datos.get("fotos_por_tesela") else None
         except (TypeError, ValueError):
             fotos = None
-        r = _previsualizar_mosaico(centro, filas, columnas, solape, fotos)
+        try:
+            giro_manual = float(datos["giro_manual"]) if datos.get("giro_manual") is not None else None
+        except (TypeError, ValueError):
+            giro_manual = None
+        r = _previsualizar_mosaico(centro, filas, columnas, solape, fotos, giro_manual)
     except ValueError as e:
         return jsonify({"ok": False, "error": str(e)}), 400
     except Exception as e:

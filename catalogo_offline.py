@@ -313,6 +313,16 @@ def buscar(nombre):
     }
 
 
+def nombres(id_objeto):
+    """Todos los nombres comunes del objeto (catálogo general, español e inglés), para buscar
+    en los dos idiomas: «Heart Nebula» encuentra la Nebulosa del Corazón con la app en español."""
+    _cargar()
+    ficha = next((_indice[k] for k in _variantes(id_objeto) if k in _indice), None)
+    if ficha is None:
+        return []
+    return [n for n in (ficha["name"], ficha["name_es"], ficha.get("name_en", "")) if n]
+
+
 def _nombre_visible(ficha):
     """Nombre para enseñar: el del catálogo propio en el idioma de la app, o el del catálogo general."""
     if idioma.idioma_actual() != "es":
