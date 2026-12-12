@@ -478,7 +478,7 @@ def crear_acceso_navegador(puerto, carpeta_app, escritorio=None):
     if not escritorio or not os.path.exists(os.path.join(escritorio, NOMBRE_ACCESO_LNK)):
         return None
     ruta = os.path.join(escritorio, _("ScopePower en el navegador") + ".url")
-    icono = os.path.join(carpeta_app, "scopepower.ico")
+    icono = os.path.join(carpeta_app, "static", "scopepower.ico")
     try:
         with open(ruta, "w", encoding="utf-8") as f:
             f.write(f"[InternetShortcut]\nURL=http://127.0.0.1:{puerto}/\n")

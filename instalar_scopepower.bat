@@ -137,7 +137,7 @@ if not exist "%RAIZ%\config.ini" (
     echo [AVISO] config.ini creado a partir de config.example.ini: al entrar en la web se abrira el asistente de configuracion.
 )
 for %%D in (capturas calibraciones logs static\fotos) do if not exist "%RAIZ%\%%D" mkdir "%RAIZ%\%%D"
-powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\ScopePower.lnk'); $s.TargetPath='%RAIZ%\lanzar_scopepower.bat'; $s.WorkingDirectory='%RAIZ%'; $s.IconLocation='%RAIZ%\scopepower.ico'; $s.Description='Arrancar ScopePower'; $s.Save()"
+powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\ScopePower.lnk'); $s.TargetPath='%RAIZ%\lanzar_scopepower.bat'; $s.WorkingDirectory='%RAIZ%'; $s.IconLocation='%RAIZ%\static\scopepower.ico'; $s.Description='Arrancar ScopePower'; $s.Save()"
 echo [OK] Acceso directo 'ScopePower' creado en el escritorio.
 
 REM ---- 6) ASTAP y su catalogo de estrellas ----
