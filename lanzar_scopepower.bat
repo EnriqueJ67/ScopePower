@@ -21,6 +21,17 @@ REM  lanzar_scopepower.bat /test  -> solo muestra que Python usaria y sale
 REM ============================================================================
 
 cd /d "%~dp0"
+REM Este bat tiene que estar en la carpeta de ScopePower: si se copia a otro sitio (por
+REM ejemplo, al Escritorio), "%~dp0" deja de ser esa carpeta y Python no encuentra
+REM ScopePower.py. Para arrancar desde otro sitio, usa un acceso directo a este bat.
+if not exist "ScopePower.py" (
+    echo Este lanzador no esta en la carpeta de ScopePower: "%~dp0"
+    echo No lo copies a otro sitio. Crea un acceso directo a lanzar_scopepower.bat
+    echo de la carpeta de ScopePower, o vuelve a ejecutar instalar_scopepower.bat
+    echo para que cree el acceso directo del escritorio.
+    pause
+    exit /b 1
+)
 set "PYTHONIOENCODING=utf-8"
 REM PY es solo el ejecutable y PY_ARGS sus opciones: PY siempre se usa entre comillas,
 REM porque la ruta lleva el nombre del usuario de Windows y puede tener espacios
