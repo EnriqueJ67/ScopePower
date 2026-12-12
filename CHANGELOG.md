@@ -3,6 +3,46 @@
 Formato: una entrada por versión, con lo nuevo, lo cambiado y lo arreglado. Las fechas son del
 día de la release. El número de versión vive en `version.py`.
 
+## 1.13.0 · 2026-12-12
+
+El planetario dice si un objeto cabe en el campo y enseña el cielo real, y el plan de la noche admite
+varios planes, mosaicos y las listas de Telescopius.
+
+- Nuevo: en el planetario, la ficha del objeto (y la de «Esta noche») da su tamaño y si cabe con el giro
+  de la cámara («ocupa el 58 % del campo»), si cabría girándola o qué mosaico pide, con un botón que abre
+  el mosaico ya montado sobre él. El objeto elegido y los cúmulos llevan su contorno a tamaño real.
+- Nuevo: panel 📐 Encuadre en el planetario, con el campo de la cámara (sin cámara conectada, el de la
+  última foto, para planificar en casa) y un regulador para girar el rectángulo a mano. El rectángulo y la
+  rejilla del mosaico usan ya el mismo giro.
+- Nuevo: interruptor «Cielo real» con las fotos DSS en color de fondo. Pasan por el PC y se guardan en
+  `datos/dss`; «Guardar el cielo del plan para el campo» las descarga en casa para verlas en el campo sin
+  Internet. Tope en `[Planetario] dss_cache_mb` (2000 MB por defecto).
+- Nuevo: gráfica de la altura del objeto durante la noche, con el día, los crepúsculos, la altura mínima y
+  la marca de ahora: en el panel del planetario, en cada tarjeta de «Esta noche» y, en pequeño y con su
+  franja resaltada, en cada objeto del plan.
+- Nuevo: el buscador del planetario encuentra por nombre común, sin tildes y en los dos idiomas
+  («corazon», «Heart Nebula»).
+- Nuevo: listas de Telescopius en el plan de la noche, con el centro y el giro del encuadre. «Importar»
+  acepta el CSV que exporta Telescopius (sin clave ni Internet), y el botón 🔭 Telescopius trae una lista
+  por la API con tu clave, que se guarda en `secretos.ini` (`telescopius_clave`). El botón 📐 de la ficha
+  abre el planetario con ese encuadre y ese giro.
+- Nuevo: varios planes con nombre. En Apilado un desplegable elige cuál lanzar, y se pueden crear,
+  renombrar y borrar. «Añadir al plan» pregunta a qué plan va cuando hay más de uno.
+- Nuevo: un objeto del plan puede ser un mosaico. El panel Mosaico del planetario tiene su «Añadir al
+  plan», y cuando le toca el plan hace el mosaico entero (GoTo y centrado de cada tesela, apilado,
+  combinación y galería).
+- Nuevo: «Añadir al plan» desde el planetario, también para un campo elegido a dedo, con nombre propio. En
+  el plan se puede renombrar cualquier entrada y activar o desactivar objetos sin borrarlos.
+- Nuevo: en el panel Mosaico del planetario, deslizador «Relleno de las teselas» para ver lo que hay
+  detrás e interruptor «📌 Fijar el mosaico aquí» para mover el mapa sin que cambie el encuadre. Si el
+  panel no cabe en la pantalla, se desplaza por dentro.
+- Cambiado: la baldosa «Esta noche» del menú funciona sin el equipo conectado.
+- Arreglado: la galería pública se puede publicar desde dos equipos (el del campo y el de casa) sin que uno
+  borre las fotos del otro; hace falta esta versión en los dos. El «Enlace público» ya no da 404 mientras
+  la foto se está subiendo.
+- Arreglado: una foto retocada en el editor sale en el planetario y en el cielo de la galería pública con
+  sus ajustes y sin la firma, en vez de revelada de nuevo desde el FITS con los ajustes por defecto.
+
 ## 1.12.0 · 2026-12-08
 
 El editor de fotos aprovecha la pantalla grande y deja acercarse a la foto, y la ubicación del móvil
