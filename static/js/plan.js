@@ -17,8 +17,64 @@
         });
     }
 
-    // objeto: {nombre, ra (horas), dec (grados), tipo}; ra/dec opcionales (el servidor resuelve el nombre)
+    // objeto: {nombre, ra (horas), dec (grados), tipo}; ra/dec opcionales (el servidor resuelve el nombre).
+    // Con varios planes guardados, un menú junto al botón pregunta a cuál va (el activo, el primero).
     window.anadirAlPlan = function (objeto, boton) {
+        if (!boton) return enviarAlPlan(objeto, null, null);
+        return fetch("/plan/planes").then(function (r) { return r.json(); }).then(function (d) {
+            var opciones = (d.planes || []).map(function (p) { return { nombre: p.nombre, activo: p.activo, total: p.total }; });
+            if (!d.activo) opciones.unshift({ nombre: "", activo: true, etiqueta: _("Plan sin nombre") });
+            if (opciones.length <= 1) return enviarAlPlan(objeto, boton, null);
+            return elegirPlanDestino(boton, opciones).then(function (o) {
+                if (!o) return { ok: false, cancelado: true };
+                return enviarAlPlan(objeto, boton, o.activo ? null : o.nombre);
+            });
+        }).catch(function () { return enviarAlPlan(objeto, boton, null); });
+    };
+
+    function elegirPlanDestino(boton, opciones) {
+        return new Promise(function (resolver) {
+            var viejo = document.getElementById("menu-planes");
+            if (viejo) viejo.remove();
+            var menu = document.createElement("div");
+            menu.id = "menu-planes";
+            menu.className = "menu-planes";
+            menu.setAttribute("role", "menu");
+            var titulo = document.createElement("div");
+            titulo.className = "menu-planes-titulo";
+            titulo.textContent = _("¿A qué plan?");
+            menu.appendChild(titulo);
+            var cerrar = function (valor) {
+                menu.remove();
+                document.removeEventListener("click", fuera, true);
+                document.removeEventListener("keydown", tecla, true);
+                resolver(valor);
+            };
+            opciones.forEach(function (o) {
+                var b = document.createElement("button");
+                b.type = "button";
+                b.setAttribute("role", "menuitem");
+                b.textContent = (o.etiqueta || o.nombre) + (o.total !== undefined ? " · " + o.total : "") + (o.activo ? " · " + _("el de ahora") : "");
+                if (o.activo) b.className = "activo";
+                b.onclick = function (ev) { ev.stopPropagation(); cerrar(o); };
+                menu.appendChild(b);
+            });
+            var fuera = function (ev) { if (!menu.contains(ev.target)) { ev.stopPropagation(); ev.preventDefault(); cerrar(null); } };
+            var tecla = function (ev) { if (ev.key === "Escape") cerrar(null); };
+            document.body.appendChild(menu);
+            var r = boton.getBoundingClientRect(), ancho = menu.offsetWidth, alto = menu.offsetHeight;
+            var x = Math.max(8, Math.min(window.innerWidth - ancho - 8, r.left));
+            var y = r.bottom + 6 + alto > window.innerHeight ? Math.max(8, r.top - alto - 6) : r.bottom + 6;
+            menu.style.left = x + "px";
+            menu.style.top = y + "px";
+            setTimeout(function () {
+                document.addEventListener("click", fuera, true);
+                document.addEventListener("keydown", tecla, true);
+            }, 0);
+        });
+    }
+
+    function enviarAlPlan(objeto, boton, nombrePlan) {
         var texto = boton ? boton.innerHTML : "";
         if (boton) { boton.disabled = true; }
         var cuerpo = { nombre: objeto.nombre };
@@ -27,10 +83,15 @@
         }
         if (objeto.tipo) cuerpo.tipo = objeto.tipo;
         if (objeto.giro !== undefined && objeto.giro !== null) cuerpo.giro = objeto.giro;
+        if (objeto.fotos) cuerpo.fotos = objeto.fotos;
+        if (objeto.mosaico) cuerpo.mosaico = objeto.mosaico;
+        if (nombrePlan) cuerpo.plan = nombrePlan;
         return post("/plan/objetos", cuerpo).then(function (d) {
             if (boton) {
                 boton.disabled = false;
-                if (d.ok) boton.innerHTML = d.duplicado ? _("Ya estaba en el plan") : _("✅ Añadido al plan ({n})", { n: d.total });
+                if (d.ok && d.duplicado === "actualizado") boton.innerHTML = d.plan ? _("✅ Cambiado en «{plan}»", { plan: d.plan }) : _("✅ Cambiado en el plan");
+                else if (d.ok && d.plan) boton.innerHTML = d.duplicado ? _("Ya estaba en «{plan}»", { plan: d.plan }) : _("✅ Añadido a «{plan}» ({n})", { plan: d.plan, n: d.total });
+                else if (d.ok) boton.innerHTML = d.duplicado ? _("Ya estaba en el plan") : _("✅ Añadido al plan ({n})", { n: d.total });
                 else boton.innerHTML = "⚠️ " + (d.error || _("No se pudo añadir"));
                 setTimeout(function () { boton.innerHTML = texto; }, 2500);
             }
@@ -39,7 +100,7 @@
             if (boton) { boton.disabled = false; boton.innerHTML = _("⚠️ Sin conexión"); setTimeout(function () { boton.innerHTML = texto; }, 2500); }
             return { ok: false, error: String(e) };
         });
-    };
+    }
 
     if (!document.getElementById("panel-plan")) return;
 
@@ -56,7 +117,7 @@
     var iconos = { "Galaxia": "🌌", "Nebulosa": "☁️", "Nebulosa planetaria": "💍", "Cúmulo abierto": "✨", "Cúmulo globular": "🔮",
                    "Resto de supernova": "💥", "Planeta": "🪐", "Luna": "🌙", "Nebulosa oscura": "🐴", "Cometa": "☄️", "Asteroide": "🪨" };
     var fases = { esperando: _("esperando"), goto: _("moviendo el telescopio"), centrando: _("centrando"), apilando: _("apilando"),
-                  guardando: _("guardando en la galería"), pausado: _("en pausa"), terminado: _("terminado") };
+                  guardando: _("guardando en la galería"), mosaico: _("haciendo el mosaico"), pausado: _("en pausa"), terminado: _("terminado") };
 
     function icono(tipo) {
         if (!tipo) return "🔭";
@@ -69,6 +130,11 @@
         if (!datos) return null;
         for (var i = 0; i < datos.objetos.length; i++) if (datos.objetos[i].id === id) return datos.objetos[i];
         return null;
+    }
+    // «🧩 mosaico 2×2 (20 fotos por tesela)»: las fotos del objeto son las de cada tesela
+    function textoMosaico(o) {
+        return _("🧩 mosaico {rejilla}, solape {s} %", { rejilla: o.mosaico.filas + "×" + o.mosaico.columnas, s: Math.round(o.mosaico.solape_pct) }) +
+            " · " + ngettext("{n} foto por tesela", "{n} fotos por tesela", o.fotos);
     }
     function textoZoom(z) { return z ? _("{p} % del campo", { p: 100 - z }) : _("campo entero"); }
     function fotos(n) { return ngettext("{n} foto", "{n} fotos", n); }
@@ -84,6 +150,8 @@
             versionLista = d.version_lista;
             estado = d.estado;
             pintarLista();
+            pintarMiniAlturas();
+            pintarPlanes();
             pintarAjustes();
             pintarEstado();
             if ($("modal-noche").classList.contains("abierto")) pintarNoche();
@@ -120,6 +188,7 @@
         $("plan-btn-reanudar").hidden = !enCurso || !pausado;
         $("plan-btn-saltar").hidden = !enCurso || !(estado.objeto);
         $("plan-btn-detener").hidden = !enCurso;
+        if ($("plan-elegido")) $("plan-elegido").disabled = enCurso;
         var caja = $("plan-estado");
         var r = datos ? datos.resumen : null;
         var nTramos = datos && datos.programa ? datos.programa.tramos.length : 0;
@@ -160,19 +229,24 @@
 
     function filaObjeto(o, contexto) {
         var li = document.createElement("li");
-        li.className = "plan-fila estado-" + o.estado;
+        li.className = "plan-fila estado-" + o.estado + (o.activo === false ? " desactivado" : "");
         li.dataset.id = o.id;
         var chip = "", detalle = [], motivo = "";
         var v = o.vis || {};
         var p = o.previsto;
         if (o.estado === "en_curso") {
             var f = estado && estado.objeto && estado.objeto.id === o.id ? estado.objeto.fotos : 0;
-            chip = '<span class="chip chip-warn chip-busy"><span class="dot"></span>' + _("en curso {n}/{total}", { n: f, total: o.fotos }) + "</span>";
+            chip = '<span class="chip chip-warn chip-busy"><span class="dot"></span>' + (o.mosaico
+                ? _("teselas {n}/{total}", { n: f, total: o.mosaico.filas * o.mosaico.columnas })
+                : _("en curso {n}/{total}", { n: f, total: o.fotos })) + "</span>";
         } else if (o.estado === "hecho") {
             chip = '<span class="chip chip-ok">' + _("hecho") + '</span>';
-            if (o.resultado) detalle.push(esc(o.resultado.fecha || "") + (o.resultado.fotos ? " · " + fotos(o.resultado.fotos) : ""));
+            if (o.resultado) detalle.push(esc(o.resultado.fecha || "") + (o.resultado.teselas ? " · " + _("{t} teselas", { t: o.resultado.teselas })
+                                                                          : o.resultado.fotos ? " · " + fotos(o.resultado.fotos) : ""));
         } else if (contexto === "noche" && p && p.programado) {
             chip = '<span class="chip ' + (o.prioritario ? "chip-warn" : "chip-info") + '">' + (o.prioritario ? "⭐ " : "") + esc(p.inicio) + "–" + esc(p.fin) + "</span>";
+        } else if (o.activo === false) {
+            chip = '<span class="chip">' + _("desactivado") + '</span>';
         } else if (o.estado === "error") {
             chip = '<span class="chip chip-err">' + _("error") + '</span>';
             motivo = o.motivo;
@@ -180,7 +254,8 @@
             chip = '<span class="chip">' + _("otra noche") + '</span>';
             motivo = p ? p.motivo : (o.motivo || "");
         }
-        var ajustes = fotos(o.fotos) + " · " + textoZoom(o.zoom) + (o.exposicion ? " · " + o.exposicion + " s" : "");
+        var ajustes = (o.mosaico ? textoMosaico(o) : fotos(o.fotos)) + " · " + textoZoom(o.zoom) + (o.exposicion ? " · " + o.exposicion + " s" : "") +
+            (o.giro !== null && o.giro !== undefined ? " · ↻ " + Math.round(o.giro) + "°" : "");
         if (o.resultado && o.resultado.parcial && o.estado !== "hecho") motivo = (motivo ? motivo + " · " : "") + ngettext("guardado parcial de {n} foto", "guardado parcial de {n} fotos", o.resultado.fotos);
         if (o.estado !== "hecho" && v.alt_ahora !== undefined && contexto !== "hechos") {
             if (v.visible_ahora) detalle.push(_("ahora a {alt}°", { alt: v.alt_ahora }) + (v.hasta ? " · " + _("hasta las {hora}", { hora: esc(v.hasta) }) : ""));
@@ -190,8 +265,18 @@
             '<div class="plan-texto"><div class="plan-nombre">' + (o.prioritario && !(p && p.programado && contexto === "noche") ? "⭐ " : "") + esc(o.nombre) + (o.tipo ? ' <span class="texto-3 plan-tipo">' + esc(_(o.tipo)) + "</span>" : "") + "</div>" +
             '<div class="plan-detalle">' + esc(ajustes) + (detalle.length ? " · " + detalle.join(" · ") : "") + "</div>" +
             (motivo ? '<div class="plan-motivo">' + esc(motivo) + "</div>" : "") + "</div>" +
-            '<div class="plan-chip">' + chip + "</div>";
+            '<div class="plan-chip">' + chip + (o.estado !== "hecho" && !o.dinamico ? '<div class="plan-mini" data-id="' + esc(o.id) + '"></div>' : "") + "</div>" +
+            (o.estado !== "hecho" ? '<label class="switch plan-activo" title="' + esc(o.activo === false ? _("Desactivado: el plan se lo salta. Tócalo para activarlo")
+                                                                                                   : _("Activo: el plan lo fotografía. Tócalo para saltártelo sin borrarlo")) +
+                                     '"><input type="checkbox"' + (o.activo === false ? "" : " checked") + (o.estado === "en_curso" ? " disabled" : "") + "></label>" : "");
         li.onclick = function () { abrirObjeto(o.id); };
+        var interruptor = li.querySelector(".plan-activo");
+        if (interruptor) {
+            interruptor.onclick = function (ev) { ev.stopPropagation(); };
+            interruptor.querySelector("input").onchange = function (ev) {
+                post("/plan/objetos/" + o.id, { activo: ev.target.checked }).then(function (d) { if (!d.ok) error(d.error); else Plan.cargar(); });
+            };
+        }
         return li;
     }
 
@@ -202,6 +287,88 @@
         return li;
     }
 
+    // ——— Altura de cada objeto esta noche, debajo de su hora (static/js/altura_noche.js) ———
+    // El módulo se carga la primera vez; la franja que el plan le reserva va resaltada
+    var moduloAltura = null;
+    function pintarMiniAlturas() {
+        if (!datos || !datos.lugar) return;
+        var cajas = document.querySelectorAll("#plan-lista .plan-mini");
+        if (!cajas.length) return;
+        if (!moduloAltura) moduloAltura = import("/static/js/altura_noche.js");
+        moduloAltura.then(function (m) {
+            var obs = { latitudeDeg: datos.lugar.lat, longitudeDeg: datos.lugar.lon, elevationM: datos.lugar.alt };
+            var ahora = datos.ahora_ms || Date.now();
+            var minima = datos.altura_efectiva || 0;
+            for (var i = 0; i < cajas.length; i++) {
+                var o = porId(cajas[i].dataset.id);
+                if (!o) continue;
+                var p = o.previsto;
+                var tramo = p && p.programado && p.inicio_ms ? { inicioMs: p.inicio_ms, finMs: p.fin_ms } : null;
+                try { m.miniAltura(cajas[i], { raDeg: o.ra_h * 15, decDeg: o.dec_deg }, obs, ahora, minima, tramo); }
+                catch (e) { console.warn("Plan: altura", e); }
+            }
+        }).catch(function (e) { console.warn("Plan: no se pudo cargar el gráfico de altura", e); });
+    }
+
+    // ——— Varios planes con nombre ———
+    function pintarPlanes() {
+        var sel = $("plan-elegido");
+        if (!datos || !sel) return;
+        var planes = datos.planes || [];
+        var html = "";
+        if (!datos.nombre) html += '<option value="" selected>' + esc(_("Plan sin nombre") + " · " + datos.objetos.length) + "</option>";
+        planes.forEach(function (p) {
+            html += '<option value="' + esc(p.nombre) + '"' + (p.activo ? " selected" : "") + ">" +
+                esc(p.nombre + " · " + p.hechos + "/" + p.total) + "</option>";
+        });
+        sel.innerHTML = html;
+        sel.title = _("Planes guardados: elige cuál lanzar") + " (" + _("hechos/total") + ")";
+        sel.disabled = Plan.enCurso();
+        $("plan-btn-borrar-plan").hidden = !datos.nombre;
+    }
+    function accionPlan(accion, cuerpo) {
+        return post("/plan/planes/" + accion, cuerpo).then(function (d) {
+            if (!d.ok) error(d.error); else error("");
+            Plan.cargar();
+            return d;
+        });
+    }
+    function pedirNombre(texto, valor) {
+        var n = prompt(texto, valor || "");
+        return n === null ? null : n.trim();
+    }
+    // Antes de dejar un plan sin nombre con objetos, se le pone nombre para no perderlo
+    function asegurarGuardado() {
+        if (!datos || datos.nombre || !datos.objetos.length) return Promise.resolve(true);
+        var n = pedirNombre(_("El plan de ahora no tiene nombre. ¿Cómo lo guardo?"), "");
+        if (!n) return Promise.resolve(false);
+        return accionPlan("nombrar", { nombre: n }).then(function (d) { return !!d.ok; });
+    }
+    Plan.elegirPlan = function (sel) {
+        var nombre = sel.value;
+        if (!nombre) return;
+        asegurarGuardado().then(function (ok) {
+            if (!ok) { pintarPlanes(); return; }
+            accionPlan("abrir", { nombre: nombre });
+        });
+    };
+    Plan.nuevoPlan = function () {
+        asegurarGuardado().then(function (ok) {
+            if (!ok) return;
+            var n = pedirNombre(_("Nombre del plan nuevo (p. ej. «Cisne en verano» o «Burbuja y M52»):"), "");
+            if (n) accionPlan("nuevo", { nombre: n });
+        });
+    };
+    Plan.nombrarPlan = function () {
+        var n = pedirNombre(_("Nombre de este plan:"), datos ? datos.nombre : "");
+        if (n) accionPlan("nombrar", { nombre: n });
+    };
+    Plan.borrarPlan = function () {
+        if (!datos || !datos.nombre) return;
+        if (!confirm(_("¿Borrar el plan guardado «{nombre}»? Sus objetos siguen en pantalla como plan sin nombre hasta que cambies de plan.", { nombre: datos.nombre }))) return;
+        accionPlan("borrar", { nombre: datos.nombre });
+    };
+
     function pintarLista() {
         var ul = $("plan-lista");
         ul.innerHTML = "";
@@ -211,9 +378,10 @@
         if (!objetos.length) return;
         var orden = {};
         datos.programa.tramos.forEach(function (t, i) { orden[t.id] = i; });
-        var noche = [], otra = [], hechos = [];
+        var noche = [], otra = [], hechos = [], apagados = [];
         objetos.forEach(function (o) {
             if (o.estado === "hecho") hechos.push(o);
+            else if (o.activo === false && o.estado !== "en_curso") apagados.push(o);
             else if (o.estado === "en_curso" || (o.previsto && o.previsto.programado)) noche.push(o);
             else otra.push(o);
         });
@@ -230,6 +398,10 @@
         if (otra.length) {
             ul.appendChild(seccion(_("Otra noche"), otra.length + ""));
             otra.forEach(function (o) { ul.appendChild(filaObjeto(o, "otra")); });
+        }
+        if (apagados.length) {
+            ul.appendChild(seccion(_("Desactivados"), apagados.length + ""));
+            apagados.forEach(function (o) { ul.appendChild(filaObjeto(o, "apagados")); });
         }
         if (hechos.length) {
             ul.appendChild(seccion(_("Hechos"), _("{n} de {total}", { n: hechos.length, total: objetos.length })));
@@ -351,19 +523,83 @@
         lector.onload = function () {
             var texto = String(lector.result || "");
             var cuerpo;
-            try { var j = JSON.parse(texto); cuerpo = (j && typeof j === "object" && j.objetos) ? { plan: j } : { nombres: texto }; }
-            catch (e) { cuerpo = { nombres: texto }; }
+            // Lista exportada de Telescopius: CSV con «Right Ascension» en la cabecera
+            var cabecera = texto.replace(/^\ufeff/, "").split(/\r\n|\n|\r/)[0].toLowerCase();
+            if (cabecera.indexOf("right ascension") >= 0 && cabecera.indexOf("declination") >= 0) cuerpo = { telescopius_csv: texto };
+            else {
+                try { var j = JSON.parse(texto); cuerpo = (j && typeof j === "object" && j.objetos) ? { plan: j } : { nombres: texto }; }
+                catch (e) { cuerpo = { nombres: texto }; }
+            }
             post("/plan/importar", cuerpo).then(function (d) {
                 if (!d.ok) { error(d.error); return; }
-                var t = _("✅ Importados {n}", { n: d.anadidos }) + (d.duplicados ? " · " + _("{n} ya estaban", { n: d.duplicados }) : "");
-                if (d.no_encontrados && d.no_encontrados.length) t += " · " + _("no encontrados: {lista}", { lista: d.no_encontrados.join(", ") });
-                $("plan-error").textContent = t;
+                $("plan-error").textContent = textoImportados(d);
                 Plan.cargar();
             });
             input.value = "";
         };
         lector.readAsText(f);
     };
+    function textoImportados(d) {
+        var t = _("✅ Importados {n}", { n: d.anadidos }) + (d.duplicados ? " · " + _("{n} ya estaban", { n: d.duplicados }) : "");
+        if (d.con_giro) t += " · " + _("{n} con su giro de encuadre", { n: d.con_giro });
+        if (d.no_encontrados && d.no_encontrados.length) t += " · " + _("no encontrados: {lista}", { lista: d.no_encontrados.join(", ") });
+        return t;
+    }
+
+    // ——— Telescopius: listas por la API (telescopius.py) ———
+    function pintarTelescopius(d) {
+        var lista = $("tl-listas");
+        lista.innerHTML = "";
+        $("tl-clave-caja").hidden = !!d.clave;
+        $("tl-cambiar-clave").hidden = !d.clave;
+        if (!d.ok) { $("tl-estado").textContent = "⚠️ " + (d.error || _("No se pudo leer Telescopius")); return; }
+        if (!d.clave) { $("tl-estado").textContent = ""; return; }
+        $("tl-estado").textContent = d.listas.length ? "" : _("No tienes listas en Telescopius todavía");
+        d.listas.forEach(function (l) {
+            var li = document.createElement("li");
+            li.className = "plan-fila";
+            li.innerHTML = '<div class="plan-texto"><div class="plan-nombre">' + esc(l.nombre) + "</div>" +
+                (l.n !== null && l.n !== undefined ? '<div class="plan-detalle">' + esc(ngettext("{n} objeto", "{n} objetos", l.n)) + "</div>" : "") + "</div>";
+            var b = document.createElement("button");
+            b.type = "button";
+            b.className = "btn btn-sm btn-primary";
+            b.textContent = _("Traer al plan");
+            b.onclick = function (ev) {
+                ev.stopPropagation();
+                b.disabled = true;
+                $("tl-estado").textContent = _("Trayendo {lista}…", { lista: l.nombre });
+                post("/plan/telescopius/importar", { lista: l.id }).then(function (r) {
+                    b.disabled = false;
+                    if (!r.ok) { $("tl-estado").textContent = "⚠️ " + r.error; return; }
+                    $("tl-estado").textContent = textoImportados(r);
+                    $("plan-error").textContent = textoImportados(r);
+                    Plan.cargar();
+                }).catch(function (e) { b.disabled = false; $("tl-estado").textContent = "⚠️ " + e; });
+            };
+            li.appendChild(b);
+            lista.appendChild(li);
+        });
+    }
+    Plan.abrirTelescopius = function () {
+        $("modal-telescopius").classList.add("abierto");
+        $("tl-listas").innerHTML = "";
+        $("tl-estado").textContent = _("Leyendo tus listas de Telescopius…");
+        fetch("/plan/telescopius").then(function (r) { return r.json(); }).then(pintarTelescopius)
+            .catch(function (e) { $("tl-estado").textContent = "⚠️ " + e; });
+    };
+    Plan.cerrarTelescopius = function () { $("modal-telescopius").classList.remove("abierto"); };
+    Plan.guardarClaveTelescopius = function () {
+        var clave = $("tl-clave").value.trim();
+        if (!clave) return;
+        $("tl-estado").textContent = _("Comprobando la clave…");
+        post("/plan/telescopius/clave", { clave: clave }).then(function (d) { $("tl-clave").value = ""; pintarTelescopius(d); });
+    };
+    Plan.cambiarClaveTelescopius = function () {
+        $("tl-clave-caja").hidden = false;
+        $("tl-listas").innerHTML = "";
+        $("tl-clave").focus();
+    };
+
     Plan.vaciar = function () {
         if (!datos || !datos.objetos.length) return;
         if (!confirm(_("¿Vaciar el plan? Se borran los {n} objetos y sus resultados. Exporta antes si quieres conservarlo.", { n: datos.objetos.length }))) return;
@@ -387,6 +623,9 @@
         $("po-icono").textContent = icono(o.tipo);
         var v = o.vis || {};
         var datosTxt = [o.tipo ? _(o.tipo) : "", "RA " + o.ra_h.toFixed(3) + " h · Dec " + o.dec_deg.toFixed(2) + "°"];
+        if (o.mosaico) datosTxt.push(textoMosaico(o));
+        $("po-fotos-titulo").textContent = o.mosaico ? _("Fotos por tesela") : _("Fotos apiladas");
+        $("po-quitar-mosaico").hidden = !o.mosaico || o.estado === "en_curso";
         if (v.alt_ahora !== undefined) datosTxt.push(_("ahora a {alt}° · máximo {max}° a las {hora}", { alt: v.alt_ahora, max: v.alt_max, hora: v.hora_max }));
         if (o.prioritario) datosTxt.push(_("⭐ prioritario"));
         $("po-datos").textContent = datosTxt.filter(Boolean).join(" · ");
@@ -404,6 +643,9 @@
         for (var i = 0; i < botones.length; i++) botones[i].classList.toggle("activo", parseInt(botones[i].dataset.zoom) === o.zoom);
         $("po-exposicion").value = o.exposicion || "";
         $("po-prioritario").checked = !!o.prioritario;
+        $("po-giro").value = o.giro !== null && o.giro !== undefined ? Math.round(o.giro) : "";
+        $("po-ver-encuadre").href = "/planetario?" + ["ra=" + o.ra_h, "dec=" + o.dec_deg, "nombre=" + encodeURIComponent(o.nombre)]
+            .concat(o.giro !== null && o.giro !== undefined ? ["giro=" + o.giro] : []).join("&");
         $("po-exposicion").placeholder = datos ? _("la de config ({s} s)", { s: datos.exposicion_config }) : _("la de config");
         $("po-btn-pendiente").hidden = !(o.estado === "hecho" || (o.resultado && o.resultado.parcial));
         $("po-btn-hecho").hidden = o.estado === "hecho" || o.estado === "en_curso";
@@ -424,11 +666,15 @@
         var activo = $("po-zoom").querySelector("button.activo");
         var exp = parseFloat($("po-exposicion").value);
         var cuerpo = { fotos: parseInt($("po-fotos").value) || 20, zoom: activo ? parseInt(activo.dataset.zoom) : 0, exposicion: exp > 0 ? exp : null,
-                       prioritario: $("po-prioritario").checked };
+                       prioritario: $("po-prioritario").checked, giro: $("po-giro").value === "" ? null : parseFloat($("po-giro").value) };
         var nombre = $("po-nombre-campo").value.trim();
         var o = porId(modalId);
         if (nombre && (!o || nombre !== o.nombre)) cuerpo.nombre = nombre;
         post("/plan/objetos/" + modalId, cuerpo).then(function (d) { if (!d.ok) error(d.error); else { cerrarObjeto(); Plan.cargar(); } });
+    };
+    Plan.quitarMosaico = function () {
+        if (!modalId || !confirm(_("¿Hacerlo como un objeto normal, sin mosaico? Se quedará con el centro del mosaico."))) return;
+        post("/plan/objetos/" + modalId, { mosaico: null }).then(function (d) { if (!d.ok) error(d.error); else Plan.cargar(); });
     };
     Plan.estadoObjeto = function (estadoNuevo) {
         if (!modalId) return;

@@ -71,7 +71,10 @@
             </div>
             <label for="ma-solape">{{ _("Solape (%)") }}</label><input type="number" id="ma-solape" min="5" max="60" step="1" value="20">
             <label for="ma-fotos">{{ _("Fotos por tesela") }}</label><input type="number" id="ma-fotos" min="1" max="999" step="1" value="20">
+            <label for="ma-relleno">{{ _("Relleno de las teselas") }}</label>
+            <input type="range" id="ma-relleno" min="0" max="100" step="5" value="100" title="{{ _('Menos relleno deja ver mejor los objetos de detrás; a cero quedan solo los bordes') }}">
         </div>
+        <label class="switch mt-1" title="{{ _('El mosaico se queda en ese sitio del cielo aunque muevas el mapa, para verlo sin que lo tape el panel') }}"><input type="checkbox" id="ma-fijar"> {{ _("📌 Fijar el mosaico aquí y mover el mapa libremente") }}</label>
         <div class="panel-datos texto-3" id="ma-info"></div>
         <div class="panel-datos" id="ma-recomendado" hidden>
             <span class="texto-2" id="ma-recomendado-texto"></span>
@@ -90,9 +93,12 @@
             </div>
             <div class="ley-grupo ley-noche texto-3">{{ _("En el modo noche todo se pinta en rojo.") }}</div>
         </details>
+        <input type="text" id="ma-plan-nombre" maxlength="60" style="width: 100%; margin-top: 8px;"
+               title="{{ _('Nombre con el que se guarda en el plan') }}" placeholder="{{ _('Nombre para el plan (si no, el del centro)') }}">
         <div class="panel-acciones">
             <button type="button" class="btn btn-primary" id="ma-empezar"><svg><use href="#i-play"/></svg>{{ _("Empezar mosaico") }}</button>
             <button type="button" class="btn btn-danger" id="ma-detener" hidden>⏹ {{ _("Detener") }}</button>
+            <button type="button" class="btn" id="ma-plan" title="{{ _('Guardar este mosaico (centro, rejilla, solape y fotos por tesela) en el plan de la noche, para que el plan lo haga solo') }}"><svg><use href="#i-apilado"/></svg>{{ _("Añadir al plan") }}</button>
             <a class="btn" href="/apilado" title="{{ _('Seguir el mosaico en la pantalla Apilado') }}"><svg><use href="#i-apilado"/></svg>{{ _("Apilado") }}</a>
         </div>
         <div class="panel-datos" id="ma-estado"></div>
@@ -243,6 +249,7 @@
     /* Mosaico: capa SVG con las huellas de las teselas y su panel */
     .capa-mosaico { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
     .capa-mosaico[hidden] { display: none; }
+    .capa-mosaico polygon { fill-opacity: var(--relleno, 1); }
     .capa-mosaico polygon { fill: rgba(255, 200, 60, 0.10); stroke: var(--warn); stroke-width: 1.5; stroke-dasharray: 6 4; }
     .capa-mosaico polygon.en_curso { fill: rgba(80, 160, 255, 0.18); stroke: var(--accent); stroke-dasharray: none; stroke-width: 2; }
     .capa-mosaico polygon.hecha { fill: rgba(60, 200, 120, 0.18); stroke: var(--ok); stroke-dasharray: none; }
@@ -254,7 +261,9 @@
     .capa-mosaico .perimetro text { font-size: 11.5px; font-weight: 700; fill: #fff; }
     .capa-mosaico .contorno polygon { fill: rgba(120, 200, 255, 0.06); stroke: rgba(140, 210, 255, 0.75); stroke-width: 1; stroke-dasharray: none; }
     .capa-mosaico .contorno text { font-size: 10.5px; font-weight: 600; fill: rgba(170, 220, 255, 0.95); }
-    .panel-mosaico { bottom: auto; top: 44px; }
+    .panel { max-height: calc(100% - 16px); overflow-y: auto; overscroll-behavior: contain; }
+    /* Si no cabe en la altura del mapa, el panel se desplaza por dentro y los botones de abajo siempre se alcanzan */
+    .panel-mosaico { bottom: auto; top: 44px; max-height: calc(100% - 52px); }
     /* Contornos a tamaño real: el del objeto seleccionado, destacado; los de los cúmulos, discretos */
     .capa-contornos { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
     .capa-contornos polygon { fill: none; stroke: rgba(255, 220, 140, 0.45); stroke-width: 1; stroke-dasharray: 4 3; }
@@ -262,19 +271,6 @@
     .capa-contornos text { fill: #ffdc8c; font-size: 11px; font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 3px; }
     .encaje-ok { color: var(--ok); }
     /* Altura a lo largo de la noche (static/js/altura_noche.js) */
-    .caja-altura { margin-top: 8px; }
-    .caja-altura:empty { display: none; }
-    .grafico-altura { width: 100%; height: auto; display: block; border-radius: 6px; background: rgba(255, 255, 255, 0.03); }
-    .grafico-altura .ga-rejilla { stroke: rgba(255, 255, 255, 0.10); stroke-width: 0.6; }
-    .grafico-altura .ga-horizonte { stroke: rgba(255, 255, 255, 0.35); stroke-width: 0.8; }
-    .grafico-altura .ga-minima { stroke: var(--warn); stroke-width: 0.8; stroke-dasharray: 3 3; opacity: 0.8; }
-    .grafico-altura .ga-eje { fill: var(--text-3); font-size: 8.5px; }
-    .grafico-altura .ga-titulo { fill: var(--text-2); font-size: 9.5px; font-weight: 600; }
-    .grafico-altura .ga-curva { fill: none; stroke: #fff; stroke-width: 2; stroke-linejoin: round; }
-    .grafico-altura .ga-curva.baja { stroke: rgba(255, 255, 255, 0.35); stroke-width: 1.3; }
-    .grafico-altura .ga-ahora { stroke: rgba(255, 255, 255, 0.55); stroke-width: 0.8; stroke-dasharray: 2 2; }
-    .grafico-altura .ga-punto-ahora { fill: var(--ok); stroke: #000; stroke-width: 1; }
-    .grafico-altura .ga-max { fill: #fff; stroke: #000; stroke-width: 1; }
     .encaje-no { color: var(--warn); }
     @media (min-width: 700px) { .panel-mosaico { left: 8px; right: auto; width: 320px; } }
     .ma-form { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; font-size: 13.5px; margin-top: 8px; }
@@ -1280,8 +1276,11 @@
     let teselasMosaico = [], centroMosaico = null, estadoMosaico = null, configMosaico = null;
     let claveMosaico = "", pidiendoMosaico = false, pendienteMosaico = false, timerCentroMosaico = null, timerEstadoMosaico = null;
 
+    // 📌 Centro fijado: el mosaico se queda en ese sitio del cielo aunque se mueva el mapa o se elija otro objeto
+    let centroFijo = null;
     function centroActualMosaico() {
         if (estadoMosaico?.en_curso) return { raDeg: estadoMosaico.ra_h * 15, decDeg: estadoMosaico.dec_deg, nombre: estadoMosaico.nombre, fuente: _("mosaico en marcha") };
+        if (centroFijo) return centroFijo;
         const c = coordsDe(seleccionado);
         if (c) {
             const { objeto } = nombreParaGoto(seleccionado);
@@ -1528,6 +1527,25 @@
         pedirTeselas(false);
         aplicarEstadoTeselas();
     }
+    // El mosaico tal como está diseñado, al plan de la noche: el plan lo lanzará solo, con su
+    // rejilla, su solape y sus fotos por tesela (si ya había una entrada con ese nombre, se cambia)
+    $("ma-fijar").onchange = e => {
+        const c = e.target.checked ? (centroMosaico || centroActualMosaico()) : null;
+        centroFijo = c ? { ...c, fuente: _("fijado") } : null;
+        pedirTeselas(true);
+    };
+    // Relleno de las teselas (0 = solo bordes), recordado en el móvil
+    const aplicarRelleno = v => { capaMosaico.style.setProperty("--relleno", String(v / 100)); };
+    $("ma-relleno").value = localStorage.getItem("planetario.relleno_mosaico") ?? 100;
+    aplicarRelleno(+$("ma-relleno").value);
+    $("ma-relleno").oninput = e => { aplicarRelleno(+e.target.value); localStorage.setItem("planetario.relleno_mosaico", e.target.value); };
+    $("ma-plan").onclick = () => {
+        const c = centroActualMosaico();
+        const nombre = $("ma-plan-nombre").value.trim() || (seleccionado?.libre ? $("p-plan-nombre").value.trim() : "") || c.nombre;
+        anadirAlPlan({ nombre, ra: c.raDeg / 15, dec: c.decDeg, tipo: c.tipo || "", fotos: +$("ma-fotos").value || 20, giro: giroActual().grados,
+                       mosaico: { filas: +$("ma-filas").value || 2, columnas: +$("ma-columnas").value || 2, solape_pct: +$("ma-solape").value || 20 } },
+                     $("ma-plan"));
+    };
     mosaicoAtlas.centroCambiado = () => { if (!panelMosaico.hidden) setTimeout(() => pedirTeselas(false), 50); };
     mosaicoAtlas.abrir = async (abrir) => {
         panelMosaico.hidden = !abrir;
@@ -1535,7 +1553,7 @@
         if (abrir) capaMosaico.removeAttribute("hidden"); else capaMosaico.setAttribute("hidden", "");
         $("btn-mosaico").classList.toggle("btn-primary", abrir);
         clearInterval(timerEstadoMosaico); timerEstadoMosaico = null;
-        if (!abrir) return;
+        if (!abrir) { centroFijo = null; $("ma-fijar").checked = false; return; }
         $("panel").hidden = true;   // el panel del objeto y el del mosaico ocupan el mismo sitio en el móvil
         if (!panelEncuadre.hidden) abrirEncuadre(false);
         if (!configMosaico) {
@@ -1576,6 +1594,30 @@
         try { await fetch("/mosaico/detener", { method: "POST" }); } catch (e) {}
         refrescarEstadoMosaico();
     };
+    {
+        // Abierto desde el plan de la noche («📐» de un objeto): centrar el mapa en su encuadre
+        // y, si se planificó con giro (p. ej. en Telescopius), poner ese giro al rectángulo
+        const q = new URLSearchParams(location.search);
+        const ra = parseFloat(q.get("ra")), dec = parseFloat(q.get("dec")), giro = parseFloat(q.get("giro"));
+        if (Number.isFinite(ra) && Number.isFinite(dec)) {
+            const esperar = setInterval(() => {
+                if (!viewer || !cfg) return;
+                clearInterval(esperar);
+                if (Number.isFinite(giro)) {
+                    giroManual = Math.round(((giro + 180) % 360 + 360) % 360 - 180);
+                    try { localStorage.setItem("planetario.giro", String(giroManual)); } catch (e) {}
+                    ponerEncuadre();
+                }
+                const c = { raDeg: ra * 15, decDeg: dec };
+                const campo = campoCamara();
+                viewer.setView({ center: { ...c, frame: "ICRS" }, fovDeg: campo ? Math.max(1, Math.hypot(campo.anchoDeg, campo.altoDeg) * 2.2) : 6 });
+                // Si hay un objeto del catálogo justo ahí se selecciona (con su contorno y si cabe); si no, el punto
+                const nombre = q.get("nombre") || "";
+                const cerca = nombre ? viewer.search(nombre).find(o => coordsDe(o) && Math.hypot((coordsDe(o).raDeg - c.raDeg) * Math.cos(dec * Math.PI / 180), coordsDe(o).decDeg - dec) < 0.5) : null;
+                if (cerca) viewer.select(cerca); else seleccionarPunto(c);
+            }, 300);
+        }
+    }
     if (new URLSearchParams(location.search).get("mosaico")) {
         // Abierto desde el panel Mosaico de Apilado: enseñar la rejilla en cuanto el cielo esté listo
         const esperar = setInterval(() => { if (viewer) { clearInterval(esperar); mosaicoAtlas.abrir(true); } }, 300);

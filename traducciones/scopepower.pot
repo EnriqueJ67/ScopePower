@@ -494,6 +494,10 @@ msgid "Abrir la galería pública en el hosting"
 msgstr ""
 
 #: ScopePower.py
+msgid "Acción desconocida"
+msgstr ""
+
+#: ScopePower.py
 msgid "Acción no válida"
 msgstr ""
 
@@ -527,6 +531,10 @@ msgstr ""
 
 #: guia.py
 msgid "Actividad desconocida: {clave}"
+msgstr ""
+
+#: static/js/plan.js
+msgid "Activo: el plan lo fotografía. Tócalo para saltártelo sin borrarlo"
 msgstr ""
 
 #: ScopePower.py
@@ -1410,6 +1418,10 @@ msgstr ""
 msgid "Borrar el vídeo del mini PC"
 msgstr ""
 
+#: templates/apilado.html
+msgid "Borrar este plan guardado"
+msgstr ""
+
 #: templates/rastros.html
 msgid "Borrar este rastro"
 msgstr ""
@@ -1590,6 +1602,10 @@ msgstr ""
 
 #: templates/base.html
 msgid "Cambiar entre tema noche (rojo) y oscuro"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Cambiar la clave"
 msgstr ""
 
 #: templates/seguimiento.html
@@ -1966,6 +1982,10 @@ msgstr ""
 msgid "Cielo real guardado en el PC: {n} teselas ({mb} MB de {limite} MB)"
 msgstr ""
 
+#: templates/apilado.html
+msgid "Clave de la API (en Telescopius: tu perfil, API Key)"
+msgstr ""
+
 #: templates/configuracion.html
 msgid "Clave del endpoint (solo para un hosting propio con alta manual)"
 msgstr ""
@@ -2096,6 +2116,10 @@ msgstr ""
 
 #: templates/home.html
 msgid "Comprobando el equipo..."
+msgstr ""
+
+#: static/js/plan.js
+msgid "Comprobando la clave…"
 msgstr ""
 
 #. js
@@ -2811,6 +2835,14 @@ msgstr ""
 msgid "Deriva"
 msgstr ""
 
+#: static/js/plan.js
+msgid "Desactivado: el plan se lo salta. Tócalo para activarlo"
+msgstr ""
+
+#: static/js/plan.js
+msgid "Desactivados"
+msgstr ""
+
 #: templates/planetario.html
 msgid "Descarga al PC el cielo real alrededor de los objetos pendientes del plan de la noche y del seleccionado, para verlo en el campo sin Internet"
 msgstr ""
@@ -2909,6 +2941,10 @@ msgstr ""
 
 #: bucle_captura.py
 msgid "Detenido por el usuario"
+msgstr ""
+
+#: ScopePower.py
+msgid "Detén el plan antes de cambiar a otro"
 msgstr ""
 
 #: ScopePower.py
@@ -3098,6 +3134,10 @@ msgstr ""
 #. js
 #: templates/constelacion.html
 msgid "El 'perro antes de Can Mayor'. Brilla en invierno y es parte del triángulo invernal."
+msgstr ""
+
+#: telescopius.py
+msgid "El CSV no tiene ningún objeto con coordenadas que se puedan leer"
 msgstr ""
 
 #: editor_dia.py fotometria_solar.py
@@ -3401,6 +3441,10 @@ msgstr ""
 msgid "El equipo se reinicia en {s} s"
 msgstr ""
 
+#: telescopius.py
+msgid "El fichero está vacío"
+msgstr ""
+
 #: guia.py
 msgid "El filtro solar no está confirmado: vuelve al primer paso"
 msgstr ""
@@ -3500,6 +3544,10 @@ msgstr ""
 msgid "El mosaico necesita entre 2 y 36 teselas (filas × columnas de 1 a 6)"
 msgstr ""
 
+#: templates/planetario.html
+msgid "El mosaico se queda en ese sitio del cielo aunque muevas el mapa, para verlo sin que lo tape el panel"
+msgstr ""
+
 #: templates/editar_foto.html
 msgid "El multiescala levanta el fondo con una ganancia local: las estrellas y los núcleos de las galaxias conservan el perfil y el color. El STF es la curva global de siempre, para comparar."
 msgstr ""
@@ -3570,6 +3618,14 @@ msgstr ""
 msgid "El pad está en una esquina de la foto (⇆ lo cambia de esquina). Aquí quedan la velocidad y el sentido."
 msgstr ""
 
+#: static/js/plan.js
+msgid "El plan de ahora no tiene nombre. ¿Cómo lo guardo?"
+msgstr ""
+
+#: plan_sesion.py
+msgid "El plan de ahora no tiene nombre: pónselo antes para no perderlo"
+msgstr ""
+
 #. js
 #: templates/apilado.html
 msgid "El plan de la noche está en marcha: detenlo antes de reiniciar el apilado."
@@ -3602,6 +3658,14 @@ msgstr ""
 
 #: templates/_guia.html
 msgid "El plan irá a cada objeto, lo centrará, apilará sus fotos y lo guardará en la galería. Lo que no quepa esta noche se queda para otra."
+msgstr ""
+
+#: templates/apilado.html
+msgid "El plan lo hará como una sola foto apilada en el centro del mosaico"
+msgstr ""
+
+#: plan_sesion.py
+msgid "El plan necesita un nombre"
 msgstr ""
 
 #: ScopePower.py
@@ -3892,6 +3956,10 @@ msgstr ""
 
 #: templates/_guia.html templates/apilado.html templates/planetario.html
 msgid "Empezar mosaico"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Empezar otro plan, vacío (este queda guardado)"
 msgstr ""
 
 #: templates/_guia.html templates/apilado.html
@@ -4375,12 +4443,24 @@ msgstr ""
 msgid "Es {foto}: así quedarán todas las fotos del vídeo."
 msgstr ""
 
+#: ScopePower.py
+msgid "Esa clave no tiene la forma de una clave de la API de Telescopius"
+msgstr ""
+
 #: luna_3d.py
 msgid "Esa foto no sirve para las estrellas: tiene que ser un apilado de noche de la galería."
 msgstr ""
 
 #: luna_3d.py
 msgid "Esa foto no sirve para rellenar la sombra: tiene que ser de la Luna, con su crudo, y estar más iluminada."
+msgstr ""
+
+#: ScopePower.py
+msgid "Esa lista de Telescopius no tiene objetos con coordenadas"
+msgstr ""
+
+#: telescopius.py
+msgid "Esa lista ya no está en Telescopius"
 msgstr ""
 
 #: static/js/fotometria_solar.js
@@ -4879,6 +4959,10 @@ msgstr ""
 msgid "Falta elegir el objeto"
 msgstr ""
 
+#: telescopius.py
+msgid "Falta la clave de la API de Telescopius"
+msgstr ""
+
 #: publicar.py
 msgid "Falta la dirección del hosting ([Publicar] url_base, con https://)."
 msgstr ""
@@ -5295,7 +5379,7 @@ msgstr ""
 msgid "Fotos"
 msgstr ""
 
-#: templates/apilado.html
+#: static/js/plan.js templates/apilado.html
 msgid "Fotos apiladas"
 msgstr ""
 
@@ -5338,7 +5422,8 @@ msgstr ""
 msgid "Fotos por objeto (por defecto)"
 msgstr ""
 
-#: templates/_guia.html templates/apilado.html templates/planetario.html
+#: static/js/plan.js templates/_guia.html templates/apilado.html
+#: templates/planetario.html
 msgid "Fotos por tesela"
 msgstr ""
 
@@ -5498,6 +5583,10 @@ msgstr ""
 msgid "Giro de la cámara"
 msgstr ""
 
+#: templates/apilado.html
+msgid "Giro de la cámara del encuadre planificado (p. ej. en Telescopius), en grados desde el norte hacia el este. Vacío: sin planificar"
+msgstr ""
+
 #: mosaico.py
 msgid "Giro de la cámara medido en el centro: {g}°"
 msgstr ""
@@ -5508,6 +5597,10 @@ msgstr ""
 
 #: templates/apilado.html templates/editar_foto.html
 msgid "Giro del encuadre"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Giro del encuadre (°)"
 msgstr ""
 
 #: templates/_puesta_estacion.html
@@ -5716,6 +5809,10 @@ msgstr ""
 #: templates/apilado.html templates/editar_dia.html templates/editar_foto.html
 #: templates/imagen.html templates/luna_3d.html templates/visor_video.html
 msgid "Guardar en la galería"
+msgstr ""
+
+#: templates/planetario.html
+msgid "Guardar este mosaico (centro, rejilla, solape y fotos por tesela) en el plan de la noche, para que el plan lo haga solo"
 msgstr ""
 
 #: templates/apilado.html
@@ -6772,12 +6869,28 @@ msgstr ""
 msgid "Leyendo la posición de la montura"
 msgstr ""
 
+#: static/js/plan.js
+msgid "Leyendo tus listas de Telescopius…"
+msgstr ""
+
 #: templates/galeria.html
 msgid "Limbo y diámetro"
 msgstr ""
 
 #: enfoque.py
 msgid "Limbo {px} px"
+msgstr ""
+
+#: telescopius.py
+msgid "Lista de Telescopius no válida"
+msgstr ""
+
+#: telescopius.py
+msgid "Lista sin nombre"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Listas de Telescopius"
 msgstr ""
 
 #. js
@@ -7042,6 +7155,10 @@ msgstr ""
 msgid "Menos fotogramas: más nitidez y más ruido; más fotogramas: menos ruido y algo menos de nitidez. Con montura altacimutal el disco gira durante la grabación y se corrige al apilar; «Automática» usa lo que dijo la montura al grabar."
 msgstr ""
 
+#: templates/planetario.html
+msgid "Menos relleno deja ver mejor los objetos de detrás; a cero quedan solo los bordes"
+msgstr ""
+
 #. js
 #: plan_sesion.py static/publico/planetario_publico.js
 #: templates/planetario.html
@@ -7275,6 +7392,10 @@ msgid_plural "Mosaico de {objeto} terminado, {n} teselas"
 msgstr[0] ""
 msgstr[1] ""
 
+#: plan_sesion.py
+msgid "Mosaico de {objeto}: {motivo}; queda pendiente"
+msgstr ""
+
 #: mosaico.py
 msgid "Mosaico detenido"
 msgstr ""
@@ -7318,6 +7439,10 @@ msgstr ""
 
 #: static/js/mosaico.js
 msgid "Mosaico {filas}×{columnas} ({n} teselas): {ancho} × {alto}"
+msgstr ""
+
+#: plan_sesion.py
+msgid "Mosaico {rejilla} de {objeto} hecho"
 msgstr ""
 
 #: mosaico.py
@@ -7585,6 +7710,10 @@ msgstr ""
 msgid "No encuentro el cometa {objeto}"
 msgstr ""
 
+#: plan_sesion.py
+msgid "No encuentro el plan «{nombre}»"
+msgstr ""
+
 #: consola_conexion.py
 msgid "No encuentro ninguna red: conecta este PC a la Wi-Fi para entrar desde el móvil."
 msgstr ""
@@ -7776,6 +7905,10 @@ msgstr ""
 
 #: ScopePower.py mosaico.py
 msgid "No hay teselas apiladas"
+msgstr ""
+
+#: telescopius.py
+msgid "No parece una lista exportada de Telescopius: faltan las columnas de ascensión recta y declinación"
 msgstr ""
 
 #: consola_conexion.py
@@ -8029,6 +8162,10 @@ msgstr ""
 msgid "No se pudo comprobar ASTAP: {e}"
 msgstr ""
 
+#: telescopius.py
+msgid "No se pudo conectar con Telescopius: el PC necesita Internet"
+msgstr ""
+
 #: publicar.py
 msgid "No se pudo conectar con el hosting: {e}"
 msgstr ""
@@ -8140,6 +8277,10 @@ msgstr ""
 
 #: estrellas_aparte.py
 msgid "No se pudo lanzar {producto}: {e}"
+msgstr ""
+
+#: static/js/plan.js
+msgid "No se pudo leer Telescopius"
 msgstr ""
 
 #. js
@@ -8314,6 +8455,10 @@ msgstr ""
 msgid "No se ve ningún disco: la imagen es casi uniforme (¿nubes, tapa puesta, fuera de campo?)."
 msgstr ""
 
+#: static/js/plan.js
+msgid "No tienes listas en Telescopius todavía"
+msgstr ""
+
 #: templates/apilado.html
 msgid "Noche"
 msgstr ""
@@ -8325,6 +8470,10 @@ msgstr ""
 
 #: templates/planetario.html
 msgid "Nombre con el que se guarda en el plan"
+msgstr ""
+
+#: static/js/plan.js
+msgid "Nombre de este plan:"
 msgstr ""
 
 #: ScopePower.py
@@ -8343,6 +8492,10 @@ msgstr ""
 msgid "Nombre del objeto"
 msgstr ""
 
+#: static/js/plan.js
+msgid "Nombre del plan nuevo (p. ej. «Cisne en verano» o «Burbuja y M52»):"
+msgstr ""
+
 #. js
 #: templates/apilado.html templates/editar_foto.html
 msgid "Nombre del preset:"
@@ -8358,6 +8511,10 @@ msgstr ""
 
 #: templates/planetario.html
 msgid "Nombre para el plan (p. ej. Burbuja y M52)"
+msgstr ""
+
+#: templates/planetario.html
+msgid "Nombre para el plan (si no, el del centro)"
 msgstr ""
 
 #: templates/apilado.html
@@ -8503,8 +8660,9 @@ msgid "Objetivo: {objeto} · tolerancia {tolerancia}'"
 msgstr ""
 
 #. js
-#: ScopePower.py guia.py templates/apilado.html templates/constelacion.html
-#: templates/galeria.html templates/goto.html templates/publico/index.html
+#: ScopePower.py guia.py telescopius.py templates/apilado.html
+#: templates/constelacion.html templates/galeria.html templates/goto.html
+#: templates/publico/index.html
 msgid "Objeto"
 msgstr ""
 
@@ -8531,6 +8689,10 @@ msgstr ""
 
 #: static/js/mosaico.js
 msgid "Objeto o coordenadas del centro"
+msgstr ""
+
+#: telescopius.py
+msgid "Objeto {n}"
 msgstr ""
 
 #: templates/planetario.html
@@ -8848,6 +9010,14 @@ msgstr ""
 msgid "Plan reanudado"
 msgstr ""
 
+#: static/js/plan.js
+msgid "Plan sin nombre"
+msgstr ""
+
+#: static/js/plan.js templates/apilado.html
+msgid "Planes guardados: elige cuál lanzar"
+msgstr ""
+
 #. js
 #: catalogo_offline.py esta_noche.py static/publico/galeria_publica.js
 #: templates/planetario.html
@@ -8865,6 +9035,10 @@ msgstr ""
 
 #: templates/esta_noche.html
 msgid "Planetas y Luna"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Planifica en telescopius.com (objeto, encuadre y giro) y guárdalo en una lista; aquí la traes al plan de la noche. El PC necesita Internet. Sin Internet: exporta la lista como CSV en Telescopius y usa «Importar»."
 msgstr ""
 
 #: templates/platesolve.html
@@ -8907,6 +9081,10 @@ msgstr ""
 
 #: templates/planetario.html
 msgid "Poner el centro del mapa (y el rectángulo de la cámara) aquí"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Poner o cambiar el nombre de este plan"
 msgstr ""
 
 #. js
@@ -9341,6 +9519,10 @@ msgstr ""
 msgid "Quitar el halo de las estrellas brillantes"
 msgstr ""
 
+#: templates/apilado.html
+msgid "Quitar el mosaico"
+msgstr ""
+
 #. js
 #: templates/imagen.html
 msgid "Quitar el puntero"
@@ -9620,6 +9802,10 @@ msgstr ""
 
 #: static/js/seguimiento.js
 msgid "Releyendo la última foto resuelta..."
+msgstr ""
+
+#: templates/planetario.html
+msgid "Relleno de las teselas"
 msgstr ""
 
 #: ScopePower.py
@@ -10854,6 +11040,22 @@ msgid_plural "Telescopio sincronizado. Se equivocaba {n} minutos de arco"
 msgstr[0] ""
 msgstr[1] ""
 
+#: telescopius.py
+msgid "Telescopius dice que se ha pasado el límite de peticiones de la API: prueba dentro de un rato"
+msgstr ""
+
+#: telescopius.py
+msgid "Telescopius no acepta la clave de la API: compruébala en tu perfil de Telescopius"
+msgstr ""
+
+#: telescopius.py
+msgid "Telescopius respondió algo que no se entiende"
+msgstr ""
+
+#: telescopius.py
+msgid "Telescopius respondió con un error {codigo}"
+msgstr ""
+
 #: templates/publico/index.html templates/publico/planetario.html
 msgid "Tema"
 msgstr ""
@@ -11179,6 +11381,10 @@ msgstr ""
 msgid "Todos los fotogramas"
 msgstr ""
 
+#: plan_sesion.py
+msgid "Todos los objetos que faltan están desactivados: activa alguno"
+msgstr ""
+
 #: templates/esta_noche.html
 msgid "Todos los tipos"
 msgstr ""
@@ -11195,8 +11401,20 @@ msgstr ""
 msgid "Toque no válido"
 msgstr ""
 
+#: static/js/plan.js
+msgid "Traer al plan"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Traer al plan una lista de Telescopius con sus encuadres"
+msgstr ""
+
 #: templates/planetario.html templates/publico/planetario.html
 msgid "Transparencia de las fotos"
+msgstr ""
+
+#: static/js/plan.js
+msgid "Trayendo {lista}…"
 msgstr ""
 
 #. js
@@ -11298,7 +11516,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: templates/apilado.html
-msgid "Un plan exportado o un texto con un nombre por línea"
+msgid "Un plan exportado, un texto con un nombre por línea o una lista exportada de Telescopius (CSV)"
 msgstr ""
 
 #: templates/editar_foto.html
@@ -11490,6 +11708,10 @@ msgstr ""
 
 #: static/js/guia.js
 msgid "Ver"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Ver el encuadre en el planetario"
 msgstr ""
 
 #: templates/editar_foto.html
@@ -11828,6 +12050,10 @@ msgstr ""
 msgid "Ya estaba en la galería ({archivo})."
 msgstr ""
 
+#: static/js/plan.js
+msgid "Ya estaba en «{plan}»"
+msgstr ""
+
 #: templates/_guia.html
 msgid "Ya está alineada"
 msgstr ""
@@ -11878,6 +12104,10 @@ msgstr ""
 
 #: guia.py
 msgid "Ya hay un mosaico en marcha: detenlo antes de empezar otro"
+msgstr ""
+
+#: plan_sesion.py
+msgid "Ya hay un plan que se llama «{nombre}»"
 msgstr ""
 
 #: foto_dia.py
@@ -12425,6 +12655,10 @@ msgstr ""
 msgid "desactivada en la configuración"
 msgstr ""
 
+#: static/js/plan.js
+msgid "desactivado"
+msgstr ""
+
 #: instalar_astap.py
 msgid "descarga incompleta ({hechos} de {total} MB)"
 msgstr ""
@@ -12554,6 +12788,10 @@ msgstr ""
 
 #: static/js/darks.js
 msgid "el dark está a {d} °C de diferencia: conviene hacer uno a esta temperatura"
+msgstr ""
+
+#: static/js/plan.js
+msgid "el de ahora"
 msgstr ""
 
 #: enfoque.py
@@ -12803,6 +13041,11 @@ msgstr ""
 msgid "falta la ubicación del observatorio"
 msgstr ""
 
+#. js
+#: templates/planetario.html
+msgid "fijado"
+msgstr ""
+
 #: camara_nativa.py
 msgid "fijar binning"
 msgstr ""
@@ -12849,6 +13092,10 @@ msgstr ""
 
 #: camara_nativa.py camara_qhy.py camara_toupcam.py camara_zwo.py
 msgid "fijar {nombre}"
+msgstr ""
+
+#: telescopius.py
+msgid "fila {n}"
 msgstr ""
 
 #. js
@@ -12984,6 +13231,10 @@ msgid "hace {n} min"
 msgstr ""
 
 #: static/js/plan.js
+msgid "haciendo el mosaico"
+msgstr ""
+
+#: static/js/plan.js
 msgid "hasta las {hora}"
 msgstr ""
 
@@ -13008,6 +13259,10 @@ msgstr ""
 
 #: static/js/plan.js templates/apilado.html
 msgid "hecho"
+msgstr ""
+
+#: static/js/plan.js
+msgid "hechos/total"
 msgstr ""
 
 #. js
@@ -14122,6 +14377,10 @@ msgstr ""
 msgid "tesela {n}/{total}"
 msgstr ""
 
+#: static/js/plan.js
+msgid "teselas {n}/{total}"
+msgstr ""
+
 #. js
 #: camara_toupcam.py
 msgid "tiempo agotado"
@@ -14407,6 +14666,10 @@ msgstr ""
 msgid "{hechas} / {total} fotos"
 msgstr ""
 
+#: plan_sesion.py
+msgid "{hechas} de {n} teselas"
+msgstr ""
+
 #: static/js/plan.js
 msgid "{h}h"
 msgstr ""
@@ -14512,6 +14775,10 @@ msgid "{n} apartada, se sumará después"
 msgid_plural "{n} apartadas, se sumarán después"
 msgstr[0] ""
 msgstr[1] ""
+
+#: static/js/plan.js
+msgid "{n} con su giro de encuadre"
+msgstr ""
 
 #. js
 #: templates/imagen.html
@@ -14654,6 +14921,12 @@ msgid_plural "{n} fotos por el núcleo"
 msgstr[0] ""
 msgstr[1] ""
 
+#: static/js/plan.js
+msgid "{n} foto por tesela"
+msgid_plural "{n} fotos por tesela"
+msgstr[0] ""
+msgstr[1] ""
+
 #: nota_apilado.py
 msgid "{n} foto puntuada"
 msgid_plural "{n} fotos puntuadas"
@@ -14781,7 +15054,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. js
-#: templates/esta_noche.html
+#: static/js/plan.js templates/esta_noche.html
 msgid "{n} objeto"
 msgid_plural "{n} objetos"
 msgstr[0] ""
@@ -15110,6 +15383,10 @@ msgstr ""
 msgid "{t} atrasado"
 msgstr ""
 
+#: static/js/plan.js
+msgid "{t} teselas"
+msgstr ""
+
 #. js
 #: templates/apilado.html
 msgid "{ultima} px la última · {inicial} al inicio · {minima} la mejor"
@@ -15208,6 +15485,10 @@ msgstr ""
 msgid "· por debajo del aviso"
 msgstr ""
 
+#: static/js/plan.js
+msgid "¿A qué plan?"
+msgstr ""
+
 #: consola_conexion.py
 msgid "¿Abrir ScopePower en el navegador de este PC? Pulsa S en los próximos {s} s (si no, no se abre)"
 msgstr ""
@@ -15230,6 +15511,10 @@ msgstr ""
 #. js
 #: templates/apagar.html
 msgid "¿Aparcar la montura? Se detiene lo que esté en marcha (apilado, pad), se para el seguimiento y la montura va a su posición de aparcado (contrapesos abajo, mirando al polo)."
+msgstr ""
+
+#: static/js/plan.js
+msgid "¿Borrar el plan guardado «{nombre}»? Sus objetos siguen en pantalla como plan sin nombre hasta que cambies de plan."
 msgstr ""
 
 #. js
@@ -15298,6 +15583,10 @@ msgid ""
 "¿Está puesto el FILTRO SOLAR delante del objetivo y tapado el buscador?\n"
 "\n"
 "Sin filtro, el Sol destroza la cámara y puede cegar a quien mire por el telescopio."
+msgstr ""
+
+#: static/js/plan.js
+msgid "¿Hacerlo como un objeto normal, sin mosaico? Se quedará con el centro del mosaico."
 msgstr ""
 
 #: static/js/filtro_solar.js
@@ -15946,12 +16235,24 @@ msgid "✅ Avisará con menos del {pct} % libre"
 msgstr ""
 
 #: static/js/plan.js
+msgid "✅ Añadido a «{plan}» ({n})"
+msgstr ""
+
+#: static/js/plan.js
 msgid "✅ Añadido al plan ({n})"
 msgstr ""
 
 #. js
 #: templates/calibracion.html
 msgid "✅ Calibrado con un blanco el {fecha}: {valores}."
+msgstr ""
+
+#: static/js/plan.js
+msgid "✅ Cambiado en el plan"
+msgstr ""
+
+#: static/js/plan.js
+msgid "✅ Cambiado en «{plan}»"
 msgstr ""
 
 #. js
@@ -16338,6 +16639,10 @@ msgstr ""
 msgid "⭐ prioritario"
 msgstr ""
 
+#: templates/apilado.html
+msgid "＋ Nuevo"
+msgstr ""
+
 #. js
 #: templates/apagar.html
 msgid "🅿️ <b>Montura aparcada en el cero de los motores</b> (desfase {d1} / {d2}) y seguimiento parado. Ya puedes apagar la montura y cambiar la batería <b>sin moverla</b>. Al encenderla, conecta el equipo desde Inicio: SynScan Pro carga solo la alineación de antes."
@@ -16425,6 +16730,10 @@ msgstr ""
 #. js
 #: templates/editar_foto.html
 msgid "💧 Cuentagotas"
+msgstr ""
+
+#: templates/planetario.html
+msgid "📌 Fijar el mosaico aquí y mover el mapa libremente"
 msgstr ""
 
 #. js
@@ -16520,5 +16829,9 @@ msgstr ""
 
 #: static/js/mosaico.js
 msgid "🧩 Mosaico {filas}×{columnas} de {nombre}"
+msgstr ""
+
+#: static/js/plan.js
+msgid "🧩 mosaico {rejilla}, solape {s} %"
 msgstr ""
 

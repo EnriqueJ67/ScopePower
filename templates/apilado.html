@@ -231,6 +231,13 @@
             </div>
             <div class="panel-cuerpo">
                 <!-- Lista de objetos que se fotografían solos, uno tras otro (plan_sesion.py, static/js/plan.js) -->
+                <!-- Varios planes con nombre: se elige cuál es el activo (el que se ejecuta) -->
+                <div class="fila plan-elegir">
+                    <select id="plan-elegido" onchange="Plan.elegirPlan(this)" title="{{ _('Planes guardados: elige cuál lanzar') }}" aria-label="{{ _('Plan') }}"></select>
+                    <button type="button" class="btn btn-sm btn-ghost" onclick="Plan.nombrarPlan()" title="{{ _('Poner o cambiar el nombre de este plan') }}">✏️</button>
+                    <button type="button" class="btn btn-sm btn-ghost" onclick="Plan.nuevoPlan()" title="{{ _('Empezar otro plan, vacío (este queda guardado)') }}">{{ _("＋ Nuevo") }}</button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="plan-btn-borrar-plan" onclick="Plan.borrarPlan()" title="{{ _('Borrar este plan guardado') }}">🗑</button>
+                </div>
                 <div class="acciones-grid dos">
                     <button type="button" id="plan-btn-empezar" class="btn btn-primary" onclick="Plan.iniciar()" title="{{ _('GoTo, centrado, apilado y guardado de cada objeto, en el orden del cronograma') }}"><svg><use href="#i-play"/></svg>{{ _("Empezar plan") }}</button>
                     <button type="button" id="plan-btn-pausar" class="btn btn-warning" onclick="Plan.pausar()" hidden>{{ _("⏸ Pausar plan") }}</button>
@@ -247,8 +254,9 @@
                 </div>
                 <div class="fila plan-herramientas">
                     <button type="button" class="btn btn-sm btn-secondary" onclick="Plan.messier()" title="{{ _('Los 110 objetos Messier') }}">{{ _("Messier completo") }}</button>
-                    <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('plan-fichero').click()" title="{{ _('Un plan exportado o un texto con un nombre por línea') }}">{{ _("Importar") }}</button>
-                    <input type="file" id="plan-fichero" accept=".json,.txt" hidden onchange="Plan.importar(this)">
+                    <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('plan-fichero').click()" title="{{ _('Un plan exportado, un texto con un nombre por línea o una lista exportada de Telescopius (CSV)') }}">{{ _("Importar") }}</button>
+                    <input type="file" id="plan-fichero" accept=".json,.txt,.csv" hidden onchange="Plan.importar(this)">
+                    <button type="button" class="btn btn-sm btn-ghost" onclick="Plan.abrirTelescopius()" title="{{ _('Traer al plan una lista de Telescopius con sus encuadres') }}">🔭 Telescopius</button>
                     <a class="btn btn-sm btn-ghost" href="/plan/exportar" title="{{ _('Guarda el plan con su progreso en un fichero') }}">{{ _("Exportar") }}</a>
                     <button type="button" class="btn btn-sm btn-ghost" onclick="Plan.vaciar()">{{ _("Vaciar") }}</button>
                 </div>
@@ -497,17 +505,38 @@
 </div>
 
 <!-- Plan de la noche: ficha de un objeto (ajustes y estado) -->
+<!-- Listas de Telescopius (API con la clave de secretos.ini) -->
+<div id="modal-telescopius" class="modal" onclick="if (event.target === this) Plan.cerrarTelescopius()">
+    <div class="modal-caja" role="dialog" aria-modal="true" aria-labelledby="tl-titulo">
+        <div class="modal-titulo" id="tl-titulo">🔭 {{ _("Listas de Telescopius") }}</div>
+        <p class="modal-texto texto-2" style="font-size: 13.5px;">{{ _("Planifica en telescopius.com (objeto, encuadre y giro) y guárdalo en una lista; aquí la traes al plan de la noche. El PC necesita Internet. Sin Internet: exporta la lista como CSV en Telescopius y usa «Importar».") }}</p>
+        <div id="tl-clave-caja">
+            <label for="tl-clave" class="texto-2" style="font-size: 13.5px;">{{ _("Clave de la API (en Telescopius: tu perfil, API Key)") }}</label>
+            <div class="fila mt-1" style="flex-wrap: nowrap; gap: 6px;">
+                <input type="password" id="tl-clave" autocomplete="off" style="flex: 1; min-width: 0;">
+                <button type="button" class="btn btn-sm btn-primary" onclick="Plan.guardarClaveTelescopius()">{{ _("Guardar") }}</button>
+            </div>
+        </div>
+        <div id="tl-estado" class="estado mt-1" style="font-size: 13px;"></div>
+        <ul id="tl-listas" class="lista plan-lista mt-1"></ul>
+        <div class="modal-acciones">
+            <button type="button" class="btn btn-sm btn-ghost" id="tl-cambiar-clave" onclick="Plan.cambiarClaveTelescopius()" hidden>{{ _("Cambiar la clave") }}</button>
+            <button type="button" class="btn" onclick="Plan.cerrarTelescopius()">{{ _("Cerrar") }}</button>
+        </div>
+    </div>
+</div>
 <div id="modal-plan-objeto" class="modal" onclick="if (event.target === this) Plan.cerrarObjeto()">
     <div class="modal-caja" role="dialog" aria-modal="true" aria-labelledby="po-nombre">
         <div class="modal-titulo"><span id="po-icono"></span><span id="po-nombre"></span></div>
         <div class="texto-2" id="po-datos" style="font-size: 13.5px;"></div>
         <div id="po-previsto" style="font-weight: 600; font-size: 13.5px; margin-top: 8px;"></div>
+        <button type="button" class="btn btn-sm btn-ghost mt-1" id="po-quitar-mosaico" hidden onclick="Plan.quitarMosaico()" title="{{ _('El plan lo hará como una sola foto apilada en el centro del mosaico') }}">{{ _("Quitar el mosaico") }}</button>
         <div class="fila mt-2" style="justify-content: space-between; flex-wrap: nowrap; gap: 10px;">
             <label class="texto-2" for="po-nombre-campo" style="font-size: 14px;">{{ _("Nombre en el plan") }}</label>
             <input type="text" id="po-nombre-campo" maxlength="60" style="flex: 1; min-width: 0;">
         </div>
         <div class="fila mt-2" style="justify-content: space-between;">
-            <span class="texto-2" style="font-size: 14px;">{{ _("Fotos apiladas") }}</span>
+            <span class="texto-2" style="font-size: 14px;" id="po-fotos-titulo">{{ _("Fotos apiladas") }}</span>
             <span class="fila" style="flex-wrap: nowrap; gap: 6px;">
                 <button type="button" class="btn btn-sm btn-ghost" onclick="Plan.fotosObjeto(-10)">−10</button>
                 <input type="number" id="po-fotos" class="corto" min="1" max="999" step="1" style="width: 72px;">
@@ -526,6 +555,13 @@
         <div class="fila mt-2" style="justify-content: space-between;">
             <span class="texto-2" style="font-size: 14px;">{{ _("Exposición (s)") }}</span>
             <input type="number" id="po-exposicion" class="corto" min="0" max="600" step="0.5" style="width: 110px;">
+        </div>
+        <div class="fila mt-2" style="justify-content: space-between;">
+            <span class="texto-2" style="font-size: 14px;" title="{{ _('Giro de la cámara del encuadre planificado (p. ej. en Telescopius), en grados desde el norte hacia el este. Vacío: sin planificar') }}">{{ _("Giro del encuadre (°)") }}</span>
+            <span class="fila" style="flex-wrap: nowrap; gap: 6px;">
+                <a class="btn btn-sm btn-ghost" id="po-ver-encuadre" href="/planetario" title="{{ _('Ver el encuadre en el planetario') }}">📐</a>
+                <input type="number" id="po-giro" class="corto" min="0" max="360" step="1" style="width: 80px;">
+            </span>
         </div>
         <label class="switch mt-2" title="{{ _('Reserva su hueco cuando esté más alto (paso por el meridiano); los demás objetos se reparten alrededor') }}"><input type="checkbox" id="po-prioritario"> {{ _("Prioritario: fotografiarlo cuando esté más alto") }}</label>
         <div id="po-nota" class="texto-3 mt-1" style="font-size: 12.5px;"></div>

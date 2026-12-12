@@ -41,6 +41,7 @@ from idioma import _, ngettext, N_, formato_fecha
 log = logging.getLogger("scopepower.plan")
 
 RUTA = os.path.join("datos", "plan.json")
+CARPETA_PLANES = os.path.join("datos", "planes")   # planes guardados con nombre (uno por fichero)
 PASO_MIN = 5                     # muestreo de la altura (más fino que Esta noche: el "hasta" manda en el orden)
 FIJO_POR_OBJETO_S = 120.0        # GoTo + centrado + guardar en la galería
 EXTRA_POR_FOTO_DEFECTO_S = 8.0   # procesado y descartes, mientras no haya medida real
@@ -75,7 +76,7 @@ _cache = {"plan": None, "version": 0}
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _plan_vacio():
-    return {"version": 1, "ajustes": dict(AJUSTES_DEFECTO), "restaurar": None,
+    return {"version": 1, "nombre": "", "ajustes": dict(AJUSTES_DEFECTO), "restaurar": None,
             "medido": {}, "objetos": []}
 
 
@@ -87,6 +88,7 @@ def _normalizar_plan(plan):
     ajustes = dict(AJUSTES_DEFECTO)
     ajustes.update({k: v for k, v in (plan.get("ajustes") or {}).items() if k in AJUSTES_DEFECTO})
     base["ajustes"] = _validar_ajustes(ajustes)
+    base["nombre"] = _nombre_plan(plan.get("nombre"))
     base["restaurar"] = plan.get("restaurar") if isinstance(plan.get("restaurar"), dict) else None
     base["medido"] = plan.get("medido") if isinstance(plan.get("medido"), dict) else {}
     objetos = []
@@ -111,6 +113,10 @@ def _normalizar_objeto(o):
         "zoom": int(o.get("zoom") or 0) if int(o.get("zoom") or 0) in ZOOMS else 0,
         "exposicion": (float(o["exposicion"]) if o.get("exposicion") not in (None, "", 0) else None),
         "prioritario": bool(o.get("prioritario", False)),
+        "activo": bool(o.get("activo", True)),      # desactivado: sigue en el plan, pero no se fotografía
+        # Giro del encuadre planificado (p. ej. en Telescopius), en grados; None = sin planificar
+        "giro": _giro(o.get("giro")),
+        "mosaico": _mosaico(o.get("mosaico")),
         "estado": o.get("estado") if o.get("estado") in ESTADOS else "pendiente",
         "intentos": int(o.get("intentos") or 0),
         "motivo": str(o.get("motivo") or ""),
@@ -119,6 +125,34 @@ def _normalizar_objeto(o):
     if n["estado"] == "en_curso":          # la app se cerró a medias
         n["estado"] = "pendiente"
     return n
+
+
+def _mosaico(valor):
+    """Rejilla de un objeto que se hace como mosaico: {filas, columnas, solape_pct} o None.
+    Las fotos de cada tesela son las del objeto."""
+    if not isinstance(valor, dict):
+        return None
+    try:
+        filas, columnas = int(valor.get("filas")), int(valor.get("columnas"))
+        solape = float(valor.get("solape_pct", 20))
+    except (TypeError, ValueError):
+        return None
+    if not (1 <= filas <= 6 and 1 <= columnas <= 6) or filas * columnas < 2:
+        return None
+    return {"filas": filas, "columnas": columnas, "solape_pct": round(max(5.0, min(60.0, solape)), 1)}
+
+
+def teselas(objeto):
+    """Teselas que hay que fotografiar para el objeto (1 si no es un mosaico)."""
+    m = objeto.get("mosaico")
+    return m["filas"] * m["columnas"] if m else 1
+
+
+def _giro(valor):
+    try:
+        return round(float(valor) % 360, 1) if valor not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
 
 
 def _validar_ajustes(a):
@@ -170,7 +204,8 @@ def version():
 
 
 def _modificar(fn):
-    """Aplica fn(plan) bajo el cerrojo, guarda y sube la versión. Devuelve lo que devuelva fn."""
+    """Aplica fn(plan) bajo el cerrojo, guarda y sube la versión. Devuelve lo que devuelva fn.
+    Si el plan tiene nombre, su copia en datos/planes se guarda a la vez (nunca se queda atrás)."""
     with _lock:
         plan = _cargar()
         resultado = fn(plan)
@@ -179,7 +214,142 @@ def _modificar(fn):
             _escribir(plan)
         except OSError as e:
             log.error("No se pudo guardar %s: %s", RUTA, e)
+        if plan.get("nombre"):
+            _guardar_con_nombre(plan)
         return copy.deepcopy(resultado)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  Varios planes con nombre: el activo vive en datos/plan.json (el que se ejecuta)
+#  y cada plan con nombre tiene su copia en datos/planes/<nombre>.json. Cambiar de
+#  plan guarda el activo y carga el elegido; los ajustes van con cada plan.
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _nombre_plan(nombre):
+    return " ".join(str(nombre or "").split())[:60]
+
+
+def _ruta_plan(nombre):
+    clave = re.sub(r"[^a-z0-9]+", "_", unidecode(_nombre_plan(nombre)).lower()).strip("_")[:60]
+    if not clave:
+        raise ValueError(_("El plan necesita un nombre"))
+    return os.path.join(CARPETA_PLANES, clave + ".json")
+
+
+def _guardar_con_nombre(plan):
+    try:
+        ruta = _ruta_plan(plan["nombre"])
+        os.makedirs(CARPETA_PLANES, exist_ok=True)
+        datos = {"scopepower_plan": 1, "nombre": plan["nombre"], "guardado": datetime.now().isoformat(timespec="seconds"),
+                 "ajustes": plan["ajustes"], "objetos": plan["objetos"]}
+        tmp = ruta + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(datos, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, ruta)
+    except (OSError, ValueError) as e:
+        log.error("No se pudo guardar el plan «%s»: %s", plan.get("nombre"), e)
+
+
+def _leer_guardado(ruta):
+    with open(ruta, encoding="utf-8") as f:
+        d = json.load(f)
+    if not isinstance(d, dict) or not _nombre_plan(d.get("nombre")):
+        raise ValueError("sin nombre")
+    return d
+
+
+def planes():
+    """Planes guardados: [{nombre, total, hechos, guardado, activo}], el activo primero."""
+    activo = leer()["nombre"]
+    lista = []
+    try:
+        ficheros = sorted(os.listdir(CARPETA_PLANES))
+    except OSError:
+        ficheros = []
+    for nf in ficheros:
+        if not nf.endswith(".json"):
+            continue
+        try:
+            d = _leer_guardado(os.path.join(CARPETA_PLANES, nf))
+        except (OSError, ValueError) as e:
+            log.warning("Plan guardado ilegible %s: %s", nf, e)
+            continue
+        objetos = [o for o in d.get("objetos") or [] if isinstance(o, dict)]
+        nombre = _nombre_plan(d["nombre"])
+        lista.append({"nombre": nombre, "total": len(objetos), "hechos": sum(1 for o in objetos if o.get("estado") == "hecho"),
+                      "guardado": str(d.get("guardado") or ""), "activo": normalizar_clave(nombre) == normalizar_clave(activo)})
+    lista.sort(key=lambda p: (not p["activo"], unidecode(p["nombre"]).lower()))
+    return lista
+
+
+def _existe_otro(nombre, actual=""):
+    if normalizar_clave(nombre) == normalizar_clave(actual):
+        return False
+    return os.path.exists(_ruta_plan(nombre))
+
+
+def nombrar(nombre):
+    """Pone o cambia el nombre del plan activo (y mueve su copia guardada)."""
+    nombre = _nombre_plan(nombre)
+    ruta_nueva = _ruta_plan(nombre)
+    with _lock:
+        antes = _cargar()["nombre"]
+        if _existe_otro(nombre, antes):
+            raise ValueError(_("Ya hay un plan que se llama «{nombre}»", nombre=nombre))
+        ruta_vieja = _ruta_plan(antes) if antes else None
+        _modificar(lambda plan: plan.update(nombre=nombre))
+        if ruta_vieja and ruta_vieja != ruta_nueva and os.path.exists(ruta_vieja):
+            try:
+                os.remove(ruta_vieja)
+            except OSError as e:
+                log.warning("No se pudo borrar %s: %s", ruta_vieja, e)
+    return nombre
+
+
+def _sin_guardar(plan):
+    """El activo no tiene nombre pero sí objetos: cambiar de plan los perdería."""
+    return not plan["nombre"] and bool(plan["objetos"])
+
+
+def nuevo(nombre, descartar=False):
+    """Empieza un plan vacío con ese nombre (el activo queda guardado si tenía nombre)."""
+    nombre = _nombre_plan(nombre)
+    _ruta_plan(nombre)
+    with _lock:
+        if _sin_guardar(_cargar()) and not descartar:
+            raise PermissionError(_("El plan de ahora no tiene nombre: pónselo antes para no perderlo"))
+        if _existe_otro(nombre):
+            raise ValueError(_("Ya hay un plan que se llama «{nombre}»", nombre=nombre))
+        _modificar(lambda plan: plan.update(nombre=nombre, objetos=[]))
+    return nombre
+
+
+def abrir(nombre, descartar=False):
+    """Hace activo un plan guardado; el que estaba activo ya tiene su copia al día."""
+    ruta = _ruta_plan(nombre)
+    with _lock:
+        if _sin_guardar(_cargar()) and not descartar:
+            raise PermissionError(_("El plan de ahora no tiene nombre: pónselo antes para no perderlo"))
+        try:
+            d = _leer_guardado(ruta)
+        except (OSError, ValueError):
+            raise ValueError(_("No encuentro el plan «{nombre}»", nombre=_nombre_plan(nombre)))
+        cargado = _normalizar_plan({"nombre": d["nombre"], "ajustes": d.get("ajustes"), "objetos": d.get("objetos")})
+
+        def fn(plan):
+            plan.update(nombre=cargado["nombre"], ajustes=cargado["ajustes"], objetos=cargado["objetos"])
+        _modificar(fn)
+    return cargado["nombre"]
+
+
+def borrar_plan(nombre):
+    """Borra un plan guardado. Si es el activo, sus objetos se quedan como plan sin nombre."""
+    ruta = _ruta_plan(nombre)
+    with _lock:
+        if normalizar_clave(_cargar()["nombre"]) == normalizar_clave(nombre):
+            _modificar(lambda plan: plan.update(nombre=""))
+        if os.path.exists(ruta):
+            os.remove(ruta)
 
 
 def _nuevo_id():
@@ -198,23 +368,54 @@ def _buscar(plan, id_):
 
 
 def anadir(nombre, ra_h, dec_deg, tipo="", dinamico=None, fotos=None, zoom=None, exposicion=None,
-           estado="pendiente", resultado=None, prioritario=False):
-    """Añade un objeto. Devuelve (objeto, duplicado): si ya había uno con ese nombre no se repite."""
+           estado="pendiente", resultado=None, prioritario=False, giro=None, mosaico=None, en_plan=None):
+    """
+    Añade un objeto. Devuelve (objeto, duplicado): si ya había uno con ese nombre no se repite
+    (pero si llega con giro y el que había no lo tenía, se le pone). Si llega con un mosaico,
+    el que había se cambia a ese mosaico, con su centro y sus fotos: duplicado = "actualizado".
+    `en_plan`: nombre de un plan guardado que no es el activo; el objeto va a ese (su fichero).
+    """
     def fn(plan):
         clave = normalizar_clave(nombre)
         for o in plan["objetos"]:
             if normalizar_clave(o["nombre"]) == clave:
+                if o.get("giro") is None and _giro(giro) is not None:
+                    o["giro"] = _giro(giro)
+                m = _mosaico(mosaico)
+                if m and o["estado"] != "en_curso":
+                    o.update(mosaico=m, ra_h=float(ra_h) % 24.0, dec_deg=max(-90.0, min(90.0, float(dec_deg))))
+                    if fotos:
+                        o["fotos"] = max(1, min(999, int(fotos)))
+                    return o, "actualizado"
                 return o, True
         a = plan["ajustes"]
         o = _normalizar_objeto({
             "id": _nuevo_id(), "nombre": nombre, "ra_h": ra_h, "dec_deg": dec_deg, "tipo": tipo,
             "dinamico": dinamico, "fotos": fotos if fotos else a["fotos_por_defecto"], "prioritario": prioritario,
             "zoom": zoom if zoom is not None else a["zoom_por_defecto"], "exposicion": exposicion,
-            "estado": estado if estado in ESTADOS else "pendiente", "resultado": resultado,
+            "estado": estado if estado in ESTADOS else "pendiente", "resultado": resultado, "giro": giro,
+            "mosaico": mosaico,
         })
         plan["objetos"].append(o)
         return o, False
+    if en_plan and normalizar_clave(en_plan) != normalizar_clave(leer()["nombre"]):
+        return _modificar_guardado(en_plan, fn)
     return _modificar(fn)
+
+
+def _modificar_guardado(nombre_plan, fn):
+    """Como _modificar, pero sobre un plan guardado que no es el activo (datos/planes/<nombre>.json)."""
+    ruta = _ruta_plan(nombre_plan)
+    with _lock:
+        try:
+            d = _leer_guardado(ruta)
+        except (OSError, ValueError):
+            raise ValueError(_("No encuentro el plan «{nombre}»", nombre=_nombre_plan(nombre_plan)))
+        plan = _normalizar_plan({"nombre": d["nombre"], "ajustes": d.get("ajustes"), "objetos": d.get("objetos")})
+        resultado = fn(plan)
+        _guardar_con_nombre(plan)
+        _cache["version"] += 1          # la lista de planes (cuántos objetos tiene cada uno) ha cambiado
+        return copy.deepcopy(resultado)
 
 
 def editar(id_, **campos):
@@ -233,6 +434,12 @@ def editar(id_, **campos):
             o["exposicion"] = float(e) if e not in (None, "", 0, "0") else None
         if "prioritario" in campos:
             o["prioritario"] = bool(campos["prioritario"])
+        if "activo" in campos:
+            o["activo"] = bool(campos["activo"])
+        if "giro" in campos:
+            o["giro"] = _giro(campos["giro"])
+        if "mosaico" in campos:
+            o["mosaico"] = _mosaico(campos["mosaico"])
         if "nombre" in campos and str(campos["nombre"]).strip():
             o["nombre"] = " ".join(str(campos["nombre"]).split())[:60]
         return o
@@ -300,7 +507,7 @@ def preparar_noche():
             if o["estado"] == "pendiente":
                 o["intentos"] = 0
                 o["motivo"] = ""
-        return sum(1 for o in plan["objetos"] if o["estado"] == "pendiente")
+        return sum(1 for o in plan["objetos"] if o["estado"] == "pendiente" and o.get("activo", True))
     return _modificar(fn)
 
 
@@ -363,7 +570,7 @@ def resumen(plan=None):
 def exportar():
     """Plan completo con estados y resultados (copia de seguridad y para seguir en otro PC)."""
     plan = leer()
-    return {"scopepower_plan": 1, "exportado": datetime.now().isoformat(timespec="seconds"),
+    return {"scopepower_plan": 1, "exportado": datetime.now().isoformat(timespec="seconds"), "nombre": plan["nombre"],
             "ajustes": plan["ajustes"], "objetos": plan["objetos"]}
 
 
@@ -402,7 +609,7 @@ def importar(datos, resolver_nombre):
             continue
         o, dup = anadir(ficha["nombre"], ficha["ra_h"], ficha["dec_deg"], ficha.get("tipo", ""),
                         ficha.get("dinamico"), fotos=e.get("fotos"), zoom=e.get("zoom"), prioritario=bool(e.get("prioritario")),
-                        exposicion=e.get("exposicion"),
+                        exposicion=e.get("exposicion"), giro=e.get("giro"), mosaico=e.get("mosaico"),
                         estado=e.get("estado", "pendiente"), resultado=e.get("resultado"))
         if dup:
             duplicados += 1
@@ -547,6 +754,18 @@ def tiempo_por_foto(exposicion_s, medido=None):
     return (float(exposicion_s) + EXTRA_POR_FOTO_DEFECTO_S) / TASA_ACEPTACION_DEFECTO
 
 
+def tiempo_por_foto_objeto(objeto, tpf):
+    """
+    Segundos por foto «de tesela» para el planificador. Un mosaico de n teselas tarda
+    n × (fotos × tpf + FIJO) = fotos × (n·tpf + (n−1)·FIJO/fotos) + FIJO, así que con este
+    tiempo por foto la simulación de un objeto normal le reserva justo lo que dura.
+    """
+    n = teselas(objeto)
+    if n <= 1:
+        return tpf
+    return n * tpf + (n - 1) * FIJO_POR_OBJETO_S / max(1, int(objeto["fotos"]))
+
+
 def fotos_posibles(objeto, v, t, tpf):
     """Fotos apiladas que caben empezando en `t` antes de que el objeto baje o amanezca."""
     if v is None or v.get("hasta") is None:
@@ -567,7 +786,8 @@ def simular(objetos, vis, tpf_de, max_intentos=2, ahora=None):
     inicio, fin = vis.inicio, vis.fin
     t = ahora if (ahora - inicio).sec > 0 else inicio
     t_ini_noche = t
-    candidatos = [o for o in objetos if o["estado"] in ("pendiente", "saltado") and o["intentos"] < max_intentos]
+    candidatos = [o for o in objetos if o["estado"] in ("pendiente", "saltado") and o["intentos"] < max_intentos
+                  and o.get("activo", True)]
     restantes = list(candidatos)
     tramos, esperas = [], []
 
@@ -742,6 +962,8 @@ class TrabajoPlan:
                 r = resumen()
                 if r["total"] == 0:
                     raise RuntimeError(_("El plan está vacío: añade algún objeto"))
+                if r["pendientes"]:
+                    raise RuntimeError(_("Todos los objetos que faltan están desactivados: activa alguno"))
                 raise RuntimeError(ngettext("Plan completado: {n} objeto hecho. Reinicia los resultados para repetirlo",
                                              "Plan completado: {n} objetos hechos. Reinicia los resultados para repetirlo", r['hechos']))
             self._reiniciar()
@@ -874,7 +1096,7 @@ class TrabajoPlan:
                     self._cache_vis = {"clave": clave, "cuando": time.time(), "vis": vis}
         exp_cfg = float(deps.exposicion_config())
         medido = plan.get("medido") or {}
-        tpf = lambda o: tiempo_por_foto(o["exposicion"] or exp_cfg, medido)
+        tpf = lambda o: tiempo_por_foto_objeto(o, tiempo_por_foto(o["exposicion"] or exp_cfg, medido))
         programa = simular(plan["objetos"], vis, tpf, plan["ajustes"]["max_intentos"], ahora or vis.ahora)
         return vis, programa
 
@@ -989,6 +1211,8 @@ class TrabajoPlan:
         exposicion = objeto["exposicion"] or float(originales.get("exposicion_captura") or deps.exposicion_config())
         deps.guardar_config("Dispositivos", {"numero_maximo_imagenes": objeto["fotos"], "zoom_preview": objeto["zoom"],
                                              "exposicion_captura": exposicion})
+        if objeto.get("mosaico"):
+            return self._fotografiar_mosaico(plan, objeto, ra, dec)
 
         # GoTo y centrado
         self._set(fase="goto")
@@ -1060,6 +1284,67 @@ class TrabajoPlan:
         deps.reiniciar_apilado()
         if motivo == "detenido":
             raise PlanDetenido()
+
+    def _fotografiar_mosaico(self, plan, objeto, ra, dec):
+        """
+        Un objeto del plan que es un mosaico: lo hace el trabajo del mosaico (GoTo y centrado
+        de cada tesela, apilado, combinación y galería) y el plan espera a que acabe, pasándole
+        la pausa, la parada y el salto. Hecho si salen todas las teselas.
+        """
+        deps = self.deps
+        ajustes = plan["ajustes"]
+        m = objeto["mosaico"]
+        rejilla = f"{m['filas']}×{m['columnas']}"
+        self._set(fase="mosaico")
+        try:
+            deps.iniciar_mosaico(objeto["nombre"], ra, dec, m["filas"], m["columnas"], m["solape_pct"], objeto["fotos"],
+                                 usar_dark=ajustes["usar_dark"], tipo=objeto.get("tipo", ""), centrar=ajustes["centrar"])
+        except (RuntimeError, ValueError) as e:
+            marcar(objeto["id"], "pendiente", str(e), sumar_intento=True)
+            self._evento(_("{objeto}: {motivo}; se deja para más tarde", objeto=objeto['nombre'], motivo=e))
+            self._dormir(2)
+            return
+        tm = deps.trabajo_mosaico
+        detenido = saltado = pausado_aqui = False
+        while tm.en_curso:
+            if self._cancelar.is_set() and not detenido:
+                detenido = True
+                tm.detener()
+            if self._saltar.is_set():
+                self._saltar.clear()
+                saltado = True
+                tm.detener()
+            if self._pausa.is_set() and not tm.pausado:
+                tm.pausar()
+                pausado_aqui = True
+            elif not self._pausa.is_set() and pausado_aqui and tm.pausado:
+                tm.reanudar()
+                pausado_aqui = False
+            hechas = sum(1 for t in tm.teselas if t.get("estado") == "hecha")
+            self._set(fase="pausado" if tm.pausado else "mosaico", fotos=hechas)
+            time.sleep(1.0)
+        n = len(tm.teselas) or m["filas"] * m["columnas"]
+        hechas = sum(1 for t in tm.teselas if t.get("estado") == "hecha")
+        self._set(fotos=hechas)
+        res = {"archivo": tm.archivo_galeria or None, "fotos": objeto["fotos"], "teselas": f"{hechas}/{n}",
+               "fecha": datetime.now().strftime(formato_fecha()), "parcial": hechas < n}
+        if detenido or self._cancelar.is_set():
+            marcar(objeto["id"], "pendiente", "detenido", res if hechas else None)
+            raise PlanDetenido()
+        if tm.resultado == "terminado" and hechas == n:
+            res["motivo"] = "completo"
+            marcar(objeto["id"], "hecho", "", res)
+            with self._lock:
+                self.hechos_noche += 1
+            self._evento(_("Mosaico {rejilla} de {objeto} hecho", rejilla=rejilla, objeto=objeto['nombre'])
+                         + (": " + res["archivo"] if res["archivo"] else ""),
+                         decir=_("{objeto} terminado y guardado en la galería", objeto=objeto['nombre']))
+            return
+        motivo = _("saltado a mano") if saltado else (_("{hechas} de {n} teselas", hechas=hechas, n=n) if tm.resultado == "terminado"
+                                                      else tm.mensaje or tm.resultado)
+        res["motivo"] = motivo
+        marcar(objeto["id"], "pendiente", motivo, res if hechas else None, sumar_intento=True)
+        self._evento(_("Mosaico de {objeto}: {motivo}; queda pendiente", objeto=objeto['nombre'], motivo=motivo))
 
     def _vigilar_apilado(self, plan, objeto, altura_min, ra, dec):
         """Sigue el apilado hasta que toque parar; devuelve el motivo."""

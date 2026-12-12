@@ -109,6 +109,7 @@ import vigilante_seguimiento
 import plan_sesion
 import mosaico
 import teselas_dss
+import telescopius
 import guia
 import actualizar
 
@@ -2795,7 +2796,8 @@ def esta_noche_objetos():
     except Exception as e:
         log.exception("Error calculando Esta noche")
         return jsonify({"error": str(e)}), 500
-    return jsonify(datos)
+    # El lugar va para la gráfica de altura que pinta el móvil (sin tocar lo que guarda esta_noche)
+    return jsonify(dict(datos, lugar={"lat": LATITUD_OBSERVATORIO, "lon": LONGITUD_OBSERVATORIO, "alt": ALTITUD_OBSERVATORIO}))
 
 
 @app.route('/foto-prueba')
@@ -7803,9 +7805,20 @@ def _deps_plan():
         es_de_dia=es_de_dia,
         otro_trabajo_en_curso=_trabajos_en_curso,
         cancelar_centrado=lambda: centrado.trabajo_centrado.cancelar(),
+        iniciar_mosaico=_mosaico_desde_plan,
+        trabajo_mosaico=mosaico.trabajo_mosaico,
         bucle=bucle,
         decir=voz.decir,
     )
+
+
+def _mosaico_desde_plan(nombre, ra_h, dec_deg, filas, columnas, solape_pct, fotos_por_tesela, usar_dark=True, tipo="", centrar=True):
+    """Un objeto del plan que es un mosaico: lo lanza el trabajo del mosaico (el plan espera)."""
+    motivo = _sin_espacio_en_disco()
+    if motivo:
+        raise RuntimeError(motivo)
+    mosaico.trabajo_mosaico.iniciar(_deps_mosaico(), nombre, ra_h, dec_deg, filas, columnas, solape_pct, fotos_por_tesela,
+                                    usar_dark=usar_dark, tipo=tipo, centrar=centrar, desde_plan=True)
 
 
 def _resolver_nombre_plan(nombre):
@@ -7881,6 +7894,8 @@ def plan_ver():
         "tiempo_por_foto_s": round(plan_sesion.tiempo_por_foto(deps.exposicion_config(), plan.get("medido")), 1),
         "exposicion_config": deps.exposicion_config(),
         "estado": t.estado(), "version_lista": plan_sesion.version(), "resumen": plan_sesion.resumen(plan),
+        "nombre": plan["nombre"], "planes": plan_sesion.planes(),
+        "lugar": {"lat": LATITUD_OBSERVATORIO, "lon": LONGITUD_OBSERVATORIO, "alt": ALTITUD_OBSERVATORIO},
     })
 
 
@@ -7891,7 +7906,8 @@ def plan_estado():
 
 @app.route('/plan/objetos', methods=['POST'])
 def plan_anadir():
-    """{nombre, ra?, dec?, tipo?, fotos?, zoom?, exposicion?}: sin ra/dec se resuelve el nombre."""
+    """{nombre, ra?, dec?, tipo?, fotos?, zoom?, exposicion?, giro?, mosaico?}: sin ra/dec se resuelve el nombre.
+    mosaico = {filas, columnas, solape_pct}; fotos son entonces las de cada tesela."""
     datos = request.get_json(silent=True) or {}
     nombre = " ".join(str(datos.get("nombre", "")).split())
     if not nombre:
@@ -7914,17 +7930,22 @@ def plan_anadir():
     try:
         o, dup = plan_sesion.anadir(ficha["nombre"], ficha["ra_h"], ficha["dec_deg"], ficha.get("tipo", ""),
                                     ficha.get("dinamico"), fotos=datos.get("fotos"), zoom=datos.get("zoom"),
-                                    exposicion=datos.get("exposicion"), prioritario=bool(datos.get("prioritario")))
+                                    exposicion=datos.get("exposicion"), prioritario=bool(datos.get("prioritario")),
+                                    giro=datos.get("giro"), mosaico=datos.get("mosaico"), en_plan=datos.get("plan") or None)
     except (TypeError, ValueError) as e:
         return jsonify({"ok": False, "error": _("Datos no válidos: {e}", e=e)}), 400
-    return jsonify({"ok": True, "objeto": o, "duplicado": dup, "total": plan_sesion.resumen()["total"]})
+    plan = plan_sesion.leer()
+    destino = next((p for p in plan_sesion.planes() if datos.get("plan") and plan_sesion.normalizar_clave(p["nombre"]) == plan_sesion.normalizar_clave(datos["plan"])), None)
+    if destino and not destino["activo"]:
+        return jsonify({"ok": True, "objeto": o, "duplicado": dup, "total": destino["total"], "plan": destino["nombre"]})
+    return jsonify({"ok": True, "objeto": o, "duplicado": dup, "total": plan_sesion.resumen(plan)["total"], "plan": plan["nombre"]})
 
 
 @app.route('/plan/objetos/<id_>', methods=['POST'])
 def plan_editar(id_):
     datos = request.get_json(silent=True) or {}
     try:
-        o = plan_sesion.editar(id_, **{k: datos[k] for k in ("fotos", "zoom", "exposicion", "nombre", "prioritario") if k in datos})
+        o = plan_sesion.editar(id_, **{k: datos[k] for k in ("fotos", "zoom", "exposicion", "nombre", "prioritario", "giro", "mosaico", "activo") if k in datos})
     except (TypeError, ValueError) as e:
         return jsonify({"ok": False, "error": _("Datos no válidos: {e}", e=e)}), 400
     if o is None:
@@ -7962,6 +7983,37 @@ def plan_vaciar():
     return jsonify({"ok": True})
 
 
+@app.route('/plan/planes')
+def plan_planes():
+    """Planes guardados con nombre y el nombre del activo."""
+    return jsonify({"activo": plan_sesion.leer()["nombre"], "planes": plan_sesion.planes()})
+
+
+@app.route('/plan/planes/<accion>', methods=['POST'])
+def plan_planes_accion(accion):
+    """{nombre, descartar?}: nombrar el activo, empezar uno nuevo, abrir uno guardado o borrarlo."""
+    datos = request.get_json(silent=True) or {}
+    nombre = str(datos.get("nombre") or "")
+    if accion in ("nuevo", "abrir") and plan_sesion.trabajo_plan.en_curso:
+        return jsonify({"ok": False, "error": _("Detén el plan antes de cambiar a otro")}), 409
+    try:
+        if accion == "nombrar":
+            plan_sesion.nombrar(nombre)
+        elif accion == "nuevo":
+            plan_sesion.nuevo(nombre, descartar=bool(datos.get("descartar")))
+        elif accion == "abrir":
+            plan_sesion.abrir(nombre, descartar=bool(datos.get("descartar")))
+        elif accion == "borrar":
+            plan_sesion.borrar_plan(nombre)
+        else:
+            return jsonify({"ok": False, "error": _("Acción desconocida")}), 404
+    except PermissionError as e:
+        return jsonify({"ok": False, "error": str(e), "sin_nombre": True}), 409
+    except (ValueError, OSError) as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    return jsonify({"ok": True, "activo": plan_sesion.leer()["nombre"], "planes": plan_sesion.planes()})
+
+
 @app.route('/plan/reiniciar-resultados', methods=['POST'])
 def plan_reiniciar_resultados():
     if plan_sesion.trabajo_plan.en_curso:
@@ -7988,8 +8040,17 @@ def plan_messier():
 
 @app.route('/plan/importar', methods=['POST'])
 def plan_importar():
-    """{"plan": {...exportado por ScopePower...}} o {"nombres": "M31\\nM42\\n..."} (un nombre por línea)."""
+    """
+    {"plan": {...exportado por ScopePower...}}, {"nombres": "M31\\nM42\\n..."} (un nombre por línea)
+    o {"telescopius_csv": "..."} (una lista exportada de Telescopius, con su encuadre).
+    """
     datos = request.get_json(silent=True) or {}
+    if datos.get("telescopius_csv"):
+        try:
+            objetos, malas = telescopius.leer_csv(str(datos["telescopius_csv"]))
+        except telescopius.ErrorTelescopius as e:
+            return jsonify({"ok": False, "error": str(e)}), 400
+        return jsonify(_importar_telescopius(objetos, malas))
     if isinstance(datos.get("plan"), dict):
         r = plan_sesion.importar(datos["plan"], _resolver_nombre_plan)
     elif datos.get("nombres"):
@@ -7997,6 +8058,48 @@ def plan_importar():
     else:
         return jsonify({"ok": False, "error": _("No hay nada que importar: un plan de ScopePower o una lista de nombres")}), 400
     return jsonify({"ok": True, **r, "total": plan_sesion.resumen()["total"]})
+
+
+def _importar_telescopius(objetos, malas):
+    r = plan_sesion.importar({"objetos": objetos}, _resolver_nombre_plan)
+    r["no_encontrados"] = list(r.get("no_encontrados") or []) + list(malas)
+    return {"ok": True, **r, "con_giro": sum(1 for o in objetos if o.get("giro") is not None),
+            "total": plan_sesion.resumen()["total"]}
+
+
+@app.route('/plan/telescopius')
+def plan_telescopius():
+    """Listas de Telescopius del usuario (API, con la clave de secretos.ini)."""
+    clave = secretos.obtener("telescopius_clave")
+    if not clave:
+        return jsonify({"ok": True, "clave": False, "listas": []})
+    try:
+        return jsonify({"ok": True, "clave": True, "listas": telescopius.listas(clave)})
+    except telescopius.ErrorTelescopius as e:
+        return jsonify({"ok": False, "clave": True, "error": str(e)})
+
+
+@app.route('/plan/telescopius/clave', methods=['POST'])
+def plan_telescopius_clave():
+    """Guarda (o borra, con "") la clave de la API de Telescopius en secretos.ini."""
+    clave = str((request.get_json(silent=True) or {}).get("clave") or "").strip()
+    if clave and not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", clave):
+        return jsonify({"ok": False, "error": _("Esa clave no tiene la forma de una clave de la API de Telescopius")}), 400
+    secretos.guardar("telescopius_clave", clave)
+    return plan_telescopius()
+
+
+@app.route('/plan/telescopius/importar', methods=['POST'])
+def plan_telescopius_importar():
+    """Trae al plan los objetos de una lista de Telescopius: {"lista": id}."""
+    id_lista = str((request.get_json(silent=True) or {}).get("lista") or "")
+    try:
+        objetos, malas = telescopius.objetos_lista(secretos.obtener("telescopius_clave"), id_lista)
+    except telescopius.ErrorTelescopius as e:
+        return jsonify({"ok": False, "error": str(e)})
+    if not objetos:
+        return jsonify({"ok": False, "error": _("Esa lista de Telescopius no tiene objetos con coordenadas")})
+    return jsonify(_importar_telescopius(objetos, malas))
 
 
 @app.route('/plan/exportar')
