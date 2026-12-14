@@ -3145,7 +3145,7 @@ SIGMA_COLOR_CAPA = 1.5
 # Un halo es redondo y cae hacia fuera; una nebulosa no. A cada estrella saturada
 # (las que la capa de estrellas tiene a tope) se le mide en la capa sin estrellas
 # el perfil radial, la mediana por anillos de cada canal sobre el cielo de
-# alrededor, se obliga a que baje hacia fuera y se resta. La mediana no ve lo que
+# alrededor (por sectores: ver más abajo), se obliga a que baje hacia fuera y se resta. La mediana no ve lo que
 # solo ocupa parte del anillo, así que la nebulosa de al lado se queda. Lo que sí
 # se llevaría es una nebulosa de reflexión redonda alrededor de la propia estrella
 # (las Pléyades): para esos casos se apaga con halo_saturadas = false.
@@ -3159,6 +3159,17 @@ SIGMA_COLOR_CAPA = 1.5
 # alrededor de una estrella también baja hacia fuera (tres en el borde del Alma: un
 # millón de ADU·px de rojo cada una); hasta 160 px, cuatro o cinco veces menos, y el
 # halo se va igual (queda menos de 1 ADU).
+#
+# La mediana del anillo solo aguanta una nebulosa que ocupe menos de la mitad. En
+# M 42 del 11-dic (36 × 20 s, para no quemar el núcleo) la nebulosa rodea casi entera
+# al Trapecio y a la estrella de M 43: la mediana de cada anillo era nebulosa, y al
+# restarla en todo el círculo de 320 px, en el lado oscuro (la boca del pez) quedaban
+# miles de ADU por debajo del cielo, distintos en cada canal: manchas negras y
+# blancas en el núcleo y una mancha naranja en M 43. Ahora cada anillo se parte en
+# HALO_SECTORES sectores y el perfil es la mediana del sector más oscuro: el halo
+# está en todas las direcciones y la nebulosa no, así que lo que no llega a todas
+# se queda. Y por si una nebulosa sí rodea la estrella entera, la resta nunca deja
+# un píxel más de HALO_TOLERANCIA_SIGMAS ruidos por debajo del cielo.
 
 HALO_SATURADA = 0.9         # fracción de la capa de estrellas desde la que un píxel está saturado
 HALO_BRILLANTE = 0.3        # desde aquí la estrella es brillante: su halo también se resta, hasta HALO_RADIO_BRILLANTE_PX
@@ -3168,6 +3179,9 @@ HALO_RADIO_BRILLANTE_PX = 160   # lo mismo para una brillante sin saturar
 HALO_PASO_PX = 4            # anchura de cada anillo
 HALO_RADIO_MIN_PX = 6       # por dentro de este radio el perfil es el del primer anillo
 HALO_MAX_ESTRELLAS = 40     # como mucho, las más saturadas y después las más brillantes
+HALO_SECTORES = 8           # sectores de cada anillo: el perfil es el del más oscuro
+HALO_MIN_SECTOR_PX = 8      # píxeles de un sector para que cuente
+HALO_TOLERANCIA_SIGMAS = 3.0   # la resta no baja un píxel de cielo - esto × el ruido del cielo de alrededor
 
 
 def _tope_capa(capa_U):
@@ -3210,6 +3224,19 @@ def estrellas_con_halo(capa_U):
     return [(x, y, r) for __, __, __, x, y, r in lista[:HALO_MAX_ESTRELLAS]]
 
 
+def _sesgo_minimo(ruido, n, sectores):
+    """
+    Lo que el ruido baja la menor de `sectores` medianas de n píxeles (ruido: sigma
+    de un píxel): la mediana tiene sigma 1,2533·ruido/raíz(n) y el mínimo de 8 cae de
+    media 1,42 de esas sigmas por debajo. Se suma para que el sector más oscuro no
+    deje sin restar un trozo de halo en los anillos pequeños.
+    """
+    if sectores < 2 or n < 1:
+        return 0.0
+    esperado = {2: 0.564, 3: 0.846, 4: 1.029, 5: 1.163, 6: 1.267, 7: 1.352, 8: 1.424}.get(sectores, 1.424)
+    return esperado * 1.2533 * float(ruido) / np.sqrt(float(n))
+
+
 def quitar_halos_saturadas(objeto, capa_U, escala=1.0):
     """
     Resta de la capa sin estrellas `objeto` (3, H, W), lineal, el halo de cada estrella
@@ -3232,24 +3259,39 @@ def quitar_halos_saturadas(objeto, capa_U, escala=1.0):
         yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
         r = np.hypot(xx - x, yy - y)
         anillo = np.clip(((r - r_min) / paso).astype(np.int32), -1, len(radios))       # -1 dentro, len fuera
-        orden = np.argsort(anillo, axis=None, kind="stable")
-        cortes = np.searchsorted(anillo.ravel()[orden], np.arange(len(radios) + 1))
+        ns = HALO_SECTORES
+        sector = (((np.arctan2(yy - y, xx - x) + np.pi) / (2 * np.pi)) * ns).astype(np.int32) % ns
+        # Clave anillo·sectores + sector; los de dentro (-1) y los de fuera quedan en los extremos
+        clave = (anillo * ns + sector).ravel()
+        orden = np.argsort(clave, kind="stable")
+        cortes = np.searchsorted(clave[orden], np.arange(len(radios) * ns + 1))
         fuera = (r >= 0.85 * r_max) & (r <= r_max)
         if int(fuera.sum()) < 50:
             continue
+        sector_fuera = sector[fuera]
         for c in range(3):
             v = salida[c, y0:y1, x0:x1]             # una vista: se escribe en `salida`
-            cielo = float(np.median(v[fuera]))
+            vf = v[fuera]
+            # El cielo, igual que el perfil: el sector más oscuro del borde; y su ruido (MAD)
+            trozos = [vf[sector_fuera == s] for s in range(ns)]
+            trozos = [t for t in trozos if t.size >= HALO_MIN_SECTOR_PX] or [vf]
+            oscuro = min(trozos, key=np.median)
+            ruido = 1.4826 * float(np.median(np.abs(oscuro - np.median(oscuro))))
+            cielo = float(np.median(oscuro)) + _sesgo_minimo(ruido, oscuro.size, len(trozos))
             plano = v.ravel()[orden]
             perfil = np.zeros(len(radios), np.float32)
             for k in range(len(radios)):
-                a, b = cortes[k], cortes[k + 1]
-                if b - a >= 8:
-                    perfil[k] = float(np.median(plano[a:b])) - cielo
+                medianas = [(float(np.median(plano[a:b])), b - a) for a, b in
+                            ((cortes[k * ns + s], cortes[k * ns + s + 1]) for s in range(ns)) if b - a >= HALO_MIN_SECTOR_PX]
+                if medianas:
+                    m, npx = min(medianas)
+                    perfil[k] = m + _sesgo_minimo(ruido, npx, len(medianas)) - cielo
             perfil = cv2.GaussianBlur(perfil.reshape(1, -1), (0, 0), 1.5, borderType=cv2.BORDER_REPLICATE).ravel()
             perfil = np.minimum.accumulate(np.clip(perfil, 0.0, None))         # no negativo y bajando hacia fuera
             modelo = np.interp(r.ravel(), radios, perfil, left=float(perfil[0]), right=0.0).reshape(r.shape)
-            v -= modelo.astype(np.float32)
+            # Nunca más de HALO_TOLERANCIA_SIGMAS ruidos por debajo del cielo
+            suelo = cielo - HALO_TOLERANCIA_SIGMAS * ruido
+            v -= np.minimum(modelo.astype(np.float32), np.maximum(v - np.float32(suelo), 0.0))
     return salida, len(estrellas)
 
 
