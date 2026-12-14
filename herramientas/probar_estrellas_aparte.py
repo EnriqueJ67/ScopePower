@@ -843,6 +843,26 @@ def prueba_halos_saturadas():
     igual, n0 = procesado.quitar_halos_saturadas(objeto, sin_brillantes)
     comprobar(n0 == 0 and igual is objeto, "sin estrellas saturadas ni brillantes la capa se devuelve tal cual")
 
+    # M 42 del 11-dic: la nebulosa rodea casi entera a la estrella saturada (el Trapecio)
+    # y solo queda oscuro un lado (la boca del pez). La mediana de cada anillo era
+    # nebulosa y, restada en todo el círculo, dejaba el lado oscuro miles de ADU por
+    # debajo del cielo: manchas negras, blancas y naranjas en el núcleo.
+    ang = np.arctan2(yy - ey, xx - ex)
+    lado = np.clip(np.cos(ang - 2.5) + 0.6, 0, 1)                  # 0 en algo menos de un tercio del círculo
+    m42 = (20000.0 * np.exp(-r / 60.0) + 3000.0 * np.exp(-r / 200.0)) * lado
+    color = np.array([1.0, 0.8, 0.9], np.float32)
+    objeto = (cielo[:, None, None] + color[:, None, None] * (m42 + halo)[None] + rng.normal(0, 4.0, (3, h, w))).astype(np.float32)
+    trapecio = np.clip(np.clip(1.5 * np.exp(-r ** 2 / (2 * 4.0 ** 2)), 0, 1)[None].repeat(3, axis=0), 0, 1)
+    limpio, n = procesado.quitar_halos_saturadas(objeto, trapecio)
+    bajo = float((limpio - cielo[:, None, None]).min())
+    comprobar(n == 1 and bajo > -6 * 4.0, f"con la estrella dentro de M 42 ningún píxel se queda por debajo del cielo (mínimo {bajo:.0f} ADU)")
+    brillante = (lado > 0.99) & (r > 100) & (r < 200)
+    queda = float(np.median((limpio[0] - cielo[0])[brillante]) / np.median((objeto[0] - cielo[0])[brillante]))
+    comprobar(queda > 0.95, f"y la nebulosa se queda ({100 * queda:.0f} % entre 100 y 200 px)")
+    oscuro = (lado == 0) & (r > 40) & (r < 200)
+    resto = float(np.median((limpio[2] - cielo[2])[oscuro]))
+    comprobar(abs(resto) < 0.6, f"en el lado oscuro se va el halo azul y nada más ({resto:.1f} ADU)")
+
 
 def prueba_gradiente():
     print("19. Quitar el gradiente sin llevarse una nebulosa grande y débil")
