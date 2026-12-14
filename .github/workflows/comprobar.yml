@@ -170,6 +170,11 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python herramientas/probar_rastros.py
 
+      - name: Prueba de las luces parásitas (dither de una nebulosa brillante sin falsos positivos, linterna y salto general sí)
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python herramientas/probar_luces.py
+
       - name: Prueba del apilado con rastros y «Aceptar todas las fotos» (apilador de verdad, fotos sintéticas, sin ASTAP)
         env:
           PYTHONIOENCODING: utf-8
