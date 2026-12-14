@@ -407,7 +407,13 @@ def _categoria_de_texto(texto, es_nombre=False):
         return "Galaxia"
     if "globular" in t:
         return "Cúmulo globular"
-    if "abierto" in t or "open" in t or "asociacion" in t or "association" in t or "nebulosity" in t:
+    # Cúmulo con nebulosa (OpenNGC «Cl+N», Stellarium «cluster associated with nebulosity»):
+    # M 42, NGC 2264, NGC 2244, IC 1396... En foto lo que se ve y se procesa es la nebulosa,
+    # así que va con las nebulosas (preset «Nebulosas», galería). Con «Cúmulo abierto» el
+    # GoTo a M 42 cargaba el preset «Cúmulos» (14-dic).
+    if "nebulosity" in t or ("cumulo" in t and "nebulosa" in t):
+        return "Nebulosa"
+    if "abierto" in t or "open" in t or "asociacion" in t or "association" in t:
         return "Cúmulo abierto"
     if "cumulo" in t or "cluster" in t:
         # Un tipo genérico ("star cluster" de Stellarium) se da por abierto; en un

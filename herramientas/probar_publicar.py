@@ -557,6 +557,21 @@ def solucion_en_cache(simbad=None, quitar=False):
     galeria_anotada._guardar_en_cache(f"{st.st_size}_{st.st_mtime_ns}", None if quitar else solucion_de_prueba(simbad))
 
 
+def casos_categorias():
+    """Familia (galería y preset automático) de objetos con tipos dudosos del catálogo y de Stellarium."""
+    cat = catalogo_offline.categoria_objeto
+    # M 42 es «Cl+N» en OpenNGC: es una nebulosa, no un cúmulo (cargaba el preset «Cúmulos»)
+    for nombre in ("M 42", "NGC 2264", "IC 1396"):
+        assert cat("", nombre) == "Nebulosa", (nombre, cat("", nombre))
+    assert cat("cluster associated with nebulosity", "M 42") == "Nebulosa"
+    assert cat("Cúmulo con nebulosa") == "Nebulosa"
+    assert cat("HII region") == "Nebulosa" and cat("", "M 43") == "Nebulosa"
+    assert cat("", "M 45") == "Cúmulo abierto" and cat("star cluster") == "Cúmulo abierto"
+    assert cat("Asociación estelar") == "Cúmulo abierto" and cat("open cluster") == "Cúmulo abierto"
+    assert cat("", "M 13") == "Cúmulo globular" and cat("", "M 31") == "Galaxia"
+    print("✅ categorías: los cúmulos con nebulosa (M 42) van con las nebulosas y los cúmulos siguen siendo cúmulos")
+
+
 def casos_anotaciones_publicas():
     """La lista blanca y la escala de las anotaciones de la Luna y el Sol, con los datos de sus módulos."""
     luna = {"ok": True, "luna": True, "ancho": 3200, "alto": 2400, "iluminada": 0.89, "dudosa": False,
@@ -1524,6 +1539,7 @@ try:
     assert publicar.observador_publico(publicar.leer_config()) is None
     CONFIG["coordenadas"] = "redondeadas"
     print("✅ slug, url_valida y observador 'ninguna'")
+    casos_categorias()
     casos_anotaciones_publicas()
 
     falso = ServidorFalso(os.path.join(RAIZ, "hosting_falso"))
