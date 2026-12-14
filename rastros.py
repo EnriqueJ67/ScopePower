@@ -51,6 +51,12 @@ CELDAS = 12                 # rejilla CELDAS × CELDAS de medianas del fondo
 SIGMA_LUZ = 1.5             # subida del fondo por zonas, en sigmas del ruido por píxel
 SALTO_GENERAL = 0.25        # subida de toda la foto a la vez, fracción del fondo
 FOTOS_HISTORIAL = 3         # fotos anteriores con las que se compara
+# Las celdas del objeto (fondo muy por encima del cielo) toleran una subida proporcional a lo que
+# sobresalen: el historial no está alineado y, tras un dither de 20-25 px, el núcleo de M 42
+# (11-dic, ~600 ADU sobre el cielo) movía la mediana de su celda +1,6 a +2,5 σ y la foto se
+# descartaba como luz parásita. Una linterna sube también el cielo oscuro, que sigue con el umbral
+# de siempre.
+FRACCION_OBJETO = 0.15
 
 # Clasificación de rastros (px de media resolución)
 FRANJA = 80                 # medio ancho de la franja enderezada (las luces de un avión van hasta ~40 px)
@@ -176,18 +182,25 @@ def detectar_luz(rejilla, historial, ruido):
     El cielo cambia casi igual en toda la foto (crepúsculo, amanecer, objeto
     que baja): esa parte común no cuenta mientras no sea un salto brusco. Una
     linterna o unos faros iluminan más un lado que otro.
+
+    Las fotos no están alineadas: con el dither o la deriva, una nebulosa
+    brillante cambia de celda y la mediana de la celda sube aunque no haya
+    ninguna luz. Por eso cada celda tolera, además, FRACCION_OBJETO de lo que
+    su referencia sobresale del cielo; en el cielo oscuro eso es casi nada.
     """
     if len(historial) < 1:
         return None
+    ruido = max(ruido, 1e-3)
     referencia = np.median(np.stack(historial[-FOTOS_HISTORIAL:]), axis=0)
     diferencia = rejilla - referencia
     comun = float(np.median(diferencia))
-    local = (diferencia - comun) / max(ruido, 1e-3)
+    sobresale = np.maximum(referencia - float(np.median(referencia)), 0.0)
+    local = (diferencia - comun - FRACCION_OBJETO * sobresale) / ruido
     maxima = float(local.max())
     if maxima >= SIGMA_LUZ:
         return {"subida": round(maxima, 2), "zona": round(float((local >= SIGMA_LUZ).mean()), 2)}
     if comun > SALTO_GENERAL * float(np.median(referencia)):
-        return {"subida": round(comun / max(ruido, 1e-3), 2), "zona": 1.0}
+        return {"subida": round(comun / ruido, 2), "zona": 1.0}
     return None
 
 
