@@ -1327,6 +1327,7 @@ window.I18N_CATALOGO = {
 "{n} sin resolver":"{n} unsolved",
 "{n} sin su rastro":["{n} without its trail", "{n} without their trails"],
 "{n} toma":["{n} frame", "{n} frames"],
+"{n} volteo de meridiano":["{n} meridian flip", "{n} meridian flips"],
 "{n} ya estaban":"{n} were already there",
 "{n} × {n} celdas de unos {px} px":"{n} × {n} cells of about {px} px",
 "{n} ángulo":["{n} angle", "{n} angles"],
