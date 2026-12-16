@@ -1590,15 +1590,17 @@ class ApiladorEnTiempoReal:
                     if len(self.desplazamientos) > 200:
                         self.desplazamientos.pop(0)
 
-            # Deriva del campo: dónde cae en el cielo el centro de esta foto (deriva.py)
-            try:
-                wcs_foto = self.ref_info["wcs"] if metodo == "REF" else resuelto["wcs"]
-                centro = wcs_foto.pixel_to_world((r.shape[1] - 1) / 2.0, (r.shape[0] - 1) / 2.0)
-                medida = deriva.estado.medir(hdr, centro)
-                if medida is not None and metodo != "REF":
-                    print(f"🧭 Deriva medida: {medida[0]:+.0f}″ este, {medida[1]:+.0f}″ norte")
-            except Exception as e:
-                print(f"⚠️ No se pudo medir la deriva: {e}")
+            # Deriva del campo: dónde cae en el cielo el centro de esta foto (deriva.py). Solo
+            # las fotos del bucle llevan en la cabecera lo que se movió la montura a propósito
+            if deriva.CLAVE_SESION in hdr:
+                try:
+                    wcs_foto = self.ref_info["wcs"] if metodo == "REF" else resuelto["wcs"]
+                    centro = wcs_foto.pixel_to_world((r.shape[1] - 1) / 2.0, (r.shape[0] - 1) / 2.0)
+                    medida = deriva.estado.medir(hdr, centro)
+                    if medida is not None and metodo != "REF":
+                        print(f"🧭 Deriva medida: {medida[0]:+.0f}″ este, {medida[1]:+.0f}″ norte")
+                except Exception as e:
+                    print(f"⚠️ No se pudo medir la deriva: {e}")
 
             esquinas = esquinas_transformadas(M, r.shape[1], r.shape[0])
 
