@@ -77,6 +77,7 @@ import disco
 import correccion_ejes
 import dither
 import deriva
+import meridiano
 import espacio_disco
 import rastros
 import apuntado_teorico
@@ -862,6 +863,95 @@ def hacer_dither():
              lejos=round(math.hypot(*r["posicion"]) / escala))
 
 
+# Volteo de meridiano de una alemana durante el apilado (meridiano.py). Sin SideOfPier en el
+# driver se recuerda adónde se volteó, para no repetirlo con el mismo objeto.
+_volteo_meridiano = {"hecho_en": None}
+SEPARACION_MISMO_OBJETO_DEG = 1.0
+
+
+def _objetivo_volteo(actual):
+    """
+    Adónde volver tras el volteo (SkyCoord ICRS): el último GoTo o el punto de partida del
+    dither si están a menos de 1° de donde apunta la montura (el objeto del apilado, sin el
+    último paso del dither), y si no, donde apunta ahora.
+    """
+    candidatos = []
+    if ULTIMO_GOTO.get("ra") is not None:
+        candidatos.append((SkyCoord(ra=float(ULTIMO_GOTO["ra"]) * u.hourangle, dec=float(ULTIMO_GOTO["dec"]) * u.deg),
+                           ULTIMO_GOTO.get("objeto") or ""))
+    if estado_dither.origen is not None:
+        candidatos.append((estado_dither.origen, ""))
+    for c, nombre in candidatos:
+        if float(c.separation(actual).deg) < SEPARACION_MISMO_OBJETO_DEG:
+            return c, nombre
+    return actual, ""
+
+
+def vigilar_meridiano():
+    """
+    Antes de cada foto del bucle del apilado (bucle_captura.py): con una alemana, espera si la
+    foto acabaría pasado el margen del meridiano y voltea cuando toca (meridiano.py), recentra
+    con plate solving y deja el dither con un punto de partida nuevo.
+    """
+    conf = meridiano.leer_config()
+    if not montura.esta_conectado() or not meridiano.aplica(conf, _montura_info["modo"]):
+        return {"accion": "nada"}
+    try:
+        ra_m, dec_m, lado = montura.ejecutar(
+            lambda tel: (tel.RightAscension, tel.Declination, meridiano.leer_lado(tel)), timeout=10)
+    except ErrorHardware as e:
+        log.warning("Meridiano: no se pudo leer la montura (%s)", e)
+        return {"accion": "nada"}
+    ra_i, dec_i = coordenadas.desde_montura(ra_m, dec_m)
+    actual = SkyCoord(ra=ra_i * u.hourangle, dec=dec_i * u.deg)
+    hecho = _volteo_meridiano["hecho_en"]
+    volteado = hecho is not None and float(hecho.separation(actual).deg) < SEPARACION_MISMO_OBJETO_DEG
+    ha = meridiano.angulo_horario_h(ra_m, time.time(), LONGITUD_OBSERVATORIO)
+    exposicion = float(_PARAMETROS_BUCLE.get("exposicion") or EXPOSICION)
+    accion = meridiano.decidir(ha, lado, exposicion, conf, volteado=volteado)
+    minutos = meridiano.minutos_para_voltear(ha, conf)
+    pendiente = lado != meridiano.LADO_ESTE if lado is not None else not volteado
+    aviso = (_("volteo de meridiano en {n} min", n=max(0, round(minutos)))
+             if pendiente and abs(ha) <= 6.0 and minutos <= 120 else "")
+    if accion == meridiano.NADA:
+        return {"accion": "nada", "aviso": aviso}
+    if accion == meridiano.ESPERAR:
+        return {"accion": "esperar", "aviso": aviso,
+                "mensaje": _("volteo de meridiano en {n} min: no se empieza una foto que acabaría después",
+                             n=max(1, round(minutos)))}
+
+    objetivo, nombre = _objetivo_volteo(actual)
+    log.info("Meridiano: volteo con HA %+.2f h, lado %s, hacia %s", ha, lado, objetivo.to_string("hmsdms"))
+    voz.decir(_("Volteo de meridiano: la montura gira al otro lado del pilar"))
+    ra_t, dec_t = coordenadas.a_montura(objetivo.ra.hour, objetivo.dec.deg)
+    try:
+        r = montura.ejecutar(lambda tel: meridiano.voltear(tel, ra_t, dec_t), timeout=600)
+    except (meridiano.ErrorVolteo, ErrorHardware) as e:
+        return {"accion": "error", "mensaje": str(e)}
+    _volteo_meridiano["hecho_en"] = objetivo
+    _apuntado_cache["t"] = 0.0          # la orientación de la cámara cambia con el lado del pilar
+    estado_dither.reiniciar()           # el dither arranca de nuevo alrededor del objeto recentrado
+    deriva.estado.reiniciar("volteo de meridiano")   # campo girado 180° y otro lado del pilar: otra referencia
+    time.sleep(asentamiento_montura())
+    mensaje = _("Volteo de meridiano hecho{forzado}", forzado=_(" (forzado con SideOfPier)") if r["forzado"] else "")
+    if conf["recentrar"]:
+        try:
+            hilo = centrado.trabajo_centrado.iniciar(
+                camara, montura, objetivo.ra.hour, objetivo.dec.deg, objeto=nombre or _("volteo de meridiano"),
+                calcular_altitud=calcular_altitud, altura_minima=float(ALTURA_MINIMA))
+            hilo.join(timeout=900)
+            res = centrado.trabajo_centrado.estado()
+            mensaje += " · " + _("recentrado: {r}", r=res.get("resultado") or res.get("mensaje") or "?")
+            if res.get("resultado") in ("error", "cancelado"):
+                log.warning("Meridiano: el recentrado tras el volteo no salió bien (%s); se sigue apilando",
+                            res.get("error_final"))
+        except RuntimeError as e:
+            mensaje += " · " + _("sin recentrar: {e}", e=e)
+    voz.decir(_("Volteo de meridiano hecho; sigue el apilado"))
+    log.info("Meridiano: %s", mensaje)
+    return {"accion": "volteado", "mensaje": mensaje}
+
+
 # Bucle de captura del apilado en el servidor (ver bucle_captura.py). Se
 # define aquí y se conecta a capturar_y_guardar más abajo, cuando exista.
 from bucle_captura import BucleCaptura
@@ -872,6 +962,7 @@ bucle = BucleCaptura(
     otros_trabajos=(darks.trabajo_darks, centrado.trabajo_centrado, foto_continua.trabajo_continuo),
     dither=hacer_dither,
     deriva=preparar_foto_deriva,
+    meridiano=vigilar_meridiano,
 )
 _cfg_dither = _config_dithering()
 bucle.configurar_dithering(_cfg_dither["activado"], _cfg_dither["cada_n_fotos"])

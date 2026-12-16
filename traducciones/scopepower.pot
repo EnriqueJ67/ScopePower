@@ -16,6 +16,10 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.11.0\n"
 
+#: ScopePower.py
+msgid " (forzado con SideOfPier)"
+msgstr ""
+
 #: puesta_estacion.py
 msgid " y "
 msgstr ""
@@ -958,6 +962,10 @@ msgstr ""
 
 #: pausa_darks.py
 msgid "Apilado en pausa. Pon la tapa del telescopio para hacer los darks"
+msgstr ""
+
+#: bucle_captura.py
+msgid "Apilado en pausa: el volteo de meridiano ha fallado"
 msgstr ""
 
 #: pausa_darks.py
@@ -6613,6 +6621,10 @@ msgstr ""
 msgid "La montura no terminó el movimiento en {s} s"
 msgstr ""
 
+#: meridiano.py
+msgid "La montura no terminó el volteo en {s} s"
+msgstr ""
+
 #: montura_ejes.py
 msgid "La montura rechazó {orden} (error {codigo})"
 msgstr ""
@@ -6627,6 +6639,14 @@ msgstr ""
 
 #: guia.py static/js/guia.js
 msgid "La montura se está moviendo..."
+msgstr ""
+
+#: meridiano.py
+msgid "La montura sigue en el mismo lado del pilar tras el GoTo y su driver no deja cambiarlo"
+msgstr ""
+
+#: meridiano.py
+msgid "La montura sigue en el mismo lado del pilar tras el volteo"
 msgstr ""
 
 #: guia.py
@@ -11873,6 +11893,22 @@ msgstr ""
 msgid "Vista previa regenerada"
 msgstr ""
 
+#: bucle_captura.py
+msgid "Volteo de meridiano fallido: {e}"
+msgstr ""
+
+#: ScopePower.py
+msgid "Volteo de meridiano hecho; sigue el apilado"
+msgstr ""
+
+#: ScopePower.py
+msgid "Volteo de meridiano hecho{forzado}"
+msgstr ""
+
+#: ScopePower.py
+msgid "Volteo de meridiano: la montura gira al otro lado del pilar"
+msgstr ""
+
 #: templates/configuracion.html
 msgid "Volumen (0-100)"
 msgstr ""
@@ -14100,6 +14136,10 @@ msgstr ""
 msgid "rastro quitado de la foto"
 msgstr ""
 
+#: ScopePower.py
+msgid "recentrado: {r}"
+msgstr ""
+
 #. js
 #: templates/apilado.html
 msgid "redondas"
@@ -14289,6 +14329,10 @@ msgstr ""
 
 #: mosaico.py plan_sesion.py
 msgid "sin motivo"
+msgstr ""
+
+#: ScopePower.py
+msgid "sin recentrar: {e}"
 msgstr ""
 
 #. js
@@ -14526,6 +14570,18 @@ msgstr ""
 #. js
 #: templates/calibracion.html templates/flats.html
 msgid "viñeteo {v} %"
+msgstr ""
+
+#: ScopePower.py bucle_captura.py
+msgid "volteo de meridiano"
+msgstr ""
+
+#: ScopePower.py
+msgid "volteo de meridiano en {n} min"
+msgstr ""
+
+#: ScopePower.py
+msgid "volteo de meridiano en {n} min: no se empieza una foto que acabaría después"
 msgstr ""
 
 #: templates/visor_video.html
@@ -15178,6 +15234,13 @@ msgstr[1] ""
 #: templates/flats.html
 msgid "{n} toma"
 msgid_plural "{n} tomas"
+msgstr[0] ""
+msgstr[1] ""
+
+#. js
+#: templates/apilado.html
+msgid "{n} volteo de meridiano"
+msgid_plural "{n} volteos de meridiano"
 msgstr[0] ""
 msgstr[1] ""
 

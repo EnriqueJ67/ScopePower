@@ -32,7 +32,7 @@ ERRORES_SEGUIDOS_MAX = 3
 
 
 class BucleCaptura:
-    def __init__(self, capturar, camara, otros_trabajos=(), dither=None, deriva=None):
+    def __init__(self, capturar, camara, otros_trabajos=(), dither=None, deriva=None, meridiano=None):
         """
         capturar(usar_dark) -> dict con al menos {"ok": bool, "mensaje": str}
         camara            : TrabajadorCOM de la cámara (para .ocupado)
@@ -44,6 +44,11 @@ class BucleCaptura:
                             ajeno ha movido la montura y, si no toca dither, corrige la
                             deriva medida si hace falta (deriva.py). Devuelve la
                             descripción de la corrección o None. Opcional.
+        meridiano()       : volteo de meridiano de una alemana (meridiano.py), antes de
+                            cada foto. Devuelve {"accion": "nada" | "esperar" |
+                            "volteado" | "error", "mensaje": str, "aviso": str}; con
+                            "error" el bucle se pausa (seguir podría llevar el tubo
+                            contra el trípode). Opcional.
         """
         self._capturar = capturar
         self._camara = camara
@@ -52,6 +57,9 @@ class BucleCaptura:
         self._deriva = deriva
         self.correcciones_deriva = 0
         self.ultima_deriva = ""
+        self._meridiano = meridiano
+        self.volteos = 0
+        self.aviso_meridiano = ""   # «volteo de meridiano en 25 min», para la web
         self._lock = threading.Lock()
         self._hilo = None
         self._parar = threading.Event()
@@ -165,6 +173,8 @@ class BucleCaptura:
                 "ultima_deriva": self.ultima_deriva,
                 "fotos_hasta_dither": (max(0, self.dither_cada - self.desde_ultimo_dither)
                                        if self.dithering and self._dither else None),
+                "volteos": self.volteos,
+                "aviso_meridiano": self.aviso_meridiano,
             }
 
     # ── Hilo ──────────────────────────────────────────────────────────
@@ -178,6 +188,44 @@ class BucleCaptura:
             return _("cámara ocupada")
         return ""
 
+    def _volteo_meridiano(self):
+        """Mira el meridiano antes de la foto. True si el bucle no debe exponer ahora (espera,
+        volteo hecho que pide repasar las condiciones, o error que lo ha pausado)."""
+        try:
+            r = self._meridiano() or {}
+        except Exception as e:
+            log.exception("Meridiano: error inesperado")
+            r = {"accion": "error", "mensaje": str(e)}
+        accion = r.get("accion", "nada")
+        with self._lock:
+            self.aviso_meridiano = r.get("aviso", "")
+        if accion == "esperar":
+            with self._lock:
+                self.esperando = r.get("mensaje") or _("volteo de meridiano")
+            self._parar.wait(10.0)
+            return True
+        if accion == "volteado":
+            with self._lock:
+                self.volteos += 1
+                self.ultimo_mensaje = r.get("mensaje", "")
+                self.desde_ultimo_dither = 0      # recién recentrado: el dither puede esperar
+                self.esperando = ""
+            return True
+        if accion == "error":
+            mensaje = _("Volteo de meridiano fallido: {e}", e=r.get("mensaje", ""))
+            log.error(mensaje)
+            with self._lock:
+                self.ultimo_error = mensaje
+                self.ultimo_mensaje = mensaje
+            self.pausar(mensaje)
+            try:
+                import voz
+                voz.decir(_("Apilado en pausa: el volteo de meridiano ha fallado"))
+            except Exception:
+                pass
+            return True
+        return False
+
     def _ejecutar(self):
         while not self._parar.is_set():
             motivo = self._motivo_espera()
@@ -190,6 +238,10 @@ class BucleCaptura:
             with self._lock:
                 self.esperando = ""
                 self.parado_en_pausa = False
+
+            # Volteo de meridiano (alemana): antes de la captura y del dither
+            if self._meridiano is not None and self._volteo_meridiano():
+                continue
 
             toca_dither = (self.dithering and self._dither is not None and self.capturas > 0
                            and self.desde_ultimo_dither >= self.dither_cada)

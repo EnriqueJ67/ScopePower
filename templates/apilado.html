@@ -220,6 +220,7 @@
                 <label class="switch mt-2"><input type="checkbox" id="deriva-activo" onchange="cambiarDeriva()"> {{ _("Corregir la deriva del campo") }}</label>
                 <small class="ayuda">{{ _("Mide con cada foto alineada cuánto se va el encuadre (por ejemplo, por la puesta en estación) y lo devuelve a su sitio entre fotos con un movimiento lento, como el dithering. Necesita ASTAP.") }}</small>
                 <div id="deriva-estado" class="texto-3 mt-1" style="font-size: 13px;"></div>
+                <div id="meridiano-estado" class="texto-3 mt-1" style="font-size: 13px;"></div>
                 <label class="switch mt-2"><input type="checkbox" id="aceptar-todas" onchange="cambiarAceptarTodas()"> {{ _("Aceptar todas las fotos") }}</label>
                 <small class="ayuda">{{ _("Solo se pierden las que no se pueden alinear. Para acabar la sesión con la lente empañada o nubes finas: sin umbral de calidad ni descartes por luz parásita. Los rastros de satélites se quitan igual.") }}</small>
                 <label class="switch mt-2"><input type="checkbox" id="voz-bucle-silencio" onchange="cambiarVozBucle()"> {{ _("Voz: callar los avisos de cada foto") }}</label>
@@ -1626,6 +1627,11 @@
             if (d.desplazamiento_std) s += " " + _("(dispersión ±{a}, ±{b} px en {n} fotos)", { a: d.desplazamiento_std[0], b: d.desplazamiento_std[1], n: d.desplazamientos_n });
         }
         document.getElementById("dither-estado").textContent = s;
+        // Volteo de meridiano de una alemana (meridiano.py): cuánto falta y cuántos lleva
+        let m = "";
+        if (b.activo && b.aviso_meridiano) m = "🔄 " + b.aviso_meridiano;
+        if (b.volteos) m += (m ? " · " : "🔄 ") + ngettext("{n} volteo de meridiano", "{n} volteos de meridiano", b.volteos);
+        document.getElementById("meridiano-estado").textContent = m;
     }
     // ——— Deriva del campo: medida con las fotos alineadas y corrección entre fotos (deriva.py) ———
     function pintarDeriva(d) {

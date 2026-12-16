@@ -59,7 +59,9 @@ REINTENTOS_PARADA = 3
 ESPERA_QUIETA_S = 5.0         # tiempo máximo a que el driver deje de decir Slewing tras parar
 ASENTAMIENTO_S = 0.5          # tras parar, antes de leer los codificadores
 RUTA_SIGNOS = os.path.join("datos", "signos_correccion_ejes.json")
-EJES = {"altaz": ("az", "alt"), "eq": ("ra", "dec")}
+# "eq_e": signos de una alemana con el tubo al este del pilar (SideOfPier = pierEast, tras el volteo
+# de meridiano): el eje de Dec se mueve al revés que al otro lado, así que cada lado guarda los suyos
+EJES = {"altaz": ("az", "alt"), "eq": ("ra", "dec"), "eq_e": ("ra_e", "dec_e")}
 NOMBRE_EJE = {"az": "acimut", "alt": "altura", "ra": "AR", "dec": "Dec"}
 
 
@@ -73,6 +75,17 @@ def modo_montura(tel):
         return "altaz" if int(tel.AlignmentMode) == 0 else "eq"
     except Exception:
         return "altaz"
+
+
+def clave_signos(tel, modo):
+    """Con qué clave se guardan los signos: `modo`, salvo una ecuatorial con el tubo al este del
+    pilar (SideOfPier = 0, tras el volteo de meridiano), que tiene los suyos ("eq_e")."""
+    if modo != "eq":
+        return modo
+    try:
+        return "eq_e" if int(tel.SideOfPier) == 0 else "eq"
+    except Exception:
+        return "eq"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -219,7 +232,8 @@ def ir_a(tel, destino, lugar, velocidad_max=VELOCIDAD_DEFECTO, signos=None, dorm
     alrededor del mismo punto de partida.
     """
     modo = modo_montura(tel)
-    signo0, signo1 = signos if signos else leer_signos(modo)
+    clave = clave_signos(tel, modo)
+    signo0, signo1 = signos if signos else leer_signos(clave)
     nombre0, nombre1 = (NOMBRE_EJE[e] for e in EJES[modo])
     aprendidos = False
     seguia = bool(tel.Tracking)
@@ -321,7 +335,7 @@ def ir_a(tel, destino, lugar, velocidad_max=VELOCIDAD_DEFECTO, signos=None, dorm
         _parar(tel, seguia, velocidad_seguimiento)
         if aprendidos and guardar:
             try:
-                guardar(signo0, signo1, modo)
+                guardar(signo0, signo1, clave)
             except OSError as e:
                 log.warning("Corrección por ejes: no se pudieron guardar los signos: %s", e)
 
