@@ -27,6 +27,7 @@ import apilado_incremental
 import cosmetica
 import cometa
 import alargamiento
+import deriva
 import cv2
 
 from astropy.io.fits import Header, PrimaryHDU
@@ -130,7 +131,9 @@ def matriz_alineado(ref_info, now_info, radio=None):
     return np.array([[a, -b, tx], [b, a, ty]], dtype=np.float64)
 
 
-def compute_astap_transform(ruta_fits, ref_info, ruta_astap):
+def compute_astap_transform(ruta_fits, ref_info, ruta_astap, info=None):
+    """(M, "ASTAP") o (None, motivo). Si se pasa el dict `info`, se deja en él lo que ASTAP
+    ha resuelto de esta foto (parse_ini_wcs): con su WCS se mide la deriva (deriva.py)."""
     mono      = ruta_fits.replace(".fits", "_mono.fits")
     ini       = mono.replace(".fits", ".ini")
     wcs_file  = mono.replace(".fits", ".wcs")
@@ -146,7 +149,10 @@ def compute_astap_transform(ruta_fits, ref_info, ruta_astap):
         rotacion_camara.anotar_ini(ini, "apilado")   # el giro de la cámara, para el planetario
 
         # Leemos resultados y calculamos la matriz de transformación
-        return matriz_alineado(ref_info, parse_ini_wcs(ini)), "ASTAP"
+        resuelto = parse_ini_wcs(ini)
+        if info is not None:
+            info.update(resuelto)
+        return matriz_alineado(ref_info, resuelto), "ASTAP"
 
     except Exception as e:
         # Cualquier otro fallo
@@ -1567,7 +1573,8 @@ class ApiladorEnTiempoReal:
                 # El fotograma de referencia no necesita transformación
                 M, metodo = np.eye(2, 3, dtype=np.float32), "REF"
             else:
-                M, metodo = compute_astap_transform(ruta_fits, self.ref_info, self.ruta_astap)
+                resuelto = {}
+                M, metodo = compute_astap_transform(ruta_fits, self.ref_info, self.ruta_astap, info=resuelto)
                 if M is None:
                     self._descartar(f"{nombre_fits}: {metodo}", aviso=_("Foto descartada: no se ha podido alinear"))
                     return
@@ -1582,6 +1589,16 @@ class ApiladorEnTiempoReal:
                         self.ultima_detalle["desplazamiento"] = [round(dx, 1), round(dy, 1)]
                     if len(self.desplazamientos) > 200:
                         self.desplazamientos.pop(0)
+
+            # Deriva del campo: dónde cae en el cielo el centro de esta foto (deriva.py)
+            try:
+                wcs_foto = self.ref_info["wcs"] if metodo == "REF" else resuelto["wcs"]
+                centro = wcs_foto.pixel_to_world((r.shape[1] - 1) / 2.0, (r.shape[0] - 1) / 2.0)
+                medida = deriva.estado.medir(hdr, centro)
+                if medida is not None and metodo != "REF":
+                    print(f"🧭 Deriva medida: {medida[0]:+.0f}″ este, {medida[1]:+.0f}″ norte")
+            except Exception as e:
+                print(f"⚠️ No se pudo medir la deriva: {e}")
 
             esquinas = esquinas_transformadas(M, r.shape[1], r.shape[0])
 
@@ -1864,6 +1881,7 @@ def reiniciar_apilado_global():
             apilador_global.apilados_realizados = 0
             apilador_global.evolucion.clear()
             apilador_global.desplazamientos.clear()
+            deriva.estado.reiniciar("apilado reiniciado")
             apilador_global.aviso_alargamiento.reiniciar()     # otro objeto, otra altura: se mide de nuevo
             apilador_global.mejores_puntuaciones.clear()
             apilador_global.umbral = None

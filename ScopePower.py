@@ -76,6 +76,7 @@ import perfil_ascom
 import disco
 import correccion_ejes
 import dither
+import deriva
 import espacio_disco
 import rastros
 import apuntado_teorico
@@ -455,6 +456,19 @@ def apilado_dithering():
     return jsonify({"ok": True, "bucle": bucle.estado()})
 
 
+@app.route('/apilado/deriva', methods=["POST"])
+def apilado_deriva():
+    """Activa/desactiva la corrección de la deriva en caliente y lo guarda en config.ini."""
+    datos = request.get_json(silent=True) or {}
+    activado = bool(datos.get("activado"))
+    with config_ini.editar() as cfg:
+        if "Deriva" not in cfg:
+            cfg["Deriva"] = {}
+        cfg["Deriva"]["activado"] = "true" if activado else "false"
+    voz.decir(_("Corrección de la deriva activada") if activado else _("Corrección de la deriva desactivada"))
+    return jsonify({"ok": True, "deriva": dict(deriva.estado.estado(), **_config_deriva())})
+
+
 @app.route('/apilado/aceptar-todas', methods=["POST"])
 def apilado_aceptar_todas():
     """
@@ -725,6 +739,94 @@ def _velocidad_dither(texto):
 estado_dither = dither.Dither()
 
 
+def _config_deriva():
+    """[Deriva] de config.ini: corrección periódica de la deriva del campo (deriva.py)."""
+    cfg = configparser.ConfigParser(strict=False)
+    cfg.read("config.ini")
+    d = cfg["Deriva"] if "Deriva" in cfg else {}
+
+    def num(clave, defecto):
+        try:
+            return float(d.get(clave, defecto))
+        except (TypeError, ValueError):
+            return float(defecto)
+    return {
+        "activado": str(d.get("activado", "true")).lower() == "true",
+        "cada_min": max(0.0, num("cada_min", 1)),
+        "umbral_px": max(1.0, num("umbral_px", 10)),
+    }
+
+
+def _escala_y_lugar():
+    """Escala de placa ("/px) de la última captura y el lugar del observatorio."""
+    pixel_um = ULTIMA_CAPTURA.get("pixel_um") or 3.76
+    disp = _dispositivos()
+    escala = 206.265 * pixel_um * disp["binning"] / max(1.0, disp["focal"])
+    lugar = EarthLocation(lat=LATITUD_OBSERVATORIO * u.deg, lon=LONGITUD_OBSERVATORIO * u.deg, height=ALTITUD_OBSERVATORIO * u.m)
+    return escala, lugar
+
+
+def _rumbo(de, dn):
+    rumbos = ["E", "NE", "N", N_("NO"), N_("O"), N_("SO"), "S", "SE"]     # oeste = O: en inglés W
+    return rumbos[int(((math.degrees(math.atan2(dn, de)) + 22.5) % 360) // 45)]
+
+
+def _correccion_deriva_pendiente(escala):
+    conf = _config_deriva()
+    if not conf["activado"]:
+        return None
+    return deriva.estado.pendiente(conf["umbral_px"] * escala, conf["cada_min"] * 60.0)
+
+
+def preparar_foto_deriva(toca_dither):
+    """
+    Antes de cada foto del bucle del apilado (deriva.py): si algo ajeno ha movido la montura,
+    la medida de la deriva empieza de nuevo; si no toca dither y la deriva medida ha sacado el
+    encuadre más de [Deriva] umbral_px, se devuelve la montura a su sitio con MoveAxis (como el
+    dither) y se espera a que se asiente. Devuelve la descripción de la corrección o None.
+    """
+    if not montura.esta_conectado() or _pad["activo"]:
+        return None      # sin montura (o moviéndola a mano) no hay nada que comprobar ni corregir
+    try:
+        apuntado = montura.ejecutar(dither.apuntado_icrs, timeout=20)
+    except Exception as e:
+        log.debug("Deriva: no se pudo leer la montura (%s)", e)
+        return None
+    deriva.estado.comprobar_apuntado(apuntado)
+    if toca_dither:
+        return None      # la corrección, si toca, va dentro del dither
+    escala, lugar = _escala_y_lugar()
+    c = _correccion_deriva_pendiente(escala)
+    if c is None:
+        return None
+    velocidad = _config_dithering()["velocidad_deg_s"]
+
+    def corregir(tel):
+        antes = dither.apuntado_icrs(tel)
+        destino = antes.spherical_offsets_by(c[0] * u.arcsec, c[1] * u.arcsec)
+        metodo = "goto"
+        if velocidad > 0:
+            tolerancia = max(dither.TOLERANCIA_MINIMA_ARCMIN, dither.TOLERANCIA_FRACCION * math.hypot(*c) / 60.0)
+            try:
+                correccion_ejes.ir_a(tel, destino, lugar, velocidad_max=velocidad, tolerancia_arcmin=tolerancia)
+                metodo = "ejes"
+            except correccion_ejes.ErrorCorreccion as e:
+                log.warning("Deriva: movimiento por ejes fallido (%s); se hace con GoTo", e)
+        if metodo == "goto":
+            dither._goto(tel, destino, time.sleep)
+        despues, movido = dither.medir_movimiento(tel, antes)
+        return metodo, despues, movido
+
+    metodo, despues, movido = montura.ejecutar(corregir, timeout=120)
+    movido = movido or c
+    estado_dither.desplazar_origen(c)          # que el dither no la tome por un movimiento ajeno
+    deriva.estado.anotar_movimiento(movido, movido, despues)
+    time.sleep(asentamiento_montura("Dithering"))
+    log.info("Deriva corregida (%s): %.0f″ este, %.0f″ norte (movido %.0f″, %.0f″)", metodo, c[0], c[1], *movido)
+    return _("{px} px ({arcsec}\") hacia el {rumbo}",
+             px=round(math.hypot(*c) / escala), arcsec=round(math.hypot(*c)), rumbo=_(_rumbo(*c)))
+
+
 def hacer_dither():
     """
     Lleva la montura a un punto al azar a hasta `amplitud_px` píxeles del punto de partida
@@ -733,18 +835,25 @@ def hacer_dither():
     Devuelve una descripción tipo "12 px (38") hacia el NE, a 9 px del punto de partida".
     """
     conf = _config_dithering()
-    # Escala de placa ("/px) a partir del tamaño de píxel de la última captura y la focal
-    pixel_um = ULTIMA_CAPTURA.get("pixel_um") or 3.76
-    disp = _dispositivos()
-    escala = 206.265 * pixel_um * disp["binning"] / max(1.0, disp["focal"])
-    lugar = EarthLocation(lat=LATITUD_OBSERVATORIO * u.deg, lon=LONGITUD_OBSERVATORIO * u.deg, height=ALTITUD_OBSERVATORIO * u.m)
+    escala, lugar = _escala_y_lugar()
+    # La corrección de la deriva, si toca, va en este mismo movimiento (deriva.py)
+    correccion = _correccion_deriva_pendiente(escala)
+    habia_origen = estado_dither.origen is not None
     r = montura.ejecutar(lambda tel: estado_dither.mover(tel, conf["amplitud_px"] * escala, lugar,
-                                                         velocidad=conf["velocidad_deg_s"]), timeout=120)
+                                                         velocidad=conf["velocidad_deg_s"],
+                                                         correccion=correccion), timeout=120)
+    if r["nuevo_origen"] and habia_origen:
+        deriva.estado.reiniciar("la montura se ha movido fuera del dither")
+    deriva.estado.anotar_movimiento(r["movido_real"], r["correccion"] or (0.0, 0.0), r["apuntado"])
+    if r["correccion"]:
+        c = r["correccion"]
+        bucle.anotar_deriva(_("{px} px ({arcsec}\") hacia el {rumbo}, con el dither",
+                              px=round(math.hypot(*c) / escala), arcsec=round(math.hypot(*c)), rumbo=_(_rumbo(*c))))
+        log.info("Deriva corregida con el dither: %.0f″ este, %.0f″ norte", c[0], c[1])
     time.sleep(conf["asentamiento_s"])
     de, dn = r["movido"]
     arcsec = math.hypot(de, dn)
-    rumbos = ["E", "NE", "N", N_("NO"), N_("O"), N_("SO"), "S", "SE"]     # oeste = O: en inglés W
-    rumbo = rumbos[int(((math.degrees(math.atan2(dn, de)) + 22.5) % 360) // 45)]
+    rumbo = _rumbo(de, dn)
     log.info("Dither (%s%s): %.0f″ hacia el %s, queda a %.0f″ del punto de partida%s", r["metodo"],
              f", residuo {r['residuo_arcmin']:.2f}′" if r["residuo_arcmin"] is not None else "",
              arcsec, rumbo, math.hypot(*r["posicion"]), " (nuevo)" if r["nuevo_origen"] else "")
@@ -762,6 +871,7 @@ bucle = BucleCaptura(
     camara=camara,
     otros_trabajos=(darks.trabajo_darks, centrado.trabajo_centrado, foto_continua.trabajo_continuo),
     dither=hacer_dither,
+    deriva=preparar_foto_deriva,
 )
 _cfg_dither = _config_dithering()
 bucle.configurar_dithering(_cfg_dither["activado"], _cfg_dither["cada_n_fotos"])
@@ -2506,6 +2616,11 @@ def capturar_y_guardar(apilar=False, usar_dark=True, generar_preview=True, descr
         hdu.header['FLATCORR'] = ('T' if flat_aplicado else 'F', 'Flat master aplicado')
         if flat_aplicado:
             hdu.header['FLATFILE'] = (os.path.basename(ruta_flat), 'Archivo flat utilizado')
+        if en_bucle and apilar:
+            # Lo que la app ha movido la montura a propósito hasta esta foto: con ello el
+            # apilador mide la deriva del campo (deriva.py)
+            for clave, valor in deriva.estado.cabecera(EXPOSICION).items():
+                hdu.header[clave] = valor
 
         estado_captura.poner_fase(_("Guardando la foto"))
         hdu.writeto(RUTA_IMAGEN, overwrite=True)
@@ -4790,6 +4905,11 @@ def estado_apilado():
     estado["captura"] = estado_captura.como_dict()
     estado["camara_ocupada"] = camara.ocupado
     estado["bucle"] = bucle.estado()
+    try:
+        escala_deriva = _escala_y_lugar()[0]
+    except Exception:
+        escala_deriva = None
+    estado["deriva"] = dict(deriva.estado.estado(escala_deriva), **_config_deriva())
     estado["pausa_darks"] = pausa_darks.estado()
     estado["dark_temperatura"] = darks.aviso_temperatura.estado()     # para ofrecer «Pausar y hacer darks»
     estado["ultima_toma"] = dict(ULTIMA_CAPTURA)

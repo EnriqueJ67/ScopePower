@@ -32,7 +32,7 @@ ERRORES_SEGUIDOS_MAX = 3
 
 
 class BucleCaptura:
-    def __init__(self, capturar, camara, otros_trabajos=(), dither=None):
+    def __init__(self, capturar, camara, otros_trabajos=(), dither=None, deriva=None):
         """
         capturar(usar_dark) -> dict con al menos {"ok": bool, "mensaje": str}
         camara            : TrabajadorCOM de la cámara (para .ocupado)
@@ -40,11 +40,18 @@ class BucleCaptura:
                             sobre el bucle (darks, centrado)
         dither()          : mueve la montura unos píxeles al azar y espera a que
                             se asiente; devuelve una descripción. Opcional.
+        deriva(toca_dither) : antes de cada foto (y antes del dither): comprueba si algo
+                            ajeno ha movido la montura y, si no toca dither, corrige la
+                            deriva medida si hace falta (deriva.py). Devuelve la
+                            descripción de la corrección o None. Opcional.
         """
         self._capturar = capturar
         self._camara = camara
         self._otros = list(otros_trabajos)
         self._dither = dither
+        self._deriva = deriva
+        self.correcciones_deriva = 0
+        self.ultima_deriva = ""
         self._lock = threading.Lock()
         self._hilo = None
         self._parar = threading.Event()
@@ -98,6 +105,12 @@ class BucleCaptura:
                 self.dither_cada = max(1, int(cada))
         log.info("Dithering %s (cada %d fotos)", "activado" if self.dithering else "desactivado", self.dither_cada)
 
+    def anotar_deriva(self, descripcion):
+        """Una corrección de deriva hecha dentro del dither (la de fuera la anota el propio bucle)."""
+        with self._lock:
+            self.correcciones_deriva += 1
+            self.ultima_deriva = descripcion
+
     def pausar(self, motivo=""):
         with self._lock:
             self.pausado = True
@@ -148,6 +161,8 @@ class BucleCaptura:
                 "dither_cada": self.dither_cada,
                 "dithers": self.dithers,
                 "ultimo_dither": self.ultimo_dither,
+                "correcciones_deriva": self.correcciones_deriva,
+                "ultima_deriva": self.ultima_deriva,
                 "fotos_hasta_dither": (max(0, self.dither_cada - self.desde_ultimo_dither)
                                        if self.dithering and self._dither else None),
             }
@@ -176,9 +191,25 @@ class BucleCaptura:
                 self.esperando = ""
                 self.parado_en_pausa = False
 
+            toca_dither = (self.dithering and self._dither is not None and self.capturas > 0
+                           and self.desde_ultimo_dither >= self.dither_cada)
+
+            # Deriva: si no toca dither, se corrige aparte; si toca, va dentro del dither
+            if self._deriva is not None and self.capturas > 0:
+                try:
+                    descripcion = self._deriva(toca_dither)
+                    if descripcion:
+                        with self._lock:
+                            self.correcciones_deriva += 1
+                            self.ultima_deriva = descripcion
+                        log.info("Deriva corregida: %s", descripcion)
+                except Exception as e:
+                    log.warning("Corrección de deriva fallida: %s", e)
+                if self._parar.is_set():
+                    break
+
             # Dithering: antes de la captura, si toca
-            if (self.dithering and self._dither is not None and self.capturas > 0
-                    and self.desde_ultimo_dither >= self.dither_cada):
+            if toca_dither:
                 with self._lock:
                     self.esperando = _("dithering (moviendo la montura)")
                 try:

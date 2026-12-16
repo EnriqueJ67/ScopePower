@@ -5,7 +5,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: ScopePower 1.12.0\n"
+"Project-Id-Version: ScopePower 1.13.0\n"
 "Report-Msgid-Bugs-To: https://github.com/EnriqueJ67/ScopePower/issues\n"
 "POT-Creation-Date: 2026-10-15 00:00+0000\n"
 "PO-Revision-Date: 2026-10-15 00:00+0000\n"
@@ -2490,12 +2490,24 @@ msgstr ""
 msgid "Corrección"
 msgstr ""
 
+#: ScopePower.py
+msgid "Corrección de la deriva activada"
+msgstr ""
+
+#: ScopePower.py
+msgid "Corrección de la deriva desactivada"
+msgstr ""
+
 #: disco.py
 msgid "Corregido {desvio}′ (corrección {n})"
 msgstr ""
 
 #: static/centrado.js
 msgid "Corregir"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Corregir la deriva del campo"
 msgstr ""
 
 #: templates/editar_dia.html
@@ -7172,6 +7184,10 @@ msgstr ""
 #. js
 #: catalogo_offline.py static/publico/galeria_publica.js
 msgid "Meteoro"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Mide con cada foto alineada cuánto se va el encuadre (por ejemplo, por la puesta en estación) y lo devuelve a su sitio entre fotos con un movimiento lento, como el dithering. Necesita ASTAP."
 msgstr ""
 
 #: guia.py
@@ -12651,6 +12667,11 @@ msgstr ""
 msgid "deriva {v}′/min"
 msgstr ""
 
+#. js
+#: templates/apilado.html
+msgid "deriva: {v} px/min"
+msgstr ""
+
 #: apilado_video.py
 msgid "desactivada en la configuración"
 msgstr ""
@@ -12911,6 +12932,11 @@ msgstr ""
 
 #: templates/apilado.html templates/editar_foto.html
 msgid "en uso"
+msgstr ""
+
+#. js
+#: templates/apilado.html
+msgid "encuadre a {px} px de su sitio"
 msgstr ""
 
 #. js
@@ -14781,7 +14807,7 @@ msgid "{n} con su giro de encuadre"
 msgstr ""
 
 #. js
-#: templates/imagen.html
+#: templates/apilado.html templates/imagen.html
 msgid "{n} corrección"
 msgid_plural "{n} correcciones"
 msgstr[0] ""
@@ -14908,7 +14934,8 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. js
-#: fotometria_solar.py static/publico/galeria_publica.js templates/galeria.html
+#: fotometria_solar.py static/publico/galeria_publica.js templates/apilado.html
+#: templates/galeria.html
 msgid "{n} foto medida"
 msgid_plural "{n} fotos medidas"
 msgstr[0] ""
@@ -15328,7 +15355,15 @@ msgid "{producto} no está instalado. Es un programa aparte de Mikita Misiura co
 msgstr ""
 
 #: ScopePower.py
+msgid "{px} px ({arcsec}\") hacia el {rumbo}"
+msgstr ""
+
+#: ScopePower.py
 msgid "{px} px ({arcsec}\") hacia el {rumbo}, a {lejos} px del punto de partida"
+msgstr ""
+
+#: ScopePower.py
+msgid "{px} px ({arcsec}\") hacia el {rumbo}, con el dither"
 msgstr ""
 
 #: static/js/plan.js
@@ -15748,6 +15783,11 @@ msgstr ""
 #. js
 #: templates/apilado.html
 msgid "última {u} · media {m}"
+msgstr ""
+
+#. js
+#: templates/apilado.html
+msgid "última: {hora}"
 msgstr ""
 
 #. js

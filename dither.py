@@ -16,6 +16,11 @@
 # centrado, pad), algo la ha movido más que el propio dither: ese sitio pasa a ser
 # el nuevo punto de partida.
 #
+# La corrección de la deriva (deriva.py) va dentro del dither cuando coinciden: desplaza el
+# punto de partida lo que haya que corregir, después de comprobar si algo ajeno ha movido
+# la montura, y el dither va a su punto alrededor del punto de partida nuevo. Cuando la
+# corrección se hace aparte, el punto de partida se desplaza con desplazar_origen().
+#
 # El movimiento se hace con MoveAxis a velocidad baja (correccion_ejes.py) y no con un
 # GoTo: un GoTo corto en la AZ GoTo se pasa unos 25′ y vuelve (medido el 21-oct-2026),
 # y las fotos de después saldrían movidas. Si la montura no responde a MoveAxis, o
@@ -65,6 +70,11 @@ class Dither:
         self.origen = None
         self.desplazamiento = (0.0, 0.0)
 
+    def desplazar_origen(self, correccion):
+        """Mueve el punto de partida (″ este, ″ norte): la corrección de deriva lo arrastra."""
+        if self.origen is not None and correccion:
+            self.origen = self.origen.spherical_offsets_by(correccion[0] * u.arcsec, correccion[1] * u.arcsec)
+
     def punto(self, desplazamiento):
         """SkyCoord ICRS a `desplazamiento` (″ este, ″ norte) del origen."""
         e, n = desplazamiento
@@ -88,12 +98,17 @@ class Dither:
                 mejor = (d, p)
         return mejor[1]
 
-    def mover(self, tel, amplitud, lugar, velocidad=correccion_ejes.VELOCIDAD_DEFECTO, dormir=time.sleep):
+    def mover(self, tel, amplitud, lugar, velocidad=correccion_ejes.VELOCIDAD_DEFECTO, dormir=time.sleep,
+              correccion=None):
         """
         Lleva la montura al siguiente punto del dither (`amplitud` en ″). Se ejecuta DENTRO del
         hilo de la montura (montura.ejecutar). Devuelve un dict con `movido` y `posicion` (″ este,
         ″ norte: el movimiento hecho y dónde queda respecto al origen), `nuevo_origen`, `metodo`
         ('ejes' o 'goto') y `residuo_arcmin` (None con GoTo). Lanza ErrorDither si el GoTo no acaba.
+        `correccion`: (″ este, ″ norte) de deriva que corregir en el mismo movimiento (se desplaza
+        el origen); no se aplica si hay origen nuevo. Devuelve además `correccion` (la aplicada o
+        None), `movido_real` (″ este, ″ norte entre los codificadores de antes y de después) y
+        `apuntado` (SkyCoord de los codificadores al acabar).
         """
         actual = apuntado_icrs(tel)
         nuevo_origen = self.origen is None
@@ -105,6 +120,9 @@ class Dither:
         if nuevo_origen:
             self.origen = actual
             self.desplazamiento = (0.0, 0.0)
+            correccion = None
+        elif correccion:
+            self.desplazar_origen(correccion)
 
         anterior = self.desplazamiento
         nuevo = self.elegir(amplitud)
@@ -123,8 +141,28 @@ class Dither:
             _goto(tel, destino, dormir)
 
         self.desplazamiento = nuevo
-        return {"movido": (nuevo[0] - anterior[0], nuevo[1] - anterior[1]), "posicion": nuevo,
-                "nuevo_origen": nuevo_origen, "metodo": metodo, "residuo_arcmin": residuo}
+        movido = (nuevo[0] - anterior[0], nuevo[1] - anterior[1])
+        despues, movido_real = medir_movimiento(tel, actual)
+        return {"movido": movido, "posicion": nuevo, "nuevo_origen": nuevo_origen, "metodo": metodo,
+                "residuo_arcmin": residuo, "correccion": correccion,
+                "movido_real": movido_real if movido_real is not None else (
+                    movido[0] + (correccion[0] if correccion else 0.0),
+                    movido[1] + (correccion[1] if correccion else 0.0)),
+                "apuntado": despues}
+
+
+def medir_movimiento(tel, antes):
+    """
+    (SkyCoord, (″ este, ″ norte)): dónde apunta la montura ahora y cuánto se ha movido desde
+    `antes`, según sus codificadores; (None, None) si no se puede leer.
+    """
+    try:
+        despues = apuntado_icrs(tel)
+        e, n = antes.spherical_offsets_to(despues)
+        return despues, (float(e.to_value(u.arcsec)), float(n.to_value(u.arcsec)))
+    except Exception as e:
+        log.debug("No se pudo leer dónde quedó la montura: %s", e)
+        return None, None
 
 
 def _goto(tel, destino, dormir):
