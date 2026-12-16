@@ -127,7 +127,7 @@ def pasar_serie(fotos, wcs_ref):
     import apilado
     matrices = {}
 
-    def transformada(ruta, ref_info, ruta_astap=None):
+    def transformada(ruta, ref_info, ruta_astap=None, info=None):
         return matrices[os.path.basename(ruta)], "ASTAP"
 
     apilado.generar_fits_monocromo_para_astap = lambda ruta, mono: None

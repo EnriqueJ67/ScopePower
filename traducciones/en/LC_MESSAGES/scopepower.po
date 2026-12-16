@@ -16,7 +16,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.11.0\n"
 
 #: ScopePower.py
 msgid " (forzado con SideOfPier)"
@@ -2610,6 +2610,14 @@ msgstr "Copy or share the public gallery link"
 msgid "Corrección"
 msgstr "Correction"
 
+#: ScopePower.py
+msgid "Corrección de la deriva activada"
+msgstr "Drift correction on"
+
+#: ScopePower.py
+msgid "Corrección de la deriva desactivada"
+msgstr "Drift correction off"
+
 #: disco.py
 #, python-brace-format
 msgid "Corregido {desvio}′ (corrección {n})"
@@ -2618,6 +2626,10 @@ msgstr "Corrected {desvio}′ (correction {n})"
 #: static/centrado.js
 msgid "Corregir"
 msgstr "Correct"
+
+#: templates/apilado.html
+msgid "Corregir la deriva del campo"
+msgstr "Correct field drift"
 
 #: templates/editar_dia.html
 msgid "Corregir siempre (altacimutal)"
@@ -7532,6 +7544,10 @@ msgstr "Full Messier"
 #: catalogo_offline.py static/publico/galeria_publica.js
 msgid "Meteoro"
 msgstr "Meteor"
+
+#: templates/apilado.html
+msgid "Mide con cada foto alineada cuánto se va el encuadre (por ejemplo, por la puesta en estación) y lo devuelve a su sitio entre fotos con un movimiento lento, como el dithering. Necesita ASTAP."
+msgstr "Measures with every aligned shot how far the framing has drifted (for example, from polar alignment error) and moves it back between shots with a slow move, like dithering. Needs ASTAP."
 
 #: guia.py
 #, python-brace-format
@@ -13312,6 +13328,12 @@ msgstr "too close to the pole"
 msgid "deriva {v}′/min"
 msgstr "drift {v}′/min"
 
+#. js
+#: templates/apilado.html
+#, python-brace-format
+msgid "deriva: {v} px/min"
+msgstr "drift: {v} px/min"
+
 #: apilado_video.py
 msgid "desactivada en la configuración"
 msgstr "turned off in the settings"
@@ -13584,6 +13606,11 @@ msgstr "paused"
 #: templates/apilado.html templates/editar_foto.html
 msgid "en uso"
 msgstr "in use"
+
+#. js
+#: templates/apilado.html
+msgid "encuadre a {px} px de su sitio"
+msgstr "framing {px} px off its place"
 
 #. js
 #: enfoque.py templates/imagen.html
@@ -15642,7 +15669,7 @@ msgid "{n} con su giro de encuadre"
 msgstr "{n} with their framing rotation"
 
 #. js
-#: templates/imagen.html
+#: templates/apilado.html templates/imagen.html
 #, python-brace-format
 msgid "{n} corrección"
 msgid_plural "{n} correcciones"
@@ -15791,7 +15818,8 @@ msgstr[0] "{n} shot saved"
 msgstr[1] "{n} shots saved"
 
 #. js
-#: fotometria_solar.py static/publico/galeria_publica.js templates/galeria.html
+#: fotometria_solar.py static/publico/galeria_publica.js templates/apilado.html
+#: templates/galeria.html
 #, python-brace-format
 msgid "{n} foto medida"
 msgid_plural "{n} fotos medidas"
@@ -16300,8 +16328,18 @@ msgstr "{producto} is not installed. It is a separate program by Mikita Misiura 
 
 #: ScopePower.py
 #, python-brace-format
+msgid "{px} px ({arcsec}\") hacia el {rumbo}"
+msgstr "{px} px ({arcsec}\") to the {rumbo}"
+
+#: ScopePower.py
+#, python-brace-format
 msgid "{px} px ({arcsec}\") hacia el {rumbo}, a {lejos} px del punto de partida"
 msgstr "{px} px ({arcsec}\") to the {rumbo}, {lejos} px from the starting point"
+
+#: ScopePower.py
+#, python-brace-format
+msgid "{px} px ({arcsec}\") hacia el {rumbo}, con el dither"
+msgstr "{px} px ({arcsec}\") to the {rumbo}, with the dither"
 
 #: static/js/plan.js
 #, python-brace-format, python-format
@@ -16767,6 +16805,12 @@ msgstr "last plate solve"
 #, python-brace-format
 msgid "última {u} · media {m}"
 msgstr "latest {u} · average {m}"
+
+#. js
+#: templates/apilado.html
+#, python-brace-format
+msgid "última: {hora}"
+msgstr "last: {hora}"
 
 #. js
 #: ScopePower.py

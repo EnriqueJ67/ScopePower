@@ -217,6 +217,9 @@
                     <input type="number" id="dither-cada" class="corto" min="1" max="20" value="3" style="width: 64px;" onchange="cambiarDithering()"> <span class="texto-2" style="font-size: 14px;">{{ _("fotos") }}</span>
                 </div>
                 <div id="dither-estado" class="texto-3 mt-1" style="font-size: 13px;"></div>
+                <label class="switch mt-2"><input type="checkbox" id="deriva-activo" onchange="cambiarDeriva()"> {{ _("Corregir la deriva del campo") }}</label>
+                <small class="ayuda">{{ _("Mide con cada foto alineada cuánto se va el encuadre (por ejemplo, por la puesta en estación) y lo devuelve a su sitio entre fotos con un movimiento lento, como el dithering. Necesita ASTAP.") }}</small>
+                <div id="deriva-estado" class="texto-3 mt-1" style="font-size: 13px;"></div>
                 <div id="meridiano-estado" class="texto-3 mt-1" style="font-size: 13px;"></div>
                 <label class="switch mt-2"><input type="checkbox" id="aceptar-todas" onchange="cambiarAceptarTodas()"> {{ _("Aceptar todas las fotos") }}</label>
                 <small class="ayuda">{{ _("Solo se pierden las que no se pueden alinear. Para acabar la sesión con la lente empañada o nubes finas: sin umbral de calidad ni descartes por luz parásita. Los rastros de satélites se quitan igual.") }}</small>
@@ -1372,6 +1375,7 @@
 
                 mostrarEstadoCaptura(d.captura, d.procesando, d);
                 pintarDithering(d);
+                pintarDeriva(d);
                 const chkTodas = document.getElementById("aceptar-todas");
                 if (document.activeElement !== chkTodas) chkTodas.checked = !!d.aceptar_todas;
                 return d;
@@ -1628,6 +1632,32 @@
         if (b.activo && b.aviso_meridiano) m = "🔄 " + b.aviso_meridiano;
         if (b.volteos) m += (m ? " · " : "🔄 ") + ngettext("{n} volteo de meridiano", "{n} volteos de meridiano", b.volteos);
         document.getElementById("meridiano-estado").textContent = m;
+    }
+    // ——— Deriva del campo: medida con las fotos alineadas y corrección entre fotos (deriva.py) ———
+    function pintarDeriva(d) {
+        const v = d.deriva;
+        if (!v) return;
+        const chk = document.getElementById("deriva-activo");
+        if (document.activeElement !== chk) chk.checked = !!v.activado;
+        const b = d.bucle || {};
+        const partes = [];
+        if (v.velocidad_px_min) {
+            const [e, n] = v.velocidad_px_min;
+            partes.push(_("deriva: {v} px/min", { v: Math.hypot(e, n).toFixed(1) }) +
+                (v.velocidad_arcsec_min ? " (" + Math.hypot(...v.velocidad_arcsec_min).toFixed(1) + "″/min)" : ""));
+        } else if (v.medidas) {
+            partes.push(ngettext("{n} foto medida", "{n} fotos medidas", v.medidas));
+        }
+        if (v.error_px) partes.push(_("encuadre a {px} px de su sitio", { px: Math.hypot(...v.error_px).toFixed(0) }));
+        if (b.correcciones_deriva) partes.push(ngettext("{n} corrección", "{n} correcciones", b.correcciones_deriva) +
+            (b.ultima_deriva ? " · " + _("última: {hora}", { hora: b.ultima_deriva }) : ""));
+        document.getElementById("deriva-estado").textContent = partes.join(" · ");
+    }
+    function cambiarDeriva() {
+        const activado = document.getElementById("deriva-activo").checked;
+        fetch("/apilado/deriva", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ activado }) })
+            .then(r => r.json()).then(d => { if (d.deriva) pintarDeriva(d); })
+            .catch(() => {});
     }
     function cambiarDithering() {
         const activado = document.getElementById("dither-activo").checked;

@@ -86,6 +86,16 @@ def main():
             pedir(ruta)
     sp.idioma.cambiar("es")
 
+    print("Corrección de la deriva del campo (deriva.py):")
+    der = (pedir("/estado-apilado").get_json() or {}).get("deriva") or {}
+    r = cliente.post("/apilado/deriva", json={"activado": False})
+    apagada = r.status_code == 200 and (r.get_json() or {}).get("deriva", {}).get("activado") is False
+    cliente.post("/apilado/deriva", json={"activado": True})
+    bien = der.get("activado") is True and "velocidad_px_min" in der and apagada
+    print(f"  {'✅' if bien else '❌'} estado en /estado-apilado (activada por defecto) y se apaga en caliente")
+    if not bien:
+        fallos.append("/apilado/deriva")
+
     print("Planetario: campo de la cámara sin cámara y cielo real (sin red):")
     est = pedir("/planetario/estado").get_json() or {}
     bien = (est.get("campo") or {}).get("ancho_deg", 0) > 0

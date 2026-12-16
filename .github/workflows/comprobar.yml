@@ -130,6 +130,11 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python herramientas/probar_dither.py
 
+      - name: Prueba de la corrección de la deriva (noche simulada con error de puesta en estación, sin ASTAP)
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python herramientas/probar_deriva.py
+
       - name: Prueba del centrado tras el GoTo (Sync ignorado o mezclado con el modelo, montura falsa)
         env:
           PYTHONIOENCODING: utf-8
