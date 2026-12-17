@@ -29,7 +29,7 @@ from idioma import _, N_
 log = logging.getLogger("scopepower.hardware")
 
 # Nombre de cada TrabajadorCOM tal como se enseña en los mensajes (el interno va al log)
-NOMBRES_VISIBLES = {"montura": N_("montura"), "cámara": N_("cámara")}
+NOMBRES_VISIBLES = {"montura": N_("montura"), "cámara": N_("cámara"), "enfocador": N_("enfocador")}
 
 
 class ErrorHardware(Exception):

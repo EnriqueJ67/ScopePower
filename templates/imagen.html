@@ -118,6 +118,33 @@
                     <li>{{ _("Sigue hasta que diga «te has pasado del foco» y vuelve hasta que diga «estás en la zona buena».") }}</li>
                 </ol>
             </details>
+            <!-- Enfocador motorizado (enfocador.py) y autoenfoque (autoenfoque.py): solo si hay uno en Configuración -->
+            <div id="enfocador-panel" class="mt-2" hidden>
+                <div class="fila" style="justify-content: space-between; flex-wrap: wrap; gap: 6px;">
+                    <strong style="font-size: 14px;">{{ _("Enfocador") }}</strong>
+                    <span id="enfocador-info" class="texto-3" style="font-size: 13px;"></span>
+                </div>
+                <div class="fila mt-1" id="enfocador-mover" style="flex-wrap: wrap; gap: 4px;">
+                    <button type="button" class="btn btn-sm btn-ghost" data-mult="-5" onclick="moverEnfocador(this)"></button>
+                    <button type="button" class="btn btn-sm btn-ghost" data-mult="-1" onclick="moverEnfocador(this)"></button>
+                    <button type="button" class="btn btn-sm btn-ghost" data-mult="-0.2" onclick="moverEnfocador(this)"></button>
+                    <button type="button" class="btn btn-sm btn-ghost" data-mult="0.2" onclick="moverEnfocador(this)"></button>
+                    <button type="button" class="btn btn-sm btn-ghost" data-mult="1" onclick="moverEnfocador(this)"></button>
+                    <button type="button" class="btn btn-sm btn-ghost" data-mult="5" onclick="moverEnfocador(this)"></button>
+                </div>
+                <div class="fila mt-1" style="flex-wrap: wrap; gap: 6px;">
+                    <select id="autoenfoque-metodo" class="form-control" style="width: auto; padding: 4px 8px; font-size: 14px;">
+                        <option value="auto">{{ _("Automático") }}</option>
+                        <option value="curva">{{ _("Curva en V") }}</option>
+                        <option value="bahtinov">{{ _("Bahtinov") }}</option>
+                    </select>
+                    <button type="button" class="btn btn-sm btn-primary" id="btn-autoenfoque" onclick="empezarAutoenfoque()">{{ _("Autoenfoque") }}</button>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="pararEnfocador()">{{ _("Parar") }}</button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="btn-foco-guardado" onclick="irFocoGuardado()" hidden></button>
+                </div>
+                <div id="autoenfoque-estado" class="estado mt-1" style="font-size: 13px;"></div>
+                <svg id="autoenfoque-grafica" viewBox="0 0 320 120" style="width: 100%; max-width: 420px; height: auto;" hidden></svg>
+            </div>
             <!-- Modo continuo: una foto tras otra en el servidor hasta que se pare (ver foto_continua.py).
                  Cada foto puede guardarse en JPG (revelada, pocos MB) o FITS (en bruto, 18 MB) para no llenar el disco sin querer. -->
             <div id="fila-continuo" class="fila mt-2" style="justify-content: space-between;">
@@ -1326,6 +1353,7 @@
         document.getElementById("modo-enfoque").checked = enfoqueActivo;
         document.getElementById("enfoque-ayuda").hidden = !activo;
         pintarBotonesFoto();
+        vigilarEnfocador();
     }
     function cambiarModoEnfoque() {
         const activo = document.getElementById("modo-enfoque").checked;
@@ -1344,6 +1372,104 @@
             }).catch(() => {});
     }
     fetch("/enfoque").then(r => r.json()).then(d => pintarModoEnfoque(d.activo)).catch(() => {});
+
+    // ——— Enfocador motorizado y autoenfoque (enfocador.py, autoenfoque.py) ———
+    let sondeoEnfocador = null, estadoEnfocador = null, errorEnfocadorHasta = 0;   // un error de un botón se ve unos segundos
+    const FASES_AUTOENFOQUE = { empezando: N_("empezando"), moviendo: N_("moviendo"), midiendo: N_("midiendo") };
+    function tipoFocoGuardado() { return modoDia && (objetivoDia === "sol" || objetivoDia === "luna") ? objetivoDia : "noche"; }
+    function sondearEnfocador() {
+        fetch("/enfocador/estado").then(r => r.json()).then(pintarEnfocador).catch(() => {});
+    }
+    function vigilarEnfocador() {
+        // Solo con «Enfoque: solo verde»: es donde se enfoca
+        if (enfoqueActivo && !sondeoEnfocador) { sondearEnfocador(); sondeoEnfocador = setInterval(sondearEnfocador, 1000); }
+        if (!enfoqueActivo && sondeoEnfocador) { clearInterval(sondeoEnfocador); sondeoEnfocador = null; document.getElementById("enfocador-panel").hidden = true; }
+    }
+    function pintarEnfocador(d) {
+        estadoEnfocador = d;
+        const panel = document.getElementById("enfocador-panel");
+        panel.hidden = !d.configurado || !enfoqueActivo;
+        if (panel.hidden) { if (!d.configurado && sondeoEnfocador) { clearInterval(sondeoEnfocador); sondeoEnfocador = null; } return; }
+        const m = d.motor;
+        let info = d.error ? "❌ " + d.error : "";
+        if (m) {
+            info = m.maximo ? _("posición {p} de {max}", { p: m.posicion, max: m.maximo }) : _("posición {p}", { p: m.posicion });
+            if (m.temperatura !== null && m.temperatura !== undefined) info += " · " + fmtNum(m.temperatura, 1) + " °C";
+            if (m.moviendo) info += " · " + _("moviéndose");
+        }
+        document.getElementById("enfocador-info").textContent = info;
+        document.querySelectorAll("#enfocador-mover button").forEach(b => {
+            const n = Math.max(1, Math.round(Math.abs(parseFloat(b.dataset.mult)) * d.paso));
+            b.textContent = (parseFloat(b.dataset.mult) < 0 ? "−" : "+") + n;
+        });
+        const a = d.autoenfoque || {};
+        document.getElementById("btn-autoenfoque").disabled = !!a.en_curso;
+        const g = (d.guardados || {})[tipoFocoGuardado()];
+        const btnG = document.getElementById("btn-foco-guardado");
+        btnG.hidden = !g || !!a.en_curso;
+        if (g) btnG.textContent = _("Ir al último foco ({p})", { p: g.posicion });
+        const est = document.getElementById("autoenfoque-estado");
+        if (!a.en_curso && Date.now() < errorEnfocadorHasta) {
+            // se queda el error del último botón
+        } else if (a.en_curso) {
+            est.className = "estado mt-1";
+            const fase = FASES_AUTOENFOQUE[a.fase] ? _(FASES_AUTOENFOQUE[a.fase]) : "";
+            est.innerHTML = '<span class="spinner"></span>';
+            est.appendChild(document.createTextNode(_("Autoenfoque: {mensaje}", { mensaje: a.mensaje || fase })));
+        } else if (a.error) {
+            est.className = "estado err mt-1"; est.textContent = "❌ " + _("Autoenfoque: {mensaje}", { mensaje: a.error });
+        } else if (a.fase === "terminado") {
+            est.className = "estado ok mt-1"; est.textContent = "✅ " + _("Autoenfoque: {mensaje}", { mensaje: a.mensaje });
+        } else if (a.fase === "parado") {
+            est.className = "estado mt-1"; est.textContent = _("Autoenfoque parado");
+        } else {
+            est.className = "estado mt-1"; est.textContent = d.vivo ? "" : _("Para el autoenfoque, pulsa «En vivo».");
+        }
+        pintarGraficaAutoenfoque(a);
+    }
+    function pintarGraficaAutoenfoque(a) {
+        const svg = document.getElementById("autoenfoque-grafica");
+        const pts = a.puntos || [];
+        svg.toggleAttribute("hidden", pts.length < 2);      // un <svg> no tiene la propiedad hidden de los elementos HTML
+        if (pts.length < 2) return;
+        const bahtinov = a.tipo === "bahtinov";
+        const curva = (a.ajuste && a.ajuste.curva) || [];
+        const xs = pts.map(p => p.p).concat(curva.map(c => c[0]));
+        const ys = pts.map(p => p.v).concat(curva.map(c => c[1])).concat(bahtinov ? [0] : []);
+        const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+        const W = 320, H = 120, M = 8;
+        const X = x => M + (x1 > x0 ? (x - x0) / (x1 - x0) : 0.5) * (W - 2 * M);
+        const Y = y => H - M - (y1 > y0 ? (y - y0) / (y1 - y0) : 0.5) * (H - 2 * M);
+        let html = '<rect x="0" y="0" width="320" height="120" rx="6" fill="rgba(0,0,0,0.25)"/>';
+        if (bahtinov) html += `<line x1="${M}" x2="${W - M}" y1="${Y(0)}" y2="${Y(0)}" stroke="currentColor" stroke-opacity="0.35" stroke-dasharray="4 4"/>`;
+        if (curva.length) html += `<polyline fill="none" stroke="var(--accent, #e33)" stroke-width="1.5" points="${curva.map(c => X(c[0]).toFixed(1) + "," + Y(c[1]).toFixed(1)).join(" ")}"/>`;
+        if (a.destino !== null && a.destino !== undefined && a.destino >= x0 && a.destino <= x1)
+            html += `<line x1="${X(a.destino)}" x2="${X(a.destino)}" y1="${M}" y2="${H - M}" stroke="currentColor" stroke-opacity="0.5"/>`;
+        for (const p of pts) html += `<circle cx="${X(p.p).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="3" fill="currentColor"/>`;
+        svg.innerHTML = html;
+    }
+    function moverEnfocador(btn) {
+        if (!estadoEnfocador) return;
+        const mult = parseFloat(btn.dataset.mult);
+        const pasos = Math.sign(mult) * Math.max(1, Math.round(Math.abs(mult) * estadoEnfocador.paso));
+        fetch("/enfocador/mover", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pasos }) })
+            .then(r => r.json()).then(d => { if (!d.ok) mostrarErrorEnfocador(d.error); else { errorEnfocadorHasta = 0; sondearEnfocador(); } }).catch(() => {});
+    }
+    function empezarAutoenfoque() {
+        const metodo = document.getElementById("autoenfoque-metodo").value;
+        fetch("/enfocador/autoenfoque", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ metodo }) })
+            .then(r => r.json()).then(d => { if (!d.ok) mostrarErrorEnfocador(d.error); else { errorEnfocadorHasta = 0; sondearEnfocador(); } }).catch(() => {});
+    }
+    function pararEnfocador() { fetch("/enfocador/parar", { method: "POST" }).then(sondearEnfocador).catch(() => {}); }
+    function irFocoGuardado() {
+        fetch("/enfocador/ir-guardado", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tipo: tipoFocoGuardado() }) })
+            .then(r => r.json()).then(d => { if (!d.ok) mostrarErrorEnfocador(d.error); else { errorEnfocadorHasta = 0; sondearEnfocador(); } }).catch(() => {});
+    }
+    function mostrarErrorEnfocador(texto) {
+        const est = document.getElementById("autoenfoque-estado");
+        est.className = "estado err mt-1"; est.textContent = "❌ " + (texto || "");
+        errorEnfocadorHasta = Date.now() + 8000;
+    }
     // El filtro solar ya confirmado en el aviso del GoTo o en la guía vale aquí: no se pregunta dos veces.
     // La confirmación de esta página viaja con cada petición (filtro_solar) y el PC no hace fotos del Sol sin ella.
     fetch("/filtro-solar").then(r => r.json()).then(d => { if (d.confirmado) solConfirmado = true; }).catch(() => {});

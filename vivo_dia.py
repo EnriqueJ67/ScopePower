@@ -45,6 +45,7 @@ import foto_actual
 import giro_camara
 import orientacion_camara
 import enfoque
+import autoenfoque
 import guia
 from idioma import _, fmt_num
 
@@ -520,9 +521,10 @@ class TrabajoVivo:
                 girada, encuadre, info_enfoque = enfoque.imagen_vivo_disco(cfa, patron, paso, lambda im: a_orientacion_ascom(im, orientacion),
                                                                            giro_camara.girar, historial_limbo, objetivo=self.objetivo)
                 if info_enfoque.get("veredicto"):
-                    # «mejora» / «empeora» / «igual» al girar el enfocador, sin mirar la tablet
+                    # «mejora» / «empeora» / «igual» al girar el enfocador, sin mirar la tablet (con el
+                    # autoenfoque en marcha no: lo mueve el motor y el veredicto solo confundiría)
                     log.info("Enfoque de día: %s (%s)", enfoque.texto_veredicto(info_enfoque["veredicto"]), enfoque.texto_info(info_enfoque))
-                    if self._voz:
+                    if self._voz and not autoenfoque.trabajo.en_curso:
                         self._voz.decir(enfoque.texto_veredicto(info_enfoque["veredicto"]))
                     guia.enfoque_detectado(info_enfoque["veredicto"])     # la guía sabrá que ya se ha enfocado
             elif modo_enfoque:
@@ -532,11 +534,13 @@ class TrabajoVivo:
                 if info_enfoque.get("aviso"):
                     # «Bahtinov centrada», «Foco aprendido...» o «Enfocado», sin mirar la tablet
                     log.info("Enfoque: %s (%s)", enfoque.texto_aviso(info_enfoque["aviso"]), enfoque.texto_info(info_enfoque))
-                    if self._voz:
+                    if self._voz and not autoenfoque.trabajo.en_curso:
                         self._voz.decir(enfoque.texto_aviso(info_enfoque["aviso"]))
                     guia.enfoque_detectado(info_enfoque["aviso"])
             else:
                 girada, encuadre = giro_camara.girar(imagen)      # el giro de Cámara; se anota sin girar (disco.py la mide así)
+            if info_enfoque is not None:
+                autoenfoque.trabajo.anotar(info_enfoque, exposicion)    # el enfoque automático mide con el vivo
             jpg = jpg_web(girada)
             foto_actual.registrar("vivo", ancho_ascom, alto_ascom, 1, campo_visto, imagen=imagen,
                                   objetivo=self.objetivo, exposicion=exposicion, ev=conf_n["ev"], encuadre=encuadre)

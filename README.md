@@ -67,6 +67,7 @@ Más capturas en [docs/capturas](docs/capturas).
   Número de Wolf; oscurecimiento del limbo, temperatura y diámetro del disco.
 - **Ayudas al enfoque**: máscara de Bahtinov con cruceta virtual y desvío en píxeles, enfoque sin máscara por
   los colores de la estrella y enfoque del Sol y la Luna por la anchura del limbo, con avisos por voz.
+  Con un enfocador motorizado ASCOM, **autoenfoque** por curva en V (estrella, Sol y Luna) o con la Bahtinov.
 - **Estrellas aparte** (opcional, con StarNet2): objeto y estrellas se procesan por separado en el editor.
 - **Puesta en estación** para monturas ecuatoriales, de tres puntos (probada en campo: de 11° a menos de 1′ en 10 minutos).
 - **Galería pública**: las fotos que marques se publican, reducidas, en scopepower.es sin instalar nada

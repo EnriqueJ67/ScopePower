@@ -96,6 +96,28 @@ def main():
     if not bien:
         fallos.append("/apilado/deriva")
 
+    print("Enfocador (enfocador.py, autoenfoque.py) con el simulador de ScopePower:")
+    sin = pedir("/enfocador/estado").get_json() or {}
+    r = cliente.post("/guardar-config-datos", json={"driver_enfocador": "SIMULADO"})
+    con = pedir("/enfocador/estado").get_json() or {}
+    inicial = (con.get("motor") or {}).get("posicion")
+    movido = cliente.post("/enfocador/mover", json={"pasos": 250}).status_code == 200
+    for __ in range(50):
+        m = (cliente.get("/enfocador/estado").get_json() or {}).get("motor") or {}
+        if not m.get("moviendo"):
+            break
+        time.sleep(0.1)
+    sin_vivo = cliente.post("/enfocador/autoenfoque", json={"metodo": "auto"}).status_code == 409
+    datos_cfg = pedir("/config-datos").get_json() or {}
+    cliente.post("/guardar-config-datos", json={"driver_enfocador": ""})
+    bien = (sin.get("configurado") is False and con.get("configurado") is True and inicial is not None and movido
+            and m.get("posicion") == inicial + 250 and sin_vivo and datos_cfg.get("driver_enfocador") == "SIMULADO"
+            and (cliente.get("/enfocador/estado").get_json() or {}).get("configurado") is False)
+    print(f"  {'✅' if bien else '❌'} sin enfocador, con el simulado (posición {inicial} → {m.get('posicion')}), "
+          f"autoenfoque rechazado sin el vivo y vuelta a sin enfocador")
+    if not bien:
+        fallos.append("/enfocador")
+
     print("Planetario: campo de la cámara sin cámara y cielo real (sin red):")
     est = pedir("/planetario/estado").get_json() or {}
     bien = (est.get("campo") or {}).get("ancho_deg", 0) > 0

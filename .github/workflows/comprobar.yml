@@ -170,6 +170,11 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python herramientas/probar_bahtinov.py
 
+      - name: Prueba del autoenfoque (enfocador simulado con holgura; curva en V de estrella y Sol, Bahtinov)
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python herramientas/probar_autoenfoque.py
+
       - name: Prueba del detector de rastros en un campo denso (satélite que cruza estrellas brillantes, sin falsos positivos)
         env:
           PYTHONIOENCODING: utf-8
