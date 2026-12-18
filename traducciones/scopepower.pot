@@ -12608,6 +12608,10 @@ msgstr ""
 msgid "campo entero"
 msgstr ""
 
+#: enfoque.py
+msgid "campo {px} ({n})"
+msgstr ""
+
 #. js
 #: instalar_astap.py
 msgid "campos de 0,6° o más"
@@ -15218,6 +15222,11 @@ msgid "{n} estrella"
 msgid_plural "{n} estrellas"
 msgstr[0] ""
 msgstr[1] ""
+
+#. js
+#: enfoque.py templates/imagen.html
+msgid "{n} estrellas: {px} px"
+msgstr ""
 
 #. js
 #: templates/configuracion.html templates/galeria.html

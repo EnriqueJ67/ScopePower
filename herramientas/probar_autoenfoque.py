@@ -15,6 +15,9 @@
 #   6. «Parar» a mitad.
 #   7. Lo que se toma de cada fotograma.
 #   8. Calibración: mide el paso de la curva y la holgura del simulador (estrella y Sol) y los guarda.
+#   9. Varias estrellas: en un campo sintético con estrellas, una saturada y píxeles calientes, la
+#      mediana del FWHM sale bien sin la saturada ni los calientes, y con el seeing de cada estrella
+#      baila bastante menos que la de la más brillante sola.
 #
 #   python herramientas\probar_autoenfoque.py
 #
@@ -180,6 +183,12 @@ def main():
     comprobar(autoenfoque.muestra({"limbo": 4.2, "limbo_foto": 4.5}) == ("disco", 4.5), "limbo: el del fotograma, no el de la ventana")
     comprobar(autoenfoque.muestra({"fwhm_g": 3.0, "bahtinov": {"desvio": 0.5, "desvio_foto": 0.7}}) == ("bahtinov", 0.7),
               "Bahtinov: el desvío del fotograma")
+    comprobar(autoenfoque.muestra({"fwhm_g": 3.1, "fwhm_campo": 3.4, "n_estrellas": 12}) == ("estrella", 3.4),
+              "con varias estrellas: la mediana del campo")
+    comprobar(autoenfoque.muestra({"fwhm_g": 3.1, "fwhm_campo": 3.4, "n_estrellas": 2}) == ("estrella", 3.1),
+              "con menos de 3: la más brillante")
+    comprobar(autoenfoque.muestra({"fwhm_g": 9.0, "saturada": True, "fwhm_campo": 3.4, "n_estrellas": 8}) == ("estrella", 3.4),
+              "la más brillante saturada no tira el fotograma si hay campo")
 
     print("8. Calibración del paso de la curva y la holgura")
     # Estrella: a/k = 2,2/0,012 = 183 pasos → paso_curva ≈ 183·√8/4 = 130; holgura de verdad 40
@@ -209,6 +218,43 @@ def main():
     trabajo, sim, ruta = correr(lambda p, m, r: {"fwhm_g": 3.0, "bahtinov": {"desvio": 0.5, "desvio_foto": 0.5}},
                                 inicial=10000, metodo="calibrar")
     comprobar("máscara" in (trabajo.estado()["error"] or ""), "con la máscara puesta no calibra y lo dice")
+
+    print("9. Varias estrellas del campo (enfoque.estrellas_del_campo)")
+    import enfoque
+    rng = np.random.default_rng(3)
+    lado = 600
+    yy, xx = np.mgrid[0:lado, 0:lado]
+    posiciones = [(int(x), int(y)) for x, y in rng.uniform(60, lado - 60, size=(40, 2))]
+    posiciones = [p for i, p in enumerate(posiciones) if all(np.hypot(p[0] - q[0], p[1] - q[1]) > 40 for q in posiciones[:i])]
+
+    def campo(sigmas, saturada=True):
+        img = rng.normal(1000, 15, (lado, lado)).astype(np.float32)
+        for (x, y), s_, k in zip(posiciones, sigmas, range(len(posiciones))):
+            pico = 20000 * 0.93 ** k
+            img += (pico * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * s_ * s_))).astype(np.float32)
+        if saturada:   # una estrella quemada, más gorda por el núcleo recortado
+            img += (200000 * np.exp(-((xx - 300) ** 2 + (yy - 40) ** 2) / (2 * 3.0 ** 2))).astype(np.float32)
+        for __ in range(20):                                    # píxeles calientes
+            img[rng.integers(30, lado - 30), rng.integers(30, lado - 30)] = 30000
+        return np.clip(img, 0, 65535)
+
+    sigma = 1.6
+    img = campo([sigma] * len(posiciones))
+    info = enfoque.medir(img, escala_px=1.0)
+    esperado = 2.355 * sigma
+    print(f"     {len(posiciones)} estrellas puestas · medidas {info.get('n_estrellas')} · campo {info.get('fwhm_campo')} px"
+          f" · la más brillante {info.get('fwhm_g')} px (de verdad {esperado:.2f})")
+    comprobar(info.get("n_estrellas", 0) >= 15, f"mide muchas estrellas ({info.get('n_estrellas')})")
+    comprobar(abs(info.get("fwhm_campo", 0) - esperado) <= 0.12 * esperado, "la mediana del campo sale bien (sin la saturada ni los calientes)")
+    # Seeing: cada estrella de cada fotograma con un 12 % de error propio
+    unas, campos = [], []
+    for __ in range(40):
+        info = enfoque.medir(campo(sigma * (1 + 0.12 * rng.standard_normal(len(posiciones))), saturada=False), escala_px=1.0)
+        unas.append(info["fwhm_g"])
+        campos.append(info["fwhm_campo"])
+    d1, dn = float(np.std(unas)), float(np.std(campos))
+    print(f"     dispersión entre fotogramas: una estrella {d1:.3f} px · campo {dn:.3f} px")
+    comprobar(dn < 0.6 * d1, "la mediana del campo baila bastante menos que una estrella sola")
 
     if fallos:
         print(f"\n{len(fallos)} comprobaciones fallan")

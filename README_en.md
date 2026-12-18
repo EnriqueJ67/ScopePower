@@ -59,7 +59,8 @@ The screenshots show the Spanish interface. More in [docs/capturas](docs/captura
   Wolf number; limb darkening, temperature and diameter of the disk.
 - **Focus aids**: Bahtinov mask with a virtual crosshair and the offset in pixels, mask-free focusing from
   the colours of the star, and focusing on the Sun and the Moon from the limb width, with voice prompts.
-  With an ASCOM motor focuser, **autofocus** by V-curve (star, Sun and Moon) or with the Bahtinov mask.
+  With an ASCOM motor focuser, **autofocus** by V-curve (several stars in the field, Sun and Moon) or with the
+  Bahtinov mask, and calibration of the focuser step and backlash.
 - **Stars apart** (optional, with StarNet2): object and stars are processed separately in the editor.
 - **Polar alignment** for equatorial mounts, three-point (field-tested: from 11° to under 1′ in 10 minutes).
 - **Public gallery**: the photos you mark are published, downsized, on scopepower.es with nothing to install

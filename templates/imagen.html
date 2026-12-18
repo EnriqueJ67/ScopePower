@@ -1337,6 +1337,7 @@
         let s = _("FWHM verde {v} px", { v: f(i.fwhm_g) });
         if (f(i.fwhm_r) !== null) s += " · " + _("rojo {v}", { v: f(i.fwhm_r) });
         if (f(i.fwhm_b) !== null) s += " · " + _("azul {v}", { v: f(i.fwhm_b) });
+        if (i.n_estrellas > 1) s += " · " + _("{n} estrellas: {px} px", { n: i.n_estrellas, px: f(i.fwhm_campo) });
         if (i.movida) s += " · " + _("estrella movida: espera a que el tubo se calme");
         const fi = i.firma;
         if (fi && fi.aprendiendo != null) {

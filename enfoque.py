@@ -131,6 +131,11 @@ GRACIA_SIN_CRUZ_S = 3.0   # en vivo, la máscara no se da por quitada hasta 3 s 
 SENAL_ESTRELLA = 10.0     # sigmas del color más débil por debajo de los cuales no se ve ninguna estrella (nubes)
 ALARGAMIENTO_MOVIDA = 1.4 # una estrella con un eje 1,4 veces el otro está movida: no es «sin máscara» ni sirve
                           # para la firma (el movimiento ensancha igual los tres colores y la relación tira a 1)
+# Varias estrellas del campo (estrellas_del_campo): el autoenfoque usa la mediana de su FWHM, que el seeing
+# mueve menos que la de una sola (18-dic-2026, a petición de Enrique)
+MAX_ESTRELLAS_CAMPO = 25  # como mucho, las 25 más brillantes que sirvan
+SENAL_CAMPO = 8.0         # sigmas del fondo por encima de los que un máximo local es una estrella
+FWHM_MINIMO_CAMPO = 1.5   # px del sensor: más fino es un píxel caliente, no una estrella
 ESCALA_BARRA_PX = 3.0     # la barra de debajo del recorte va de −3 a +3 px
 LADO_RECORTE_BAHTINOV = 480  # px del recorte de la Bahtinov antes de encajarlo en la imagen...
 RADIO_VISTA_BAHTINOV = 96    # ...que enseña 96 px del sensor alrededor de la estrella (×2,5): con 64 (×3,7) las
@@ -312,6 +317,43 @@ def alargamiento(plano, x, y, radio=7):
     return float(np.sqrt((medio + dif) / max(medio - dif, 1e-3)))
 
 
+def estrellas_del_campo(plano, radio, escala_px=1.0, maximo=MAX_ESTRELLAS_CAMPO, margen=MARGEN):
+    """
+    FWHM (px del sensor) de las estrellas más brillantes del plano que sirven para medir: sin saturar,
+    redondas (no movidas), separadas de sus vecinas (ninguna más brillante a menos de dos radios) y
+    lejos de los bordes. Se miden como la más brillante (segundos momentos en ±`radio` px del plano)
+    para que los dos números se puedan comparar. Devuelve la lista, de la más brillante a la menos.
+    """
+    p = np.asarray(plano, dtype=np.float32)
+    suav = cv2.GaussianBlur(p, (0, 0), 1.0)
+    muestra = suav[::4, ::4]
+    fondo = float(np.median(muestra))
+    sigma = 1.4826 * float(np.median(np.abs(muestra - fondo))) + 1e-6
+    sep = 2 * int(radio) + 1
+    maximos = (suav >= cv2.dilate(suav, np.ones((2 * sep + 1, 2 * sep + 1), np.uint8))) & (suav > fondo + SENAL_CAMPO * sigma)
+    m = max(int(margen), sep)
+    maximos[:m, :] = maximos[-m:, :] = False
+    maximos[:, :m] = maximos[:, -m:] = False
+    ys, xs = np.nonzero(maximos)
+    if len(xs) == 0:
+        return []
+    orden = np.argsort(-suav[ys, xs])[:4 * maximo]
+    anchos = []
+    for i in orden:
+        x, y = int(xs[i]), int(ys[i])
+        if float(p[y - 2:y + 3, x - 2:x + 3].max()) >= 0.97 * 65535:
+            continue                        # saturada: el núcleo recortado da una anchura falsa
+        alarg = alargamiento(p, x, y, radio)
+        if not np.isfinite(alarg) or alarg >= ALARGAMIENTO_MOVIDA:
+            continue
+        ancho = fwhm(p, x, y, radio) * escala_px
+        if np.isfinite(ancho) and ancho >= FWHM_MINIMO_CAMPO:
+            anchos.append(float(ancho))
+            if len(anchos) >= maximo:
+                break
+    return anchos
+
+
 def medir(verde, rojo=None, azul=None, escala_px=1.0):
     """
     Estrella más brillante del verde y su FWHM en cada canal disponible, en
@@ -338,6 +380,14 @@ def medir(verde, rojo=None, azul=None, escala_px=1.0):
             ancho = fwhm(plano, x, y, radio)
             if np.isfinite(ancho):
                 info[nombre] = round(ancho * escala_px, 2)
+    # La mediana de varias estrellas del campo, en verde (la usa el autoenfoque)
+    try:
+        anchos = estrellas_del_campo(verde, radio, escala_px)
+    except Exception:
+        anchos = []
+    if anchos:
+        info["fwhm_campo"] = round(float(np.median(anchos)), 2)
+        info["n_estrellas"] = len(anchos)
     return info
 
 
@@ -374,6 +424,9 @@ def texto_info(info, para_imagen=False):
         partes.append(_("rojo {px}", px=fmt_num(info["fwhm_r"], 1)))
     if np.isfinite(info.get("fwhm_b", float("nan"))):
         partes.append(_("azul {px}", px=fmt_num(info["fwhm_b"], 1)))
+    if info.get("n_estrellas", 0) > 1:
+        partes.append(_("campo {px} ({n})", px=fmt_num(info["fwhm_campo"], 1), n=info["n_estrellas"]) if para_imagen
+                      else _("{n} estrellas: {px} px", px=fmt_num(info["fwhm_campo"], 1), n=info["n_estrellas"]))
     if info.get("saturada"):
         partes.append(_("SATURADA") if para_imagen else _("saturada: baja la exposición o la ganancia"))
     if info.get("movida"):

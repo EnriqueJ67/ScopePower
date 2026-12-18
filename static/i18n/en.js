@@ -1314,6 +1314,7 @@ window.I18N_CATALOGO = {
 "{n} día con conteo":["{n} day with a count", "{n} days with a count"],
 "{n} esta noche":"{n} tonight",
 "{n} estrella":["{n} star", "{n} stars"],
+"{n} estrellas: {px} px":"{n} stars: {px} px",
 "{n} fichero por subir":["{n} file to upload", "{n} files to upload"],
 "{n} foto":["{n} photo", "{n} photos"],
 "{n} foto con un rastro.":["{n} frame with a trail.", "{n} frames with a trail."],

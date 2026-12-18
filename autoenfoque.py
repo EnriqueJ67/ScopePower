@@ -6,8 +6,10 @@
 # de noche con una estrella que de día con el Sol o la Luna, y se ve en el móvil mientras se mueve.
 #
 # Qué se mide en cada fotograma (lo mismo que ya enseña Cámara en vivo):
-#   - Estrella sin máscara: el FWHM en verde de la estrella más brillante. Las movidas (al mover
-#     el enfocador el tubo vibra), las saturadas y las tomas sin estrella no cuentan.
+#   - Estrellas sin máscara: la mediana del FWHM en verde de las estrellas del campo que se pueden
+#     medir (hasta 25, sin saturar, redondas y separadas: enfoque.estrellas_del_campo); con menos de
+#     3, el de la más brillante. Los fotogramas movidos (al mover el enfocador el tubo vibra) y los
+#     que no tienen estrella no cuentan.
 #   - Estrella con la máscara de Bahtinov: el desvío del pico central de ese fotograma, con signo.
 #   - Sol o Luna: la anchura del limbo de ese fotograma.
 #
@@ -54,6 +56,7 @@ ITERACIONES_BAHTINOV = 8
 AMPLIACIONES_CURVA = 2          # veces que se alarga la curva si el mínimo cae en un extremo
 CONTRASTE_MINIMO = 1.15         # el peor punto de la curva tiene que ser un 15 % peor que el mejor
 SALTO_MAXIMO_BAHTINOV = 6       # pasos de la curva que se deja saltar a la recta de una vez
+ESTRELLAS_MINIMAS = 3           # con menos estrellas medibles en el campo, la más brillante sola
 ESPERA_FOTOGRAMAS_S = 20.0      # sin fotogramas en tanto tiempo (más la exposición) se da por perdido el vivo
 
 METODOS = {"auto": N_("automático"), "curva": N_("curva en V"), "bahtinov": N_("Bahtinov"), "calibrar": N_("calibración")}
@@ -143,7 +146,12 @@ def muestra(info):
     b = info.get("bahtinov")
     if b and b.get("desvio_foto") is not None:
         return ("bahtinov", float(b["desvio_foto"]))
-    if info.get("movida") or info.get("saturada") or info.get("sin_estrella"):
+    if info.get("movida") or info.get("sin_estrella"):
+        return None                     # el tubo se movió o pasa una nube: no vale ninguna estrella de ese fotograma
+    # Con varias estrellas, la mediana de su FWHM (el seeing la mueve menos que la de una sola)
+    if info.get("n_estrellas", 0) >= ESTRELLAS_MINIMAS and info.get("fwhm_campo"):
+        return ("estrella", float(info["fwhm_campo"]))
+    if info.get("saturada"):
         return None
     v = info.get("fwhm_g")
     return ("estrella", float(v)) if v is not None and np.isfinite(v) and v > 0 else None
