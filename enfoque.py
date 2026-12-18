@@ -903,8 +903,9 @@ class AyudaBahtinov:
                     self.centrada = False
                 if self.centrada:
                     self.t_centrada = t
-                info["bahtinov"] = {"desvio": round(valor, 2), "centrada": self.centrada, "umbral": UMBRAL_BAHTINOV_PX,
-                                    "angulos": medida["angulos"], "n": len(self.desvios)}
+                # desvio_foto: el de esta toma sola, con el mismo signo (el autoenfoque no espera a la ventana)
+                info["bahtinov"] = {"desvio": round(valor, 2), "desvio_foto": round(desvio, 3), "centrada": self.centrada,
+                                    "umbral": UMBRAL_BAHTINOV_PX, "angulos": medida["angulos"], "n": len(self.desvios)}
             else:
                 self.desvios.clear()
                 self.normal, self.centrada, self.t_cruz = None, False, None

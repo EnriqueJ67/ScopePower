@@ -71,6 +71,8 @@ import grabador_video
 import apilado_video
 import visor_video
 import enfoque
+import enfocador
+import autoenfoque
 import camara_sdk
 import perfil_ascom
 import disco
@@ -684,6 +686,17 @@ def _activar_seguimiento(tel):
 montura = TrabajadorCOM("montura", lambda: _dispositivos()["driver_telescopio"], al_conectar=_activar_seguimiento)
 camara = TrabajadorCOM("cámara", lambda: _dispositivos()["driver_camara"], al_conectar=lambda cam: (voz.decir(_("Cámara conectada")), humor.decir("conexion_ok")),
                        fabricas={camara_sdk.PREFIJO: camara_sdk.crear})    # SDK:<marca>: la cámara por su SDK, como en N.I.N.A.
+
+
+def _enfocador_conectado(f):
+    enfocador.preparar(f)          # absoluto y sin la compensación de temperatura del driver
+    voz.decir(_("Enfocador conectado"))
+
+
+# Enfocador motorizado (enfocador.py, [Enfocador] de config.ini). «SIMULADO» es el de ScopePower, sin ASCOM
+enfocador_com = TrabajadorCOM("enfocador", lambda: enfocador.leer_config()["driver"], al_conectar=_enfocador_conectado,
+                              fabricas={enfocador.PREFIJO_SIMULADO: enfocador.crear_simulado})
+motor_enfoque = enfocador.Enfocador(enfocador_com)
 
 
 def _asegurar_seguimiento(motivo):
@@ -5273,6 +5286,106 @@ def enfoque_modo():
     return jsonify({"activo": enfoque.activo()})
 
 
+# ───────────────────────── Enfocador motorizado y autoenfoque ─────────────────────────
+# enfocador.py (el motor por ASCOM) y autoenfoque.py (curva en V y Bahtinov con lo que mide el vivo)
+
+def _enfocador_no_configurado():
+    return jsonify({"ok": False, "error": _("No hay enfocador: elígelo en Configuración")}), 409
+
+
+@app.route('/enfocador/estado')
+def enfocador_estado():
+    """Posición, temperatura y el autoenfoque en curso, para el panel de Cámara."""
+    conf = enfocador.leer_config()
+    salida = {"configurado": bool(conf["driver"]), "driver": conf["driver"], "paso": conf["paso_curva"],
+              "holgura": conf["holgura"], "calibrado": conf["calibrado"],
+              "autoenfoque": autoenfoque.trabajo.estado(), "guardados": autoenfoque.leer_guardados(),
+              "vivo": vivo_dia.trabajo_vivo.en_curso, "enfoque": enfoque.activo()}
+    if conf["driver"]:
+        try:
+            salida["motor"] = motor_enfoque.estado()
+        except ErrorHardware as e:
+            salida["error"] = str(e)
+    salida["conectado"] = enfocador_com.esta_conectado()
+    return jsonify(salida)
+
+
+@app.route('/enfocador/mover', methods=["POST"])
+def enfocador_mover():
+    """{pasos}: relativo a donde está; {posicion}: absoluto. Responde sin esperar a que acabe."""
+    if not enfocador.configurado():
+        return _enfocador_no_configurado()
+    if autoenfoque.trabajo.en_curso:
+        return jsonify({"ok": False, "error": _("El autoenfoque está moviendo el enfocador; páralo antes")}), 409
+    datos = request.get_json(silent=True) or {}
+    try:
+        if "posicion" in datos:
+            destino = int(float(datos["posicion"]))
+            orden = lambda f: enfocador.empezar_movimiento(f, destino)
+        else:
+            pasos = int(float(datos.get("pasos", 0)))
+            orden = lambda f: enfocador.empezar_movimiento(f, int(f.Position) + pasos)
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "error": _("Número de pasos no válido")}), 400
+    try:
+        destino = enfocador_com.ejecutar(orden, timeout=15)
+    except ErrorHardware as e:
+        return jsonify({"ok": False, "error": str(e)}), 409
+    return jsonify({"ok": True, "destino": destino})
+
+
+@app.route('/enfocador/parar', methods=["POST"])
+def enfocador_parar():
+    autoenfoque.trabajo.parar()
+    if enfocador_com.esta_conectado():
+        motor_enfoque.parar()
+    return jsonify({"ok": True})
+
+
+@app.route('/enfocador/ir-guardado', methods=["POST"])
+def enfocador_ir_guardado():
+    """{tipo: noche|sol|luna}: al foco que dejó el último autoenfoque de ese tipo, llegando desde abajo."""
+    if not enfocador.configurado():
+        return _enfocador_no_configurado()
+    if autoenfoque.trabajo.en_curso:
+        return jsonify({"ok": False, "error": _("El autoenfoque está moviendo el enfocador; páralo antes")}), 409
+    tipo = str((request.get_json(silent=True) or {}).get("tipo", ""))
+    guardado = autoenfoque.leer_guardados().get(tipo)
+    if not guardado:
+        return jsonify({"ok": False, "error": _("Todavía no hay un foco guardado de ese tipo")}), 404
+    conf = enfocador.leer_config()
+    destino = int(guardado["posicion"])
+    sobrepaso = conf["holgura"] + conf["paso_curva"]
+
+    def ir():
+        try:
+            motor_enfoque.mover(max(0, destino - sobrepaso))
+            motor_enfoque.mover(destino)
+        except Exception as e:
+            log.warning("Enfocador: no se pudo ir al foco guardado %s: %s", destino, e)
+    threading.Thread(target=ir, name="enfocador-ir", daemon=True).start()
+    return jsonify({"ok": True, "destino": destino})
+
+
+@app.route('/enfocador/autoenfoque', methods=["POST"])
+def enfocador_autoenfoque():
+    """{metodo: auto|curva|bahtinov|calibrar}. Necesita el vivo en marcha con «Enfoque: solo verde»: mide con él.
+    «calibrar» mide el paso de la curva y la holgura y los guarda en [Enfocador]."""
+    if not enfocador.configurado():
+        return _enfocador_no_configurado()
+    if not (vivo_dia.trabajo_vivo.en_curso and enfoque.activo()):
+        return jsonify({"ok": False, "error": _("Enciende «Enfoque: solo verde» y pulsa «En vivo»: el autoenfoque mide con la imagen en vivo")}), 409
+    metodo = str((request.get_json(silent=True) or {}).get("metodo", "auto"))
+    try:
+        autoenfoque.trabajo.iniciar(motor_enfoque, enfocador.leer_config(), metodo=metodo,
+                                    objetivo=vivo_dia.trabajo_vivo.objetivo, voz=voz,
+                                    vivo_activo=lambda: vivo_dia.trabajo_vivo.en_curso,
+                                    guardar_config=lambda valores: _guardar_en_config("Enfocador", valores))
+    except (RuntimeError, ValueError) as e:
+        return jsonify({"ok": False, "error": str(e)}), 409
+    return jsonify({"ok": True})
+
+
 @app.route('/vivo/imagen')
 def vivo_imagen():
     """
@@ -7720,6 +7833,7 @@ def obtener_config_datos():
         "color_intensity": cfg["Dispositivos"].getfloat("color_intensity"),
         "zoom_preview": cfg["Dispositivos"].getint("zoom_preview"),
         "modo_apilado": apilado.leer_config_calidad()["modo"],    # mejores | incremental ([Apilado])
+        "driver_enfocador": enfocador.leer_config()["driver"],      # [Enfocador]; vacío = sin enfocador
     })
 
 @app.route("/camara/ganancia")
@@ -7741,6 +7855,7 @@ def camara_ganancia():
 def guardar_config_datos():
     data = request.get_json()
     antes = _dispositivos()
+    enfocador_antes = enfocador.leer_config()["driver"]
     # Leer, cambiar y guardar de una vez y con el cerrojo común: el 19-nov este guardado y el
     # del asentamiento llegaron en el mismo segundo y mezclaron config.ini (ver config_ini.py)
     with config_ini.editar() as cfg:
@@ -7753,6 +7868,10 @@ def guardar_config_datos():
                 cfg["Apilado"] = {}
             modo = str(data["modo_apilado"]).strip().lower()
             cfg["Apilado"]["modo_apilado"] = modo if modo in ("mejores", "incremental") else "mejores"
+        if "driver_enfocador" in data:
+            if "Enfocador" not in cfg:
+                cfg["Enfocador"] = {}
+            cfg["Enfocador"]["driver"] = str(data["driver_enfocador"]).strip()
     _config_al_dia()               # el config global de la app, al día
     # Si cambia un driver, desconectar ese dispositivo: la siguiente conexión usa el nuevo
     despues = _dispositivos()
@@ -7763,6 +7882,9 @@ def guardar_config_datos():
     if despues["driver_telescopio"] != antes["driver_telescopio"] and montura.esta_conectado():
         montura.desconectar()
         avisos.append(_("montura desconectada; pulsa Reconectar equipo en el inicio"))
+    if enfocador.leer_config()["driver"] != enfocador_antes and enfocador_com.esta_conectado():
+        enfocador_com.desconectar()
+        avisos.append(_("enfocador desconectado; se conectará con el driver nuevo"))
     if avisos:
         return _("✅ Configuración guardada correctamente ({avisos})", avisos="; ".join(avisos))
     return _("✅ Configuración guardada correctamente")

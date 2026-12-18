@@ -1221,6 +1221,28 @@ msgstr ""
 msgid "Auto-GOTO desactivado."
 msgstr ""
 
+#: templates/imagen.html
+msgid "Autoenfoque"
+msgstr ""
+
+#. js
+#: templates/imagen.html
+msgid "Autoenfoque parado"
+msgstr ""
+
+#: autoenfoque.py
+msgid "Autoenfoque terminado"
+msgstr ""
+
+#. js
+#: templates/imagen.html
+msgid "Autoenfoque: {mensaje}"
+msgstr ""
+
+#: autoenfoque.py
+msgid "Autoenfoque: {metodo}"
+msgstr ""
+
 #: templates/editar_dia.html
 msgid "Automática (según la montura)"
 msgstr ""
@@ -1230,7 +1252,7 @@ msgstr ""
 msgid "Automática ({n} × {n})"
 msgstr ""
 
-#: templates/editar_foto.html
+#: templates/editar_foto.html templates/imagen.html
 msgid "Automático"
 msgstr ""
 
@@ -1328,6 +1350,11 @@ msgstr ""
 #. js
 #: templates/editar_dia.html
 msgid "B/N"
+msgstr ""
+
+#. js
+#: autoenfoque.py templates/imagen.html
+msgid "Bahtinov"
 msgstr ""
 
 #: enfoque.py
@@ -1586,6 +1613,10 @@ msgstr ""
 
 #: ScopePower.py
 msgid "Calibrando el color con el blanco"
+msgstr ""
+
+#: templates/imagen.html
+msgid "Calibrar"
 msgstr ""
 
 #: templates/calibracion.html
@@ -2559,6 +2590,10 @@ msgstr ""
 msgid "Curva del fondo"
 msgstr ""
 
+#: templates/imagen.html
+msgid "Curva en V"
+msgstr ""
+
 #. js
 #: templates/apilado.html
 msgid "Curvas cambiadas · pulsa \"Aplicar a la vista previa\""
@@ -3083,6 +3118,10 @@ msgstr ""
 msgid "Driver de la montura (ASCOM)"
 msgstr ""
 
+#: templates/configuracion.html
+msgid "Driver del enfocador (opcional)"
+msgstr ""
+
 #: static/js/asistente.js
 msgid "Driver elegido en el PC: <b>{driver}</b>. Ahora pulsa «Probar conexión»."
 msgstr ""
@@ -3300,6 +3339,18 @@ msgstr ""
 
 #: ScopePower.py
 msgid "El asentamiento debe estar entre 0 y 60 s"
+msgstr ""
+
+#: ScopePower.py
+msgid "El autoenfoque está moviendo el enfocador; páralo antes"
+msgstr ""
+
+#: autoenfoque.py
+msgid "El autoenfoque ha fallado"
+msgstr ""
+
+#: autoenfoque.py
+msgid "El autoenfoque ya está en marcha"
 msgstr ""
 
 #: ScopePower.py
@@ -4131,6 +4182,10 @@ msgstr ""
 msgid "Enciende la montura, conéctala al PC y enchufa la cámara. Si tu montura usa un programa intermedio (SynScan Pro, EQMOD...), ábrelo antes."
 msgstr ""
 
+#: ScopePower.py
+msgid "Enciende «Enfoque: solo verde» y pulsa «En vivo»: el autoenfoque mide con la imagen en vivo"
+msgstr ""
+
 #. js
 #: guia.py
 msgid "Encuadra con el pad y pulsa «Hecho, siguiente»"
@@ -4181,6 +4236,14 @@ msgstr ""
 
 #: guia.py
 msgid "Enfocado a las {hora}"
+msgstr ""
+
+#: templates/imagen.html
+msgid "Enfocador"
+msgstr ""
+
+#: ScopePower.py
+msgid "Enfocador conectado"
 msgstr ""
 
 #. js
@@ -6253,6 +6316,11 @@ msgid "Ir al inicio"
 msgstr ""
 
 #. js
+#: templates/imagen.html
+msgid "Ir al último foco ({p})"
+msgstr ""
+
+#. js
 #: templates/esta_noche.html templates/planetario.html
 msgid "Ir y centrar"
 msgstr ""
@@ -7578,6 +7646,10 @@ msgstr ""
 msgid "Máximo de fotos a apilar"
 msgstr ""
 
+#: autoenfoque.py
+msgid "Método de enfoque desconocido"
+msgstr ""
+
 #. js
 #: static/js/puesta_estacion.js templates/planetario.html
 msgid "N"
@@ -7827,6 +7899,10 @@ msgstr ""
 
 #: templates/luna_3d.html
 msgid "No hay en la galería otra foto de la Luna más iluminada que esta (con su imagen en crudo): la sombra sale del mapa lunar, con menos detalle. Con una foto de la Luna llena saldría de tu propia foto."
+msgstr ""
+
+#: ScopePower.py
+msgid "No hay enfocador: elígelo en Configuración"
 msgstr ""
 
 #. js
@@ -8654,6 +8730,10 @@ msgstr ""
 msgid "Número de fotos"
 msgstr ""
 
+#: ScopePower.py
+msgid "Número de pasos no válido"
+msgstr ""
+
 #. js
 #: ScopePower.py templates/planetario.html
 msgid "O"
@@ -8853,6 +8933,15 @@ msgstr ""
 msgid "Para comparar los dos modos con el mismo objeto: cambia aquí, guarda y reinicia el apilado."
 msgstr ""
 
+#: templates/configuracion.html
+msgid "Para el autoenfoque en Cámara. Los pasos de la curva y la holgura van en [Enfocador] de config.ini."
+msgstr ""
+
+#. js
+#: templates/imagen.html
+msgid "Para el autoenfoque, pulsa «En vivo»."
+msgstr ""
+
 #: ScopePower.py
 msgid "Para el seguimiento antes"
 msgstr ""
@@ -8943,6 +9032,11 @@ msgstr ""
 
 #: templates/imagen.html
 msgid "Pasar el pad a la otra esquina"
+msgstr ""
+
+#. js
+#: templates/imagen.html
+msgid "Paso de la curva {paso} · holgura {h} (calibrado {fecha})"
 msgstr ""
 
 #: guia.py
@@ -10546,6 +10640,11 @@ msgstr[1] ""
 msgid "Siguiente paso"
 msgstr ""
 
+#. js
+#: templates/configuracion.html
+msgid "Simulador de ScopePower (SIMULADO)"
+msgstr ""
+
 #: templates/seguimiento.html
 msgid "Simulador: calibración de la cámara simulada."
 msgstr ""
@@ -10582,6 +10681,11 @@ msgstr ""
 #. js
 #: guia.py
 msgid "Sin alinear, el GoTo puede dejar el objeto fuera del campo y el centrado tardará más."
+msgstr ""
+
+#. js
+#: templates/imagen.html
+msgid "Sin calibrar: enfoca a ojo o con la Bahtinov, quita la máscara y pulsa «Calibrar». Mide el paso de la curva y la holgura."
 msgstr ""
 
 #. js
@@ -10655,6 +10759,11 @@ msgstr ""
 #. js
 #: guia.py
 msgid "Sin encuadrar, la foto saldrá de donde apunte ahora el telescopio."
+msgstr ""
+
+#. js
+#: templates/configuracion.html
+msgid "Sin enfocador"
 msgstr ""
 
 #: templates/luna_3d.html
@@ -11360,6 +11469,10 @@ msgstr ""
 
 #: templates/rastros.html
 msgid "Todavía no hay rastros. Cuando un avión, un satélite o un meteoro cruce una foto del apilado, se quitará del apilado la franja del rastro y la foto aparecerá aquí."
+msgstr ""
+
+#: ScopePower.py
+msgid "Todavía no hay un foco guardado de ese tipo"
 msgstr ""
 
 #. js
@@ -12400,6 +12513,11 @@ msgid "arrancar la cámara"
 msgstr ""
 
 #. js
+#: autoenfoque.py
+msgid "automático"
+msgstr ""
+
+#. js
 #: templates/editar_foto.html
 msgid "azul"
 msgstr ""
@@ -12456,8 +12574,25 @@ msgid "cabe: ocupa el {pct} % del campo"
 msgstr ""
 
 #. js
+#: autoenfoque.py
+msgid "calibración"
+msgstr ""
+
+#. js
 #: ScopePower.py
 msgid "calibración del color"
+msgstr ""
+
+#: autoenfoque.py
+msgid "calibrado: {paso} pasos entre puntos de la curva y holgura de {h} pasos; foco en {p}"
+msgstr ""
+
+#: autoenfoque.py
+msgid "calibrando: holgura con {d} pasos"
+msgstr ""
+
+#: autoenfoque.py
+msgid "calibrando: me alejo del foco hacia {lado}"
 msgstr ""
 
 #: camara_qhy.py
@@ -12587,6 +12722,10 @@ msgstr ""
 msgid "con espejo"
 msgstr ""
 
+#: autoenfoque.py
+msgid "con la máscara de Bahtinov puesta la curva en V no sirve: quítala o usa el método Bahtinov"
+msgstr ""
+
 #: camara_nativa.py
 msgid "consultar fotograma"
 msgstr ""
@@ -12626,6 +12765,11 @@ msgstr ""
 #. js
 #: anuncio_ip.py
 msgid "cuatro"
+msgstr ""
+
+#. js
+#: autoenfoque.py
+msgid "curva en V"
 msgstr ""
 
 #. js
@@ -12696,6 +12840,10 @@ msgstr ""
 
 #: alineacion.py
 msgid "demasiado cerca del polo"
+msgstr ""
+
+#: autoenfoque.py
+msgid "dentro"
 msgstr ""
 
 #. js
@@ -12876,12 +13024,24 @@ msgstr ""
 msgid "el driver «{driver}» no está instalado en este PC: elige otro o instala el de tu equipo"
 msgstr ""
 
+#: enfocador.py
+msgid "el enfocador no es absoluto: ScopePower solo maneja enfocadores que saben su posición"
+msgstr ""
+
+#: enfocador.py
+msgid "el enfocador no llegó a {p} en {s} s"
+msgstr ""
+
 #: enfoque.py
 msgid "el limbo no se ve bien (¿disco cortado por el borde, nubes, saturado?)"
 msgstr ""
 
 #: vivo_dia.py
 msgid "el modo en vivo"
+msgstr ""
+
+#: autoenfoque.py
+msgid "el modo en vivo se ha parado"
 msgstr ""
 
 #: ScopePower.py aparcado.py
@@ -12900,6 +13060,10 @@ msgstr ""
 #. js
 #: instalar_astap.py
 msgid "el más usado; campos de 0,6° o más"
+msgstr ""
+
+#: autoenfoque.py
+msgid "el mínimo está en un extremo: alargo la curva"
 msgstr ""
 
 #. js
@@ -12940,6 +13104,11 @@ msgstr ""
 msgid "empeora"
 msgstr ""
 
+#. js
+#: autoenfoque.py templates/imagen.html
+msgid "empezando"
+msgstr ""
+
 #: templates/rastros.html
 msgid "empieza dentro"
 msgstr ""
@@ -12970,6 +13139,10 @@ msgstr ""
 msgid "en uso"
 msgstr ""
 
+#: autoenfoque.py
+msgid "en {p} no se pudo medir el enfoque: ¿se ve la estrella o el disco?"
+msgstr ""
+
 #. js
 #: templates/apilado.html
 msgid "encuadre a {px} px de su sitio"
@@ -12978,6 +13151,15 @@ msgstr ""
 #. js
 #: enfoque.py templates/imagen.html
 msgid "enfocado"
+msgstr ""
+
+#. js
+#: hardware.py
+msgid "enfocador"
+msgstr ""
+
+#: ScopePower.py
+msgid "enfocador desconectado; se conectará con el driver nuevo"
 msgstr ""
 
 #. js
@@ -13165,6 +13347,18 @@ msgstr ""
 msgid "flats"
 msgstr ""
 
+#: autoenfoque.py
+msgid "foco en {p}: Bahtinov a {v} px"
+msgstr ""
+
+#: autoenfoque.py
+msgid "foco en {p}: estrella de {v} px"
+msgstr ""
+
+#: autoenfoque.py
+msgid "foco en {p}: limbo de {v} px"
+msgstr ""
+
 #: static/js/seguimiento.js
 msgid "fondo {fondo} ±{ruido}, máx {max} (de 255)"
 msgstr ""
@@ -13208,6 +13402,10 @@ msgstr ""
 
 #: templates/seguimiento.html
 msgid "fps cámara"
+msgstr ""
+
+#: autoenfoque.py
+msgid "fuera"
 msgstr ""
 
 #: mosaico.py
@@ -13380,9 +13578,29 @@ msgstr ""
 msgid "k = {k}"
 msgstr ""
 
+#: autoenfoque.py
+msgid "la Bahtinov casi no cambia al mover el enfocador: sube «paso_curva» en [Enfocador]"
+msgstr ""
+
+#: autoenfoque.py
+msgid "la Bahtinov no termina de centrarse: voy al mejor punto medido"
+msgstr ""
+
 #. js
 #: templates/imagen.html
 msgid "la Luna"
+msgstr ""
+
+#: autoenfoque.py
+msgid "la calibración no encuentra la V: enfoca a ojo antes y comprueba que se ve la estrella o el disco"
+msgstr ""
+
+#: autoenfoque.py
+msgid "la curva no tiene forma de V: voy al mejor punto medido"
+msgstr ""
+
+#: autoenfoque.py
+msgid "la curva sale plana: sube «paso_curva» en [Enfocador] (ahora {paso} pasos). El enfocador vuelve a donde estaba"
 msgstr ""
 
 #. js
@@ -13639,6 +13857,15 @@ msgstr ""
 msgid "menos de {km} km · {t} Tierras"
 msgstr ""
 
+#. js
+#: templates/imagen.html
+msgid "midiendo"
+msgstr ""
+
+#: autoenfoque.py
+msgid "midiendo en {p}"
+msgstr ""
+
 #: mosaico.py
 msgid "midiendo los fondos"
 msgstr ""
@@ -13684,8 +13911,12 @@ msgid "mosaico en marcha"
 msgstr ""
 
 #. js
-#: templates/alineacion.html
+#: templates/alineacion.html templates/imagen.html
 msgid "moviendo"
+msgstr ""
+
+#: autoenfoque.py
+msgid "moviendo a {p}"
 msgstr ""
 
 #. js
@@ -13695,6 +13926,11 @@ msgstr ""
 
 #: ScopePower.py
 msgid "movimiento cancelado"
+msgstr ""
+
+#. js
+#: templates/imagen.html
+msgid "moviéndose"
 msgstr ""
 
 #. js
@@ -13843,6 +14079,10 @@ msgstr ""
 msgid "no se ve el disco"
 msgstr ""
 
+#: autoenfoque.py
+msgid "no se ve la cruz de la Bahtinov: pon la máscara o usa la curva en V"
+msgstr ""
+
 #. js
 #: enfoque.py templates/imagen.html
 msgid "no se ve ninguna estrella: ¿nubes?"
@@ -13988,6 +14228,14 @@ msgstr ""
 msgid "paisaje"
 msgstr ""
 
+#: autoenfoque.py
+msgid "para calibrar, quita la máscara de Bahtinov: se mide con la estrella o el disco"
+msgstr ""
+
+#: autoenfoque.py
+msgid "parado"
+msgstr ""
+
 #: aparcado.py
 msgid "pasos por vuelta no válidos: {cpr}"
 msgstr ""
@@ -14053,6 +14301,16 @@ msgstr ""
 #. js
 #: ScopePower.py
 msgid "posición de la montura"
+msgstr ""
+
+#. js
+#: templates/imagen.html
+msgid "posición {p}"
+msgstr ""
+
+#. js
+#: templates/imagen.html
+msgid "posición {p} de {max}"
 msgstr ""
 
 #: templates/apilado.html templates/planetario.html
@@ -14229,6 +14487,10 @@ msgstr ""
 #. js
 #: templates/apilado.html
 msgid "se ha movido {px} px en {min} min"
+msgstr ""
+
+#: autoenfoque.py
+msgid "se ha perdido la cruz de la Bahtinov en {p}: ¿muy desenfocado o una nube?"
 msgstr ""
 
 #: plan_sesion.py
@@ -14582,6 +14844,10 @@ msgstr ""
 
 #: ScopePower.py
 msgid "volteo de meridiano en {n} min: no se empieza una foto que acabaría después"
+msgstr ""
+
+#: autoenfoque.py
+msgid "vuelvo al foco: {p}"
 msgstr ""
 
 #: templates/visor_video.html

@@ -25,6 +25,11 @@
                 <label>{{ _("Driver de la cámara") }}</label>
                 <select id="driver_camara" class="form-control"></select>
             </div>
+            <div class="form-group">
+                <label>{{ _("Driver del enfocador (opcional)") }}</label>
+                <select id="driver_enfocador" class="form-control"></select>
+                <small class="ayuda">{{ _("Para el autoenfoque en Cámara. Los pasos de la curva y la holgura van en [Enfocador] de config.ini.") }}</small>
+            </div>
             <div class="dos-campos">
                 <div class="form-group">
                     <label>Binning</label>
@@ -650,7 +655,7 @@
 
     // Lista de drivers ASCOM registrados (Telescope / Camera), como en la versión de junio
     async function cargarDrivers(tipo) {
-        const sel = document.getElementById(tipo === "Camera" ? "driver_camara" : "driver_telescopio");
+        const sel = document.getElementById(tipo === "Camera" ? "driver_camara" : tipo === "Focuser" ? "driver_enfocador" : "driver_telescopio");
         sel.disabled = true; sel.innerHTML = "<option>" + _("Cargando...") + "</option>";
         try {
             const d = await (await fetch(`/ascom-drivers?tipo=${tipo}`)).json();
@@ -659,7 +664,13 @@
                 const o = document.createElement("option"); o.value = progid; o.textContent = `${name} (${progid})`;
                 sel.appendChild(o);
             }
-            if (!d.drivers.length) sel.innerHTML = "<option value=''>" + _("(ningún driver registrado)") + "</option>";
+            if (tipo === "Focuser") {
+                // El enfocador es opcional, y el simulador de ScopePower sirve para probar sin ASCOM
+                const extra = [["", _("Sin enfocador")], ["SIMULADO", _("Simulador de ScopePower (SIMULADO)")]];
+                for (const [v, t] of extra.reverse()) {
+                    const o = document.createElement("option"); o.value = v; o.textContent = t; sel.prepend(o);
+                }
+            } else if (!d.drivers.length) sel.innerHTML = "<option value=''>" + _("(ningún driver registrado)") + "</option>";
         } catch (err) {
             sel.innerHTML = "<option value=''>" + _("Error al cargar") + "</option>"; console.error(err);
         }
@@ -669,6 +680,7 @@
     async function cargarConfig() {
         await cargarDrivers("Telescope");
         await cargarDrivers("Camera");
+        await cargarDrivers("Focuser");
         const data = await (await fetch("/config-datos")).json();
         mostrarRangoGanancia();
         for (const campo in data) {
@@ -699,6 +711,7 @@
         const datos = {
             driver_telescopio: document.getElementById("driver_telescopio").value,
             driver_camara: document.getElementById("driver_camara").value,
+            driver_enfocador: document.getElementById("driver_enfocador").value,
             binning_camara: document.getElementById("binning").value,
             exposicion_captura: document.getElementById("exposicion").value,
             numero_maximo_imagenes: document.getElementById("numero_maximo_imagenes").value,
