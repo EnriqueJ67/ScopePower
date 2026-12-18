@@ -33,6 +33,7 @@ POR_DEFECTO = {
     "asentamiento_s": 1.0,      # espera tras moverlo, para que el tubo deje de vibrar
     "segundos_punto": 3.0,      # tiempo midiendo en cada punto (de día: varios fotogramas por el seeing)
     "fotogramas_punto": 3,      # y al menos estos fotogramas buenos
+    "calibrado": "",            # fecha de la última calibración (autoenfoque.py); vacío = sin calibrar
 }
 
 ESPERA_MOVER_S = 120.0          # un movimiento que no acaba en este tiempo es un fallo

@@ -140,8 +140,10 @@
                     </select>
                     <button type="button" class="btn btn-sm btn-primary" id="btn-autoenfoque" onclick="empezarAutoenfoque()">{{ _("Autoenfoque") }}</button>
                     <button type="button" class="btn btn-sm btn-secondary" onclick="pararEnfocador()">{{ _("Parar") }}</button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="btn-calibrar-enfocador" onclick="empezarAutoenfoque('calibrar')">{{ _("Calibrar") }}</button>
                     <button type="button" class="btn btn-sm btn-ghost" id="btn-foco-guardado" onclick="irFocoGuardado()" hidden></button>
                 </div>
+                <div id="enfocador-calibracion" class="texto-3 mt-1" style="font-size: 12.5px;"></div>
                 <div id="autoenfoque-estado" class="estado mt-1" style="font-size: 13px;"></div>
                 <svg id="autoenfoque-grafica" viewBox="0 0 320 120" style="width: 100%; max-width: 420px; height: auto;" hidden></svg>
             </div>
@@ -1404,6 +1406,12 @@
         });
         const a = d.autoenfoque || {};
         document.getElementById("btn-autoenfoque").disabled = !!a.en_curso;
+        document.getElementById("btn-calibrar-enfocador").disabled = !!a.en_curso;
+        // Sin calibrar, el botón se resalta y se dice cómo; calibrado, lo que midió
+        document.getElementById("btn-calibrar-enfocador").className = "btn btn-sm " + (d.calibrado ? "btn-ghost" : "btn-secondary");
+        document.getElementById("enfocador-calibracion").textContent = d.calibrado
+            ? _("Paso de la curva {paso} · holgura {h} (calibrado {fecha})", { paso: d.paso, h: d.holgura, fecha: d.calibrado })
+            : _("Sin calibrar: enfoca a ojo o con la Bahtinov, quita la máscara y pulsa «Calibrar». Mide el paso de la curva y la holgura.");
         const g = (d.guardados || {})[tipoFocoGuardado()];
         const btnG = document.getElementById("btn-foco-guardado");
         btnG.hidden = !g || !!a.en_curso;
@@ -1455,8 +1463,8 @@
         fetch("/enfocador/mover", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pasos }) })
             .then(r => r.json()).then(d => { if (!d.ok) mostrarErrorEnfocador(d.error); else { errorEnfocadorHasta = 0; sondearEnfocador(); } }).catch(() => {});
     }
-    function empezarAutoenfoque() {
-        const metodo = document.getElementById("autoenfoque-metodo").value;
+    function empezarAutoenfoque(forzado) {
+        const metodo = forzado || document.getElementById("autoenfoque-metodo").value;
         fetch("/enfocador/autoenfoque", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ metodo }) })
             .then(r => r.json()).then(d => { if (!d.ok) mostrarErrorEnfocador(d.error); else { errorEnfocadorHasta = 0; sondearEnfocador(); } }).catch(() => {});
     }

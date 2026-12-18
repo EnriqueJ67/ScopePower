@@ -56,7 +56,13 @@ CONTRASTE_MINIMO = 1.15         # el peor punto de la curva tiene que ser un 15 
 SALTO_MAXIMO_BAHTINOV = 6       # pasos de la curva que se deja saltar a la recta de una vez
 ESPERA_FOTOGRAMAS_S = 20.0      # sin fotogramas en tanto tiempo (más la exposición) se da por perdido el vivo
 
-METODOS = {"auto": N_("automático"), "curva": N_("curva en V"), "bahtinov": N_("Bahtinov")}
+METODOS = {"auto": N_("automático"), "curva": N_("curva en V"), "bahtinov": N_("Bahtinov"), "calibrar": N_("calibración")}
+
+# Calibración (ver _calibrar)
+RAZON_CALIBRACION = 2.5         # se aleja del foco hasta que la medida es 2,5 veces la mejor
+SUBIDA_CURVA = 3.0              # paso_curva tal que en los extremos de la curva la medida sea 3 veces la del foco
+SOBREPASO_CALIBRACION = 500     # holgura supuesta mientras no se sabe la de verdad
+DOBLES_CALIBRACION = 12         # como mucho, 12 duplicaciones del salto (de 5 pasos a 10 000)
 
 
 class Cancelado(Exception):
@@ -110,7 +116,8 @@ def ajustar_hiperbola(xs, ys):
     xs_curva = np.linspace(float(x.min()), float(x.max()), 41)
     uc = (xs_curva - xm) / s
     ys_curva = np.sqrt(np.clip(c0 + c1 * uc + c2 * uc * uc, 1e-9, None))
-    return {"centro": xm + centro_u * s, "minimo": float(np.sqrt(a2)), "r2": round(r2, 3),
+    # k: lo que crece la medida por paso lejos del foco (la pendiente de la V)
+    return {"centro": xm + centro_u * s, "minimo": float(np.sqrt(a2)), "k": float(np.sqrt(c2)) / s, "r2": round(r2, 3),
             "curva": [[round(float(a), 1), round(float(b), 3)] for a, b in zip(xs_curva, ys_curva)]}
 
 
@@ -230,10 +237,11 @@ class TrabajoAutoenfoque:
                     "puntos": list(self.puntos), "ajuste": self.ajuste, "destino": self.destino,
                     "resultado": self.resultado}
 
-    def iniciar(self, enfocador, conf, metodo="auto", objetivo="", voz=None, vivo_activo=None):
+    def iniciar(self, enfocador, conf, metodo="auto", objetivo="", voz=None, vivo_activo=None, guardar_config=None):
         """
         Arranca en un hilo. `enfocador`: enfocador.Enfocador; `conf`: enfocador.leer_config();
-        `vivo_activo`: función que dice si el vivo sigue en marcha.
+        `vivo_activo`: función que dice si el vivo sigue en marcha; `guardar_config`: función
+        ({clave: valor}) que escribe en [Enfocador] lo que mide la calibración.
         """
         if metodo not in METODOS:
             raise ValueError(_("Método de enfoque desconocido"))
@@ -245,7 +253,7 @@ class TrabajoAutoenfoque:
             self.metodo, self.objetivo = metodo, str(objetivo or "")
         self._cancelar.clear()
         self._hilo = threading.Thread(target=self._ejecutar, name="autoenfoque", daemon=True,
-                                      args=(enfocador, conf, metodo, voz, vivo_activo or (lambda: True)))
+                                      args=(enfocador, conf, metodo, voz, vivo_activo or (lambda: True), guardar_config))
         self._hilo.start()
 
     def parar(self):
@@ -266,10 +274,13 @@ class TrabajoAutoenfoque:
                 self.fase = fase
         log.info("Autoenfoque: %s", texto)
 
-    def _ejecutar(self, enfocador, conf, metodo, voz, vivo_activo):
+    def _ejecutar(self, enfocador, conf, metodo, voz, vivo_activo, guardar_config=None):
         decir = (lambda t: voz.decir(t, categoria="capturas")) if voz else (lambda t: None)
         try:
             self._msg(_("empezando"), fase="empezando")
+            if metodo == "calibrar":
+                # Mientras no se sabe la holgura, se supone grande: así cada punto se mide de verdad subiendo
+                conf = dict(conf, holgura=max(int(conf["holgura"]), SOBREPASO_CALIBRACION))
             pos0 = int(enfocador.estado()["posicion"])
             self._ir(enfocador, pos0, conf)
             tipo, valor = self._medir(conf, vivo_activo, pos0)
@@ -277,22 +288,35 @@ class TrabajoAutoenfoque:
                 metodo = "bahtinov" if tipo == "bahtinov" else "curva"
             if metodo == "bahtinov" and tipo != "bahtinov":
                 raise RuntimeError(_("no se ve la cruz de la Bahtinov: pon la máscara o usa la curva en V"))
+            if metodo == "calibrar" and tipo == "bahtinov":
+                raise RuntimeError(_("para calibrar, quita la máscara de Bahtinov: se mide con la estrella o el disco"))
             if metodo == "curva" and tipo == "bahtinov":
                 raise RuntimeError(_("con la máscara de Bahtinov puesta la curva en V no sirve: quítala o usa el método Bahtinov"))
             with self._lock:
                 self.metodo, self.tipo = metodo, tipo
             decir(_("Autoenfoque: {metodo}", metodo=_(METODOS[metodo])))
+            calibracion = None
             if metodo == "bahtinov":
                 final = self._bahtinov(enfocador, conf, vivo_activo, pos0, valor)
+            elif metodo == "calibrar":
+                final, calibracion = self._calibrar(enfocador, conf, vivo_activo, pos0, valor)
+                if guardar_config:
+                    guardar_config({"paso_curva": calibracion["paso_curva"], "holgura": calibracion["holgura"],
+                                    "calibrado": time.strftime("%Y-%m-%d %H:%M")})
             else:
                 final = self._curva(enfocador, conf, vivo_activo, pos0, tipo)
             est = enfocador.estado()
             resultado = {"posicion": int(est["posicion"]), "valor": round(final, 2), "tipo": tipo, "metodo": metodo,
                          "temperatura": est.get("temperatura"), "fecha": time.strftime("%Y-%m-%d %H:%M")}
             guardar(tipo_guardado(self.objetivo), resultado, self.ruta_guardados)
+            if calibracion:
+                resultado["calibracion"] = calibracion
             with self._lock:
                 self.resultado = resultado
-            if tipo == "bahtinov":
+            if calibracion:
+                texto = _("calibrado: {paso} pasos entre puntos de la curva y holgura de {h} pasos; foco en {p}",
+                          paso=calibracion["paso_curva"], h=calibracion["holgura"], p=resultado["posicion"])
+            elif tipo == "bahtinov":
                 texto = _("foco en {p}: Bahtinov a {v} px", p=resultado["posicion"], v=round(abs(final), 2))
             elif tipo == "disco":
                 texto = _("foco en {p}: limbo de {v} px", p=resultado["posicion"], v=round(final, 2))
@@ -465,6 +489,87 @@ class TrabajoAutoenfoque:
         self._ir(enfocador, xs[k], conf)
         __, valor = self._medir(conf, vivo_activo, xs[k])
         return valor
+
+    def _calibrar(self, enfocador, conf, vivo_activo, pos0, valor0):
+        """
+        Mide el paso de la curva y la holgura. Hace falta empezar más o menos enfocado (a ojo o con la
+        Bahtinov) y sin la máscara.
+
+        1. A cada lado de donde está, se aleja con saltos que se doblan (5, 10, 20... pasos) hasta que
+           la medida es RAZON_CALIBRACION veces la mejor vista. Con esos puntos se ajusta la hipérbola:
+           su mínimo a y su pendiente k dicen cuánto mide la V. paso_curva = el paso con el que, a
+           mitad de la curva hacia cada lado, la medida es SUBIDA_CURVA veces la del foco:
+           mitad·paso·k/a = √(SUBIDA² − 1).
+        2. Holgura: en la ladera (a 3·a/k del foco, donde la medida cambia deprisa) se llega subiendo,
+           se mide, se baja δ = 1,5·a/k pasos y se vuelve a medir. La hipérbola dice cuánto se ha movido
+           de verdad el tubo; lo que falta hasta δ es lo que el piñón giró en vacío. Dos veces, y la media.
+           Si sale casi δ, la holgura es mayor: se repite con δ tres veces mayor.
+        Devuelve (valor en el foco, {"paso_curva", "holgura", "a", "k", "centro"}).
+        """
+        maximo = int(enfocador.estado()["maximo"] or 0)
+
+        def dentro(p):
+            p = max(0, int(round(p)))
+            return min(p, maximo) if maximo else p
+
+        mejor = valor0
+        for signo in (1, -1):
+            self._msg(_("calibrando: me alejo del foco hacia {lado}", lado=_("fuera") if signo > 0 else _("dentro")), fase="midiendo")
+            d = 5
+            for __ in range(DOBLES_CALIBRACION):
+                p = dentro(pos0 + signo * d)
+                if p == pos0:
+                    break
+                self._ir(enfocador, p, conf)
+                __, v = self._medir(conf, vivo_activo, p)
+                mejor = min(mejor, v)
+                if v >= RAZON_CALIBRACION * mejor or p in (0, maximo):
+                    break
+                d *= 2
+        xs, ys = self._puntos_de()
+        ajuste = ajustar_hiperbola(xs, ys)
+        if not ajuste or ajuste["k"] <= 0 or max(ys) < 1.5 * min(ys):
+            raise RuntimeError(_("la calibración no encuentra la V: enfoca a ojo antes y comprueba que se ve la estrella o el disco"))
+        with self._lock:
+            self.ajuste = ajuste
+        a, k, c = ajuste["minimo"], ajuste["k"], ajuste["centro"]
+        largo = a / k                       # pasos en que la medida pasa de a a a·√2
+        mitad = int(conf["puntos_curva"]) // 2
+        paso = max(1, int(round(largo * np.sqrt(SUBIDA_CURVA ** 2 - 1.0) / mitad)))
+        log.info("Calibración: a=%.3f k=%.5f/paso centro=%.0f → paso_curva %d", a, k, c, paso)
+
+        def optica(v):
+            """Dónde está el tubo (en pasos) en la ladera de arriba para que la medida valga v."""
+            return c + largo * float(np.sqrt(max(0.0, (v / a) ** 2 - 1.0)))
+
+        delta = int(round(1.5 * largo))
+        holgura = None
+        for __ in range(2):                 # si la holgura sale casi δ, otra vez con δ mayor
+            arriba = dentro(c + 3.0 * largo + delta)
+            estimas = []
+            for __ in range(2):
+                self._msg(_("calibrando: holgura con {d} pasos", d=delta), fase="midiendo")
+                self._ir(enfocador, arriba, conf)
+                __, v_arriba = self._medir(conf, vivo_activo, arriba)
+                abajo = dentro(arriba - delta)
+                self._comprobar_cancelado()
+                enfocador.mover(abajo, cancelar=self._cancelar)      # bajando: el piñón recorre el juego
+                self._subiendo = False
+                __, v_abajo = self._medir(conf, vivo_activo, abajo)
+                estimas.append((arriba - abajo) - (optica(v_arriba) - optica(v_abajo)))
+            holgura = max(0.0, float(np.mean(estimas)))
+            log.info("Calibración: holgura con δ=%d: %s → %.0f", delta, [round(e) for e in estimas], holgura)
+            if holgura < 0.8 * delta:
+                break
+            delta *= 3
+        holgura = int(5 * round(holgura / 5.0))
+        calibracion = {"paso_curva": paso, "holgura": holgura, "a": round(a, 3), "k": round(k, 6), "centro": int(round(c))}
+        # Al foco, ya con la holgura medida
+        conf = dict(conf, holgura=holgura, paso_curva=paso)
+        self._msg(_("vuelvo al foco: {p}", p=int(round(c))), fase="moviendo")
+        self._ir(enfocador, dentro(c), conf)
+        __, valor = self._medir(conf, vivo_activo, dentro(c))
+        return valor, calibracion
 
 
 trabajo = TrabajoAutoenfoque()

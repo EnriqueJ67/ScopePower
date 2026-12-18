@@ -1615,6 +1615,10 @@ msgstr ""
 msgid "Calibrando el color con el blanco"
 msgstr ""
 
+#: templates/imagen.html
+msgid "Calibrar"
+msgstr ""
+
 #: templates/calibracion.html
 msgid "Calibrar el color con algo blanco"
 msgstr ""
@@ -9030,6 +9034,11 @@ msgstr ""
 msgid "Pasar el pad a la otra esquina"
 msgstr ""
 
+#. js
+#: templates/imagen.html
+msgid "Paso de la curva {paso} · holgura {h} (calibrado {fecha})"
+msgstr ""
+
 #: guia.py
 msgid "Paso desconocido: {paso}"
 msgstr ""
@@ -10672,6 +10681,11 @@ msgstr ""
 #. js
 #: guia.py
 msgid "Sin alinear, el GoTo puede dejar el objeto fuera del campo y el centrado tardará más."
+msgstr ""
+
+#. js
+#: templates/imagen.html
+msgid "Sin calibrar: enfoca a ojo o con la Bahtinov, quita la máscara y pulsa «Calibrar». Mide el paso de la curva y la holgura."
 msgstr ""
 
 #. js
@@ -12560,8 +12574,25 @@ msgid "cabe: ocupa el {pct} % del campo"
 msgstr ""
 
 #. js
+#: autoenfoque.py
+msgid "calibración"
+msgstr ""
+
+#. js
 #: ScopePower.py
 msgid "calibración del color"
+msgstr ""
+
+#: autoenfoque.py
+msgid "calibrado: {paso} pasos entre puntos de la curva y holgura de {h} pasos; foco en {p}"
+msgstr ""
+
+#: autoenfoque.py
+msgid "calibrando: holgura con {d} pasos"
+msgstr ""
+
+#: autoenfoque.py
+msgid "calibrando: me alejo del foco hacia {lado}"
 msgstr ""
 
 #: camara_qhy.py
@@ -12809,6 +12840,10 @@ msgstr ""
 
 #: alineacion.py
 msgid "demasiado cerca del polo"
+msgstr ""
+
+#: autoenfoque.py
+msgid "dentro"
 msgstr ""
 
 #. js
@@ -13369,6 +13404,10 @@ msgstr ""
 msgid "fps cámara"
 msgstr ""
 
+#: autoenfoque.py
+msgid "fuera"
+msgstr ""
+
 #: mosaico.py
 msgid "fundiendo"
 msgstr ""
@@ -13550,6 +13589,10 @@ msgstr ""
 #. js
 #: templates/imagen.html
 msgid "la Luna"
+msgstr ""
+
+#: autoenfoque.py
+msgid "la calibración no encuentra la V: enfoca a ojo antes y comprueba que se ve la estrella o el disco"
 msgstr ""
 
 #: autoenfoque.py
@@ -14183,6 +14226,10 @@ msgstr ""
 #. js
 #: foto_dia.py templates/imagen.html
 msgid "paisaje"
+msgstr ""
+
+#: autoenfoque.py
+msgid "para calibrar, quita la máscara de Bahtinov: se mide con la estrella o el disco"
 msgstr ""
 
 #: autoenfoque.py

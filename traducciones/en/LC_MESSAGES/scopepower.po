@@ -1696,6 +1696,10 @@ msgstr "Calibrating"
 msgid "Calibrando el color con el blanco"
 msgstr "Calibrating color with the white target"
 
+#: templates/imagen.html
+msgid "Calibrar"
+msgstr "Calibrate"
+
 #: templates/calibracion.html
 msgid "Calibrar el color con algo blanco"
 msgstr "Calibrate color with something white"
@@ -9485,6 +9489,11 @@ msgstr "Switching the camera to live mode..."
 msgid "Pasar el pad a la otra esquina"
 msgstr "Move the pad to the other corner"
 
+#. js
+#: templates/imagen.html
+msgid "Paso de la curva {paso} · holgura {h} (calibrado {fecha})"
+msgstr "Curve step {paso} · backlash {h} (calibrated {fecha})"
+
 #: guia.py
 #, python-brace-format
 msgid "Paso desconocido: {paso}"
@@ -11191,6 +11200,11 @@ msgstr "No Internet: using the saved elements"
 #: guia.py
 msgid "Sin alinear, el GoTo puede dejar el objeto fuera del campo y el centrado tardará más."
 msgstr "Without alignment, the GoTo may leave the object outside the field and centering will take longer."
+
+#. js
+#: templates/imagen.html
+msgid "Sin calibrar: enfoca a ojo o con la Bahtinov, quita la máscara y pulsa «Calibrar». Mide el paso de la curva y la holgura."
+msgstr "Not calibrated: focus by eye or with the Bahtinov mask, remove the mask and tap “Calibrate”. It measures the curve step and the backlash."
 
 #. js
 #: templates/calibracion.html
@@ -13177,9 +13191,26 @@ msgid "cabe: ocupa el {pct} % del campo"
 msgstr "fits: it fills {pct} % of the field"
 
 #. js
+#: autoenfoque.py
+msgid "calibración"
+msgstr "calibration"
+
+#. js
 #: ScopePower.py
 msgid "calibración del color"
 msgstr "color calibration"
+
+#: autoenfoque.py
+msgid "calibrado: {paso} pasos entre puntos de la curva y holgura de {h} pasos; foco en {p}"
+msgstr "calibrated: {paso} steps between curve points and {h} steps of backlash; focus at {p}"
+
+#: autoenfoque.py
+msgid "calibrando: holgura con {d} pasos"
+msgstr "calibrating: backlash with {d} steps"
+
+#: autoenfoque.py
+msgid "calibrando: me alejo del foco hacia {lado}"
+msgstr "calibrating: moving away from focus, {lado}"
 
 #: camara_qhy.py
 msgid "cambiar entre foto y vídeo"
@@ -13437,6 +13468,10 @@ msgstr "at night, highest {max}° at {hora}"
 #: alineacion.py
 msgid "demasiado cerca del polo"
 msgstr "too close to the pole"
+
+#: autoenfoque.py
+msgid "dentro"
+msgstr "inwards"
 
 #. js
 #: templates/imagen.html
@@ -14030,6 +14065,10 @@ msgstr "shots"
 msgid "fps cámara"
 msgstr "camera fps"
 
+#: autoenfoque.py
+msgid "fuera"
+msgstr "outwards"
+
 #: mosaico.py
 msgid "fundiendo"
 msgstr "blending"
@@ -14225,6 +14264,10 @@ msgstr "the Bahtinov will not center: going to the best measured point"
 #: templates/imagen.html
 msgid "la Luna"
 msgstr "the Moon"
+
+#: autoenfoque.py
+msgid "la calibración no encuentra la V: enfoca a ojo antes y comprueba que se ve la estrella o el disco"
+msgstr "calibration cannot find the V: focus by eye first and check that the star or the disc is visible"
 
 #: autoenfoque.py
 msgid "la curva no tiene forma de V: voy al mejor punto medido"
@@ -14904,6 +14947,10 @@ msgstr "e.g. Andromeda Galaxy"
 #: foto_dia.py templates/imagen.html
 msgid "paisaje"
 msgstr "landscape"
+
+#: autoenfoque.py
+msgid "para calibrar, quita la máscara de Bahtinov: se mide con la estrella o el disco"
+msgstr "to calibrate, remove the Bahtinov mask: it measures on the star or the disc"
 
 #: autoenfoque.py
 msgid "parado"

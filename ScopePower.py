@@ -5298,6 +5298,7 @@ def enfocador_estado():
     """Posición, temperatura y el autoenfoque en curso, para el panel de Cámara."""
     conf = enfocador.leer_config()
     salida = {"configurado": bool(conf["driver"]), "driver": conf["driver"], "paso": conf["paso_curva"],
+              "holgura": conf["holgura"], "calibrado": conf["calibrado"],
               "autoenfoque": autoenfoque.trabajo.estado(), "guardados": autoenfoque.leer_guardados(),
               "vivo": vivo_dia.trabajo_vivo.en_curso, "enfoque": enfoque.activo()}
     if conf["driver"]:
@@ -5368,7 +5369,8 @@ def enfocador_ir_guardado():
 
 @app.route('/enfocador/autoenfoque', methods=["POST"])
 def enfocador_autoenfoque():
-    """{metodo: auto|curva|bahtinov}. Necesita el vivo en marcha con «Enfoque: solo verde»: mide con él."""
+    """{metodo: auto|curva|bahtinov|calibrar}. Necesita el vivo en marcha con «Enfoque: solo verde»: mide con él.
+    «calibrar» mide el paso de la curva y la holgura y los guarda en [Enfocador]."""
     if not enfocador.configurado():
         return _enfocador_no_configurado()
     if not (vivo_dia.trabajo_vivo.en_curso and enfoque.activo()):
@@ -5377,7 +5379,8 @@ def enfocador_autoenfoque():
     try:
         autoenfoque.trabajo.iniciar(motor_enfoque, enfocador.leer_config(), metodo=metodo,
                                     objetivo=vivo_dia.trabajo_vivo.objetivo, voz=voz,
-                                    vivo_activo=lambda: vivo_dia.trabajo_vivo.en_curso)
+                                    vivo_activo=lambda: vivo_dia.trabajo_vivo.en_curso,
+                                    guardar_config=lambda valores: _guardar_en_config("Enfocador", valores))
     except (RuntimeError, ValueError) as e:
         return jsonify({"ok": False, "error": str(e)}), 409
     return jsonify({"ok": True})

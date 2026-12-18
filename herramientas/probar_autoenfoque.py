@@ -13,6 +13,8 @@
 #      negativa: el signo depende de cómo esté girada la máscara).
 #   5. Curva plana (la estrella no cambia): avisa y deja el enfocador donde estaba.
 #   6. «Parar» a mitad.
+#   7. Lo que se toma de cada fotograma.
+#   8. Calibración: mide el paso de la curva y la holgura del simulador (estrella y Sol) y los guarda.
 #
 #   python herramientas\probar_autoenfoque.py
 #
@@ -81,13 +83,13 @@ CONF = dict(enfocador.POR_DEFECTO, paso_curva=100, puntos_curva=9, holgura=30, a
             segundos_punto=0.15, fotogramas_punto=5)
 
 
-def correr(medir, inicial, holgura_sim=30, conf=None, metodo="auto", objetivo="", parar_tras_s=None):
+def correr(medir, inicial, holgura_sim=30, conf=None, metodo="auto", objetivo="", parar_tras_s=None, guardar_config=None):
     sim = enfocador.EnfocadorSimulado(maximo=20000, inicial=inicial, velocidad=20000.0, holgura=holgura_sim)
     motor = enfocador.Enfocador(TrabajadorFalso(sim))
     ruta = os.path.join(tempfile.mkdtemp(prefix="autoenfoque_"), "enfocador.json")
     trabajo = autoenfoque.TrabajoAutoenfoque(ruta_guardados=ruta)
     with VivoFalso(trabajo, sim, medir):
-        trabajo.iniciar(motor, conf or CONF, metodo=metodo, objetivo=objetivo)
+        trabajo.iniciar(motor, conf or CONF, metodo=metodo, objetivo=objetivo, guardar_config=guardar_config)
         if parar_tras_s:
             time.sleep(parar_tras_s)
             trabajo.parar()
@@ -178,6 +180,35 @@ def main():
     comprobar(autoenfoque.muestra({"limbo": 4.2, "limbo_foto": 4.5}) == ("disco", 4.5), "limbo: el del fotograma, no el de la ventana")
     comprobar(autoenfoque.muestra({"fwhm_g": 3.0, "bahtinov": {"desvio": 0.5, "desvio_foto": 0.7}}) == ("bahtinov", 0.7),
               "Bahtinov: el desvío del fotograma")
+
+    print("8. Calibración del paso de la curva y la holgura")
+    # Estrella: a/k = 2,2/0,012 = 183 pasos → paso_curva ≈ 183·√8/4 = 130; holgura de verdad 40
+    for nombre, medir, foco, holgura_real, paso_esperado, objetivo in (
+            ("estrella", estrella(10100), 10100, 40, 2.2 / 0.012 * np.sqrt(8) / 4, ""),
+            ("Sol", None, 9900, 80, 4.1 / 0.01 * np.sqrt(8) / 4, "sol")):
+        if medir is None:
+            def medir(p, moviendo, rng, foco=foco):
+                if moviendo:
+                    return {"limbo": None}
+                v = np.hypot(4.1, 0.01 * (p - foco)) + abs(rng.normal(0, 0.3))
+                return {"limbo": round(float(v), 2), "limbo_foto": round(float(v), 2)}
+        guardado = {}
+        conf = dict(CONF, holgura=0, paso_curva=100)
+        trabajo, sim, ruta = correr(medir, inicial=10000, holgura_sim=holgura_real, conf=conf, metodo="calibrar",
+                                    objetivo=objetivo, guardar_config=guardado.update)
+        est = trabajo.estado()
+        cal = (est["resultado"] or {}).get("calibracion") or {}
+        print(f"     {nombre}: {est['mensaje'] or est['error']} · {len(est['puntos'])} puntos")
+        comprobar(not est["error"] and guardado.get("paso_curva") == cal.get("paso_curva") and guardado.get("calibrado"),
+                  f"{nombre}: calibrado y guardado en [Enfocador] ({guardado})")
+        comprobar(abs(cal.get("paso_curva", 0) - paso_esperado) <= 0.25 * paso_esperado,
+                  f"{nombre}: paso_curva {cal.get('paso_curva')} (≈ {paso_esperado:.0f})")
+        comprobar(abs(cal.get("holgura", -999) - holgura_real) <= 0.5 * holgura_real,
+                  f"{nombre}: holgura {cal.get('holgura')} (de verdad {holgura_real})")
+        comprobar(abs(sim.posicion_optica - foco) <= 30, f"{nombre}: el tubo queda a {sim.posicion_optica - foco:+.0f} pasos del foco")
+    trabajo, sim, ruta = correr(lambda p, m, r: {"fwhm_g": 3.0, "bahtinov": {"desvio": 0.5, "desvio_foto": 0.5}},
+                                inicial=10000, metodo="calibrar")
+    comprobar("máscara" in (trabajo.estado()["error"] or ""), "con la máscara puesta no calibra y lo dice")
 
     if fallos:
         print(f"\n{len(fallos)} comprobaciones fallan")
