@@ -136,6 +136,13 @@ ALARGAMIENTO_MOVIDA = 1.4 # una estrella con un eje 1,4 veces el otro está movi
 MAX_ESTRELLAS_CAMPO = 25  # como mucho, las 25 más brillantes que sirvan
 SENAL_CAMPO = 8.0         # sigmas del fondo por encima de los que un máximo local es una estrella
 FWHM_MINIMO_CAMPO = 1.5   # px del sensor: más fino es un píxel caliente, no una estrella
+# Píxeles calientes (18-dic, FITS reales de mini bestia): con exposiciones cortas, como las del vivo (Altair a 0,3–5 s
+# el 5-nov), 21 a 24 de las 25 «estrellas» eran píxeles calientes. El ruido de alrededor los hace medir 2–8 px, así que
+# el FWHM mínimo no basta, y no se ensanchan al desenfocar: la curva en V saldría al revés. Una estrella tiene luz en
+# los tres colores; un píxel caliente, solo en el suyo. Sin color (cámara mono), un píxel mucho más alto que todos sus
+# vecinos tampoco es una estrella.
+SENAL_COLOR_CAMPO = 5.0   # sigmas del fondo de rojo y de azul que tiene que tener una estrella en su sitio
+PICO_AISLADO = 4.0        # sin color: el píxel central más de 4 veces por encima del mayor de sus 8 vecinos es caliente
 ESCALA_BARRA_PX = 3.0     # la barra de debajo del recorte va de −3 a +3 px
 LADO_RECORTE_BAHTINOV = 480  # px del recorte de la Bahtinov antes de encajarlo en la imagen...
 RADIO_VISTA_BAHTINOV = 96    # ...que enseña 96 px del sensor alrededor de la estrella (×2,5): con 64 (×3,7) las
@@ -317,18 +324,25 @@ def alargamiento(plano, x, y, radio=7):
     return float(np.sqrt((medio + dif) / max(medio - dif, 1e-3)))
 
 
-def estrellas_del_campo(plano, radio, escala_px=1.0, maximo=MAX_ESTRELLAS_CAMPO, margen=MARGEN):
-    """
-    FWHM (px del sensor) de las estrellas más brillantes del plano que sirven para medir: sin saturar,
-    redondas (no movidas), separadas de sus vecinas (ninguna más brillante a menos de dos radios) y
-    lejos de los bordes. Se miden como la más brillante (segundos momentos en ±`radio` px del plano)
-    para que los dos números se puedan comparar. Devuelve la lista, de la más brillante a la menos.
-    """
+def _suave_fondo_sigma(plano):
     p = np.asarray(plano, dtype=np.float32)
     suav = cv2.GaussianBlur(p, (0, 0), 1.0)
     muestra = suav[::4, ::4]
     fondo = float(np.median(muestra))
-    sigma = 1.4826 * float(np.median(np.abs(muestra - fondo))) + 1e-6
+    return p, suav, fondo, 1.4826 * float(np.median(np.abs(muestra - fondo))) + 1e-6
+
+
+def estrellas_del_campo(plano, radio, escala_px=1.0, maximo=MAX_ESTRELLAS_CAMPO, margen=MARGEN, rojo=None, azul=None):
+    """
+    FWHM (px del sensor) de las estrellas más brillantes del plano que sirven para medir: sin saturar,
+    redondas (no movidas), separadas de sus vecinas (ninguna más brillante a menos de dos radios),
+    lejos de los bordes y que no sean píxeles calientes (con `rojo` y `azul`, luz también en esos dos
+    colores; sin ellos, un pico que no sea de un solo píxel). Se miden como la más brillante (segundos
+    momentos en ±`radio` px del plano) para que los dos números se puedan comparar. Devuelve la lista,
+    de la más brillante a la menos.
+    """
+    p, suav, fondo, sigma = _suave_fondo_sigma(plano)
+    colores = [_suave_fondo_sigma(c)[1:] for c in (rojo, azul) if c is not None] if rojo is not None and azul is not None else []
     sep = 2 * int(radio) + 1
     maximos = (suav >= cv2.dilate(suav, np.ones((2 * sep + 1, 2 * sep + 1), np.uint8))) & (suav > fondo + SENAL_CAMPO * sigma)
     m = max(int(margen), sep)
@@ -343,6 +357,15 @@ def estrellas_del_campo(plano, radio, escala_px=1.0, maximo=MAX_ESTRELLAS_CAMPO,
         x, y = int(xs[i]), int(ys[i])
         if float(p[y - 2:y + 3, x - 2:x + 3].max()) >= 0.97 * 65535:
             continue                        # saturada: el núcleo recortado da una anchura falsa
+        if colores:
+            if any(float(sc[y - 1:y + 2, x - 1:x + 2].max()) - fc < SENAL_COLOR_CAMPO * sgc for sc, fc, sgc in colores):
+                continue                    # sin luz en rojo o en azul: un píxel caliente del verde
+        else:
+            vecinos = p[y - 1:y + 2, x - 1:x + 2].copy()
+            centro = float(vecinos[1, 1]) - fondo
+            vecinos[1, 1] = -np.inf
+            if centro > PICO_AISLADO * max(float(vecinos.max()) - fondo, sigma):
+                continue                    # un píxel solo, mucho más alto que todos sus vecinos
         alarg = alargamiento(p, x, y, radio)
         if not np.isfinite(alarg) or alarg >= ALARGAMIENTO_MOVIDA:
             continue
@@ -382,7 +405,7 @@ def medir(verde, rojo=None, azul=None, escala_px=1.0):
                 info[nombre] = round(ancho * escala_px, 2)
     # La mediana de varias estrellas del campo, en verde (la usa el autoenfoque)
     try:
-        anchos = estrellas_del_campo(verde, radio, escala_px)
+        anchos = estrellas_del_campo(verde, radio, escala_px, rojo=rojo, azul=azul)
     except Exception:
         anchos = []
     if anchos:

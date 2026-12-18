@@ -18,6 +18,9 @@
 #   9. Varias estrellas: en un campo sintético con estrellas, una saturada y píxeles calientes, la
 #      mediana del FWHM sale bien sin la saturada ni los calientes, y con el seeing de cada estrella
 #      baila bastante menos que la de la más brillante sola.
+#  10. Píxeles calientes con exposición corta (como Altair a 0,3–5 s el 5-nov en mini bestia, donde 21 de
+#      las 25 «estrellas» eran calientes): con color no se cuela ninguno porque no tienen luz en rojo ni
+#      en azul; sin color, por ser un píxel solo. Y al desenfocar, la medida del campo sube.
 #
 #   python herramientas\probar_autoenfoque.py
 #
@@ -240,7 +243,7 @@ def main():
 
     sigma = 1.6
     img = campo([sigma] * len(posiciones))
-    info = enfoque.medir(img, escala_px=1.0)
+    info = enfoque.medir(img, img, img, escala_px=1.0)     # gris: la misma luz en los tres colores
     esperado = 2.355 * sigma
     print(f"     {len(posiciones)} estrellas puestas · medidas {info.get('n_estrellas')} · campo {info.get('fwhm_campo')} px"
           f" · la más brillante {info.get('fwhm_g')} px (de verdad {esperado:.2f})")
@@ -249,12 +252,41 @@ def main():
     # Seeing: cada estrella de cada fotograma con un 12 % de error propio
     unas, campos = [], []
     for __ in range(40):
-        info = enfoque.medir(campo(sigma * (1 + 0.12 * rng.standard_normal(len(posiciones))), saturada=False), escala_px=1.0)
+        img = campo(sigma * (1 + 0.12 * rng.standard_normal(len(posiciones))), saturada=False)
+        info = enfoque.medir(img, img, img, escala_px=1.0)
         unas.append(info["fwhm_g"])
         campos.append(info["fwhm_campo"])
     d1, dn = float(np.std(unas)), float(np.std(campos))
     print(f"     dispersión entre fotogramas: una estrella {d1:.3f} px · campo {dn:.3f} px")
     comprobar(dn < 0.6 * d1, "la mediana del campo baila bastante menos que una estrella sola")
+
+    print("10. Píxeles calientes con exposición corta")
+    pocas = posiciones[:4]
+
+    def corta(s_, color=True):
+        """Pocas estrellas débiles y 60 píxeles calientes en el verde, con su ruido alrededor."""
+        planos = []
+        for k_color in range(3 if color else 1):
+            img = rng.normal(500, 12, (lado, lado)).astype(np.float32)
+            for (x, y), k in zip(pocas, range(4)):
+                img += (3000 * 0.8 ** k * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * s_ * s_))).astype(np.float32)
+            planos.append(img)
+        r2 = np.random.default_rng(11)                          # los mismos sitios del sensor en cada toma
+        for __ in range(60):
+            y, x = int(r2.integers(40, lado - 40)), int(r2.integers(40, lado - 40))
+            planos[1 if color else 0][y, x] += float(r2.uniform(2000, 20000))
+        return planos
+
+    r, g, b = corta(1.6)
+    info = enfoque.medir(g, r, b, escala_px=1.0)
+    comprobar(info.get("n_estrellas", 0) <= len(pocas), f"con color: {info.get('n_estrellas')} estrellas (hay {len(pocas)} y 60 calientes)")
+    (g_mono,) = corta(1.6, color=False)
+    n_mono = len(enfoque.estrellas_del_campo(g_mono, 7, 1.0))
+    comprobar(n_mono <= len(pocas), f"sin color (mono): {n_mono} estrellas (hay {len(pocas)} y 60 calientes)")
+    r, g, b = corta(3.2)
+    info2 = enfoque.medir(g, r, b, escala_px=1.0)
+    comprobar(info2.get("fwhm_campo", 0) > 1.5 * info.get("fwhm_campo", 99),
+              f"al desenfocar la medida del campo sube: {info.get('fwhm_campo')} → {info2.get('fwhm_campo')} px")
 
     if fallos:
         print(f"\n{len(fallos)} comprobaciones fallan")
