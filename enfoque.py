@@ -134,7 +134,11 @@ ALARGAMIENTO_MOVIDA = 1.4 # una estrella con un eje 1,4 veces el otro está movi
 # Varias estrellas del campo (estrellas_del_campo): el autoenfoque usa la mediana de su FWHM, que el seeing
 # mueve menos que la de una sola (18-dic-2026, a petición de Enrique)
 MAX_ESTRELLAS_CAMPO = 25  # como mucho, las 25 más brillantes que sirvan
-SENAL_CAMPO = 8.0         # sigmas del fondo por encima de los que un máximo local es una estrella
+SENAL_CAMPO = 60.0        # sigmas del fondo (en el plano suavizado) que tiene que tener una estrella para medirla. Con
+                          # 8, en las fotos cortas de Altair (5-nov) las débiles medían 6–9 px por el ruido frente a 4 de
+                          # las brillantes, y al desenfocar se perdían: la mediana cambiaba de estrellas y cerca del foco
+                          # la curva salía plana o al revés. Con 60 sube con el desenfoque en las 6 fotos; con 30 no
+                          # bastaba. En las fotos largas (M 42, Burbuja) no cambia nada
 FWHM_MINIMO_CAMPO = 1.5   # px del sensor: más fino es un píxel caliente, no una estrella
 # Píxeles calientes (18-dic, FITS reales de mini bestia): con exposiciones cortas, como las del vivo (Altair a 0,3–5 s
 # el 5-nov), 21 a 24 de las 25 «estrellas» eran píxeles calientes. El ruido de alrededor los hace medir 2–8 px, así que
