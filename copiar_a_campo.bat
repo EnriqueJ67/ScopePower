@@ -91,8 +91,9 @@ robocopy "%ORIGEN%\luna" "%DESTINO%\luna" /MIR %OPC%
 if errorlevel 8 set "ERRORES=1"
 robocopy "%ORIGEN%\info_objetos" "%DESTINO%\info_objetos" /E %OPC%
 if errorlevel 8 set "ERRORES=1"
-REM Elementos orbitales de cometas y asteroides: por si el PC de campo no tiene Internet
-if exist "%ORIGEN%\datos\mpc\" robocopy "%ORIGEN%\datos\mpc" "%DESTINO%\datos\mpc" /E %OPC%
+REM Elementos orbitales de cometas y asteroides: por si el PC de campo no tiene Internet.
+REM /XO para no pisar unos mas nuevos que haya bajado el PC de campo (18-dic-2026)
+if exist "%ORIGEN%\datos\mpc\" robocopy "%ORIGEN%\datos\mpc" "%DESTINO%\datos\mpc" /E /XO %OPC%
 REM Tabla IERS: /XO para no pisar una mas nueva que haya bajado el PC de campo
 if exist "%ORIGEN%\datos\iers\" robocopy "%ORIGEN%\datos\iers" "%DESTINO%\datos\iers" finals2000A.all /XO %OPC%
 
