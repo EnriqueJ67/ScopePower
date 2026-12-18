@@ -15,6 +15,12 @@
 #   6. «Parar» a mitad.
 #   7. Lo que se toma de cada fotograma.
 #   8. Calibración: mide el paso de la curva y la holgura del simulador (estrella y Sol) y los guarda.
+#   9. Varias estrellas: en un campo sintético con estrellas, una saturada y píxeles calientes, la
+#      mediana del FWHM sale bien sin la saturada ni los calientes, y con el seeing de cada estrella
+#      baila bastante menos que la de la más brillante sola.
+#  10. Píxeles calientes con exposición corta (como Altair a 0,3–5 s el 5-nov en mini bestia, donde 21 de
+#      las 25 «estrellas» eran calientes): con color no se cuela ninguno porque no tienen luz en rojo ni
+#      en azul; sin color, por ser un píxel solo. Y al desenfocar, la medida del campo sube.
 #
 #   python herramientas\probar_autoenfoque.py
 #
@@ -180,6 +186,12 @@ def main():
     comprobar(autoenfoque.muestra({"limbo": 4.2, "limbo_foto": 4.5}) == ("disco", 4.5), "limbo: el del fotograma, no el de la ventana")
     comprobar(autoenfoque.muestra({"fwhm_g": 3.0, "bahtinov": {"desvio": 0.5, "desvio_foto": 0.7}}) == ("bahtinov", 0.7),
               "Bahtinov: el desvío del fotograma")
+    comprobar(autoenfoque.muestra({"fwhm_g": 3.1, "fwhm_campo": 3.4, "n_estrellas": 12}) == ("estrella", 3.4),
+              "con varias estrellas: la mediana del campo")
+    comprobar(autoenfoque.muestra({"fwhm_g": 3.1, "fwhm_campo": 3.4, "n_estrellas": 2}) == ("estrella", 3.1),
+              "con menos de 3: la más brillante")
+    comprobar(autoenfoque.muestra({"fwhm_g": 9.0, "saturada": True, "fwhm_campo": 3.4, "n_estrellas": 8}) == ("estrella", 3.4),
+              "la más brillante saturada no tira el fotograma si hay campo")
 
     print("8. Calibración del paso de la curva y la holgura")
     # Estrella: a/k = 2,2/0,012 = 183 pasos → paso_curva ≈ 183·√8/4 = 130; holgura de verdad 40
@@ -209,6 +221,72 @@ def main():
     trabajo, sim, ruta = correr(lambda p, m, r: {"fwhm_g": 3.0, "bahtinov": {"desvio": 0.5, "desvio_foto": 0.5}},
                                 inicial=10000, metodo="calibrar")
     comprobar("máscara" in (trabajo.estado()["error"] or ""), "con la máscara puesta no calibra y lo dice")
+
+    print("9. Varias estrellas del campo (enfoque.estrellas_del_campo)")
+    import enfoque
+    rng = np.random.default_rng(3)
+    lado = 600
+    yy, xx = np.mgrid[0:lado, 0:lado]
+    posiciones = [(int(x), int(y)) for x, y in rng.uniform(60, lado - 60, size=(40, 2))]
+    posiciones = [p for i, p in enumerate(posiciones) if all(np.hypot(p[0] - q[0], p[1] - q[1]) > 40 for q in posiciones[:i])]
+
+    def campo(sigmas, saturada=True):
+        img = rng.normal(1000, 15, (lado, lado)).astype(np.float32)
+        for (x, y), s_, k in zip(posiciones, sigmas, range(len(posiciones))):
+            pico = 20000 * 0.93 ** k
+            img += (pico * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * s_ * s_))).astype(np.float32)
+        if saturada:   # una estrella quemada, más gorda por el núcleo recortado
+            img += (200000 * np.exp(-((xx - 300) ** 2 + (yy - 40) ** 2) / (2 * 3.0 ** 2))).astype(np.float32)
+        for __ in range(20):                                    # píxeles calientes
+            img[rng.integers(30, lado - 30), rng.integers(30, lado - 30)] = 30000
+        return np.clip(img, 0, 65535)
+
+    sigma = 1.6
+    img = campo([sigma] * len(posiciones))
+    info = enfoque.medir(img, img, img, escala_px=1.0)     # gris: la misma luz en los tres colores
+    esperado = 2.355 * sigma
+    print(f"     {len(posiciones)} estrellas puestas · medidas {info.get('n_estrellas')} · campo {info.get('fwhm_campo')} px"
+          f" · la más brillante {info.get('fwhm_g')} px (de verdad {esperado:.2f})")
+    comprobar(info.get("n_estrellas", 0) >= 15, f"mide muchas estrellas ({info.get('n_estrellas')})")
+    comprobar(abs(info.get("fwhm_campo", 0) - esperado) <= 0.12 * esperado, "la mediana del campo sale bien (sin la saturada ni los calientes)")
+    # Seeing: cada estrella de cada fotograma con un 12 % de error propio
+    unas, campos = [], []
+    for __ in range(40):
+        img = campo(sigma * (1 + 0.12 * rng.standard_normal(len(posiciones))), saturada=False)
+        info = enfoque.medir(img, img, img, escala_px=1.0)
+        unas.append(info["fwhm_g"])
+        campos.append(info["fwhm_campo"])
+    d1, dn = float(np.std(unas)), float(np.std(campos))
+    print(f"     dispersión entre fotogramas: una estrella {d1:.3f} px · campo {dn:.3f} px")
+    comprobar(dn < 0.6 * d1, "la mediana del campo baila bastante menos que una estrella sola")
+
+    print("10. Píxeles calientes con exposición corta")
+    pocas = posiciones[:4]
+
+    def corta(s_, color=True):
+        """Pocas estrellas débiles y 60 píxeles calientes en el verde, con su ruido alrededor."""
+        planos = []
+        for k_color in range(3 if color else 1):
+            img = rng.normal(500, 12, (lado, lado)).astype(np.float32)
+            for (x, y), k in zip(pocas, range(4)):
+                img += (3000 * 0.8 ** k * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * s_ * s_))).astype(np.float32)
+            planos.append(img)
+        r2 = np.random.default_rng(11)                          # los mismos sitios del sensor en cada toma
+        for __ in range(60):
+            y, x = int(r2.integers(40, lado - 40)), int(r2.integers(40, lado - 40))
+            planos[1 if color else 0][y, x] += float(r2.uniform(2000, 20000))
+        return planos
+
+    r, g, b = corta(1.6)
+    info = enfoque.medir(g, r, b, escala_px=1.0)
+    comprobar(info.get("n_estrellas", 0) <= len(pocas), f"con color: {info.get('n_estrellas')} estrellas (hay {len(pocas)} y 60 calientes)")
+    (g_mono,) = corta(1.6, color=False)
+    n_mono = len(enfoque.estrellas_del_campo(g_mono, 7, 1.0))
+    comprobar(n_mono <= len(pocas), f"sin color (mono): {n_mono} estrellas (hay {len(pocas)} y 60 calientes)")
+    r, g, b = corta(3.2)
+    info2 = enfoque.medir(g, r, b, escala_px=1.0)
+    comprobar(info2.get("fwhm_campo", 0) > 1.5 * info.get("fwhm_campo", 99),
+              f"al desenfocar la medida del campo sube: {info.get('fwhm_campo')} → {info2.get('fwhm_campo')} px")
 
     if fallos:
         print(f"\n{len(fallos)} comprobaciones fallan")
