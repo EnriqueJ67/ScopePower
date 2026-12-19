@@ -79,6 +79,7 @@ import disco
 import correccion_ejes
 import dither
 import deriva
+import reenfoque
 import meridiano
 import espacio_disco
 import rastros
@@ -358,6 +359,8 @@ def reanudar():
     motivo = _sin_espacio_en_disco()
     if motivo:
         return "⚠️ " + motivo, 409
+    if pausa_enfoque.activo:
+        return "⚠️ " + _("Se está reenfocando: termina o cancela el reenfoque en Apilado"), 409
     if pausa_darks.activo:
         # Con la tapa puesta o los darks en marcha no se puede seguir apilando: la foto saldría negra
         motivo = _reanudar_con_pausa_darks()
@@ -392,6 +395,8 @@ def _reanudar_con_pausa_darks():
     motivo; antes de tapar o con la tapa ya quitada termina el flujo (que reanuda el bucle) y
     devuelve None.
     """
+    if pausa_enfoque.activo:
+        return _("Se está reenfocando: termina o cancela el reenfoque en Apilado")
     if not pausa_darks.activo:
         return None
     if pausa_darks.fase in ("poner_tapa", "darks"):
@@ -437,6 +442,8 @@ def apilado_iniciar():
         return jsonify({"ok": False, "error": _("Espera a que termine el trabajo de {otro}", otro=otro)}), 409
     if pausa_darks.activo:
         return jsonify({"ok": False, "error": _("El apilado está en pausa para hacer darks; termínalos o cancélalos antes")}), 409
+    if pausa_enfoque.activo:
+        return jsonify({"ok": False, "error": _("Se está reenfocando: termina o cancela el reenfoque antes")}), 409
     _arrancar_apilado(nuevo, usar_dark)
     return jsonify({"ok": True, "bucle": bucle.estado()})
 
@@ -518,6 +525,8 @@ def apilado_pausa_darks():
     # pausa con motivo (la de los darks) y el objeto o la tesela siguen al reanudar
     if (plan_sesion.trabajo_plan.en_curso or mosaico.trabajo_mosaico.en_curso) and not bucle.activo:
         return jsonify({"ok": False, "error": _("Espera a que el plan o el mosaico estén apilando para hacer darks")}), 409
+    if pausa_enfoque.activo:
+        return jsonify({"ok": False, "error": _("Se está reenfocando: termina o cancela el reenfoque antes")}), 409
     for nombre, trabajo in ((N_("modo en vivo"), vivo_dia.trabajo_vivo), (N_("foto continua"), foto_continua.trabajo_continuo),
                             (N_("centrado"), centrado.trabajo_centrado)):
         if trabajo.en_curso:
@@ -549,6 +558,62 @@ def apilado_pausa_darks_continuar():
 @app.route('/apilado/pausa-darks/cancelar', methods=["POST"])
 def apilado_pausa_darks_cancelar():
     return _respuesta_pausa_darks(pausa_darks.cancelar)
+
+# ─── Reenfocar sin cortar el apilado (reenfoque.py) ───
+
+def _estado_reenfoque():
+    conf = reenfoque.leer_config()
+    return {"flujo": pausa_enfoque.estado(), "vigilante": reenfoque.vigilante.estado(),
+            "aviso": dict(_aviso_foco), "automatico": conf["automatico"], "aviso_activado": conf["aviso"],
+            "enfocador": enfocador.configurado(), "automatico_posible": _reenfoque_automatico_posible()}
+
+
+def _respuesta_reenfoque(accion):
+    try:
+        accion()
+    except (RuntimeError, ValueError) as e:
+        return jsonify({"ok": False, "error": str(e), "reenfoque": _estado_reenfoque()}), 409
+    return jsonify({"ok": True, "reenfoque": _estado_reenfoque(), "bucle": bucle.estado()})
+
+
+@app.route('/apilado/reenfoque', methods=["GET", "POST"])
+def apilado_reenfoque():
+    """GET: estado. POST {"modo": "auto" | "bahtinov"}: pausar el apilado para reenfocar y seguir."""
+    if request.method == "GET":
+        return jsonify(_estado_reenfoque())
+    if (plan_sesion.trabajo_plan.en_curso or mosaico.trabajo_mosaico.en_curso) and not bucle.activo:
+        return jsonify({"ok": False, "error": _("Espera a que el plan o el mosaico estén apilando para reenfocar")}), 409
+    if pausa_darks.activo:
+        return jsonify({"ok": False, "error": _("El apilado está en pausa para hacer darks; termínalos antes")}), 409
+    for nombre, trabajo in ((N_("modo en vivo"), vivo_dia.trabajo_vivo), (N_("foto continua"), foto_continua.trabajo_continuo),
+                            (N_("centrado"), centrado.trabajo_centrado), (N_("autoenfoque"), autoenfoque.trabajo)):
+        if trabajo.en_curso:
+            return jsonify({"ok": False, "error": _("Espera a que termine el trabajo de {otro}", otro=_(nombre))}), 409
+    modo = str((request.get_json(silent=True) or {}).get("modo", "bahtinov"))
+    if modo == "auto" and not _reenfoque_automatico_posible():
+        return jsonify({"ok": False, "error": _("Para reenfocar solo hacen falta el enfocador motorizado y la cámara por SDK")}), 409
+    if modo == "bahtinov" and not montura.esta_conectado():
+        return jsonify({"ok": False, "error": _("La montura no está conectada")}), 409
+    _aviso_foco.update(hora="", texto="")
+    return _respuesta_reenfoque(lambda: pausa_enfoque.iniciar(modo))
+
+
+@app.route('/apilado/reenfoque/volver', methods=["POST"])
+def apilado_reenfoque_volver():
+    return _respuesta_reenfoque(pausa_enfoque.enfocado)
+
+
+@app.route('/apilado/reenfoque/cancelar', methods=["POST"])
+def apilado_reenfoque_cancelar():
+    return _respuesta_reenfoque(pausa_enfoque.cancelar)
+
+
+@app.route('/apilado/reenfoque/descartar-aviso', methods=["POST"])
+def apilado_reenfoque_descartar_aviso():
+    """«Ahora no» al aviso del foco: no vuelve a salir hasta que las estrellas engorden otro tanto."""
+    _aviso_foco.update(hora="", texto="")
+    return jsonify({"ok": True, "reenfoque": _estado_reenfoque()})
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 #  Dispositivos ASCOM
@@ -965,6 +1030,47 @@ def vigilar_meridiano():
     return {"accion": "volteado", "mensaje": mensaje}
 
 
+# ¿Se ha ido el foco? (reenfoque.py) Antes de cada foto del apilado: si las estrellas han
+# engordado, con enfocador motorizado se reenfoca solo en el sitio; sin él, se avisa por voz y
+# en Apilado, que ofrece ir a una estrella brillante para enfocar con la Bahtinov y volver.
+_aviso_foco = {"hora": "", "texto": ""}
+
+
+def _reenfoque_automatico_posible():
+    """El autoenfoque en el sitio necesita el enfocador motorizado y el vivo (cámara por SDK)."""
+    return enfocador.configurado() and camara_sdk.es_sdk(_dispositivos()["driver_camara"])
+
+
+def vigilar_foco():
+    """True si el bucle no debe exponer ahora porque se acaba de lanzar un reenfoque automático."""
+    conf = reenfoque.leer_config()
+    vig = reenfoque.vigilante
+    vig.poner_umbral(conf["umbral"])
+    if not conf["aviso"] or pausa_enfoque.activo or pausa_darks.activo:
+        return False
+    if not vig.toca_avisar():
+        return False
+    e = vig.estado()
+    if e["por_noche"]:
+        # La deriva va repartida entre teselas u objetos: la referencia es la mejor de la noche
+        e = dict(e, mejor=e["mejor_noche"], aumento=e["aumento_noche"])
+    log.info("Foco perdido: las estrellas miden %.2f px frente a %.2f px de la mejor (+%.0f %%)",
+             e["actual"], e["mejor"], e["aumento"])
+    if (conf["automatico"] and _reenfoque_automatico_posible()
+            and pausa_enfoque.puede_automatico(conf["minutos_entre_automaticos"])):
+        try:
+            pausa_enfoque.iniciar("auto", automatico=True)
+            _aviso_foco.update(hora=datetime.now().strftime("%H:%M"), texto="")
+            return True
+        except (RuntimeError, ValueError) as ex:
+            log.warning("Reenfoque automático: no se pudo empezar (%s)", ex)
+    texto = _("Las estrellas han engordado un {p} % ({antes} → {ahora} px): parece que se ha ido el foco",
+              p=round(e["aumento"]), antes=fmt_num(e["mejor"], 1), ahora=fmt_num(e["actual"], 1))
+    _aviso_foco.update(hora=datetime.now().strftime("%H:%M"), texto=texto)
+    voz.decir(_("Las estrellas han engordado: parece que se ha ido el foco. Reenfoca desde Apilado"))
+    return False
+
+
 # Bucle de captura del apilado en el servidor (ver bucle_captura.py). Se
 # define aquí y se conecta a capturar_y_guardar más abajo, cuando exista.
 from bucle_captura import BucleCaptura
@@ -976,6 +1082,7 @@ bucle = BucleCaptura(
     dither=hacer_dither,
     deriva=preparar_foto_deriva,
     meridiano=vigilar_meridiano,
+    foco=vigilar_foco,
 )
 _cfg_dither = _config_dithering()
 bucle.configurar_dithering(_cfg_dither["activado"], _cfg_dither["cada_n_fotos"])
@@ -998,6 +1105,95 @@ pausa_darks = PausaDarks(
     parametros=_parametros_pausa_darks,
     cancelar_captura=lambda: estado_captura.cancelar.set(),
     captura_en_curso=lambda: estado_captura.como_dict()["en_curso"],
+    decir=lambda texto: voz.decir(texto),
+)
+
+
+# Reenfocar sin cortar el apilado, el plan o el mosaico (reenfoque.py): en el sitio con el
+# enfocador motorizado, o yendo a una estrella brillante para enfocar a mano con la Bahtinov
+_enfoque_antes_del_reenfoque = {"activo": None}
+
+
+def _posicion_montura_j2000():
+    ra_m, dec_m = montura.ejecutar(lambda tel: (tel.RightAscension, tel.Declination), timeout=10)
+    return coordenadas.desde_montura(ra_m, dec_m)
+
+
+def _estrella_para_reenfocar(ra_h, dec_deg):
+    return reenfoque.estrella_cercana(guia.ESTRELLAS_ENFOQUE, ra_h, dec_deg,
+                                      altura=lambda r, d: calcular_altitud(ra=r, dec=d),
+                                      altura_minima=max(25.0, float(ALTURA_MINIMA)))
+
+
+def _vivo_para_reenfocar(campo):
+    """Enciende el vivo de noche con «Enfoque: solo verde», como el botón En vivo de Cámara."""
+    def iniciar():
+        if not camara_sdk.es_sdk(_dispositivos()["driver_camara"]):
+            raise RuntimeError(_("el modo en vivo necesita la cámara por SDK"))
+        if _enfoque_antes_del_reenfoque["activo"] is None:
+            _enfoque_antes_del_reenfoque["activo"] = enfoque.activo()
+        enfoque.poner(True)
+        vivo_dia.trabajo_vivo.iniciar(camara, "paisaje", campo, compensacion=_compensacion_foto_dia, voz=voz)
+    return iniciar
+
+
+def _parar_vivo_del_reenfoque():
+    if vivo_dia.trabajo_vivo.en_curso:
+        vivo_dia.trabajo_vivo.parar()
+        vivo_dia.trabajo_vivo.esperar(20)
+    if _enfoque_antes_del_reenfoque["activo"] is not None:
+        enfoque.poner(_enfoque_antes_del_reenfoque["activo"])
+        _enfoque_antes_del_reenfoque["activo"] = None
+
+
+def _centrar_vuelta_reenfoque(ra, dec, nombre, cancelar):
+    # La montura ha ido y vuelto: otra referencia para la deriva y otra orientación si cambió de lado
+    deriva.estado.reiniciar("reenfoque")
+    _apuntado_cache["t"] = 0.0
+    time.sleep(asentamiento_montura())
+    r = centrar_y_esperar(nombre, ra, dec, cancelar=cancelar)
+    return r.get("detalle") or r.get("centrado") or ""
+
+
+def _mover_para_reenfocar(ra, dec, cancelar):
+    if calcular_altitud(ra=ra, dec=dec) < float(ALTURA_MINIMA):
+        raise RuntimeError(_("el destino está por debajo de la altura mínima"))
+    try:
+        mover_montura_y_esperar(ra, dec, cancelar)
+    except ErrorHardware as e:
+        raise RuntimeError(str(e))
+
+
+def _iniciar_vivo_reenfoque():
+    # Entero en el sitio (el autoenfoque mide las estrellas del campo); la mitad en la estrella brillante
+    _vivo_para_reenfocar(1.0 if pausa_enfoque.modo == "auto" else 0.5)()
+    # El autoenfoque empieza cuando el vivo ya da fotogramas (pasar la cámara al SDK tarda unos segundos)
+    fin = time.time() + 40
+    while time.time() < fin:
+        e = vivo_dia.trabajo_vivo.estado()
+        if not e.get("en_curso"):
+            raise RuntimeError(e.get("error") or _("el modo en vivo no ha arrancado"))
+        if e.get("fase") == "en vivo":
+            return
+        time.sleep(0.5)
+
+
+def _iniciar_autoenfoque_reenfoque():
+    autoenfoque.trabajo.iniciar(motor_enfoque, enfocador.leer_config(), metodo="curva", objetivo="paisaje", voz=voz,
+                                vivo_activo=lambda: vivo_dia.trabajo_vivo.en_curso,
+                                guardar_config=lambda valores: _guardar_en_config("Enfocador", valores))
+
+
+from reenfoque import PausaEnfoque
+pausa_enfoque = PausaEnfoque(
+    bucle=bucle, camara=camara, pausar_apilado=pausar_apilado, reanudar_apilado=reanudar_apilado,
+    captura_en_curso=lambda: estado_captura.como_dict()["en_curso"],
+    posicion_actual=_posicion_montura_j2000, estrella_cercana=_estrella_para_reenfocar,
+    mover=_mover_para_reenfocar, centrar=_centrar_vuelta_reenfoque,
+    vivo_iniciar=_iniciar_vivo_reenfoque, vivo_parar=_parar_vivo_del_reenfoque,
+    autoenfoque_iniciar=_iniciar_autoenfoque_reenfoque, autoenfoque_estado=autoenfoque.trabajo.estado,
+    autoenfoque_parar=autoenfoque.trabajo.parar,
+    al_terminar=lambda enfocado: reenfoque.vigilante.reiniciar("reenfocado", noche=True),
     decir=lambda texto: voz.decir(texto),
 )
 
@@ -4089,6 +4285,33 @@ def goto_sincrono(nombre, ra, dec, fuente, centrar=True, cancelar=None, info=Non
     voz.decir(_("Moviendo el telescopio a {nombre}", nombre=nombre))
     humor.decir("goto_inicio")
 
+    try:
+        mover_montura_y_esperar(ra, dec, cancelar)
+    except ErrorHardware as e:
+        voz.decir(_("La montura no ha aceptado el movimiento"))
+        humor.decir("goto_rechazado")
+        try:
+            altitud = calcular_altitud(ra=ra, dec=dec)
+        except Exception:
+            altitud = None
+        return {"ok": False, "motivo": _("error de montura: {e}", e=motivo_goto_fallido(e, altitud))}
+    if not centrar:
+        return {"ok": True, "centrado": None, "detalle": ""}
+    if es_de_dia():
+        return {"ok": True, "centrado": None, "detalle": _("de día no hay centrado (sin estrellas que resolver)")}
+    time.sleep(asentamiento_montura())
+    return dict({"ok": True}, **centrar_y_esperar(nombre, ra, dec, cancelar=cancelar, al_centrar=al_centrar,
+                                                  espera_centrado_s=espera_centrado_s))
+
+
+def mover_montura_y_esperar(ra, dec, cancelar=None):
+    """
+    GoTo a (ra, dec) J2000 que espera a que la montura llegue, sin centrar ni tocar ULTIMO_GOTO ni
+    la ficha del objeto (el reenfoque va y vuelve de una estrella sin cambiar el objeto del
+    apilado). Lanza ErrorHardware si no se mueve, no llega o se cancela.
+    """
+    ra, dec = float(ra), float(dec)
+
     def _mover(tel):
         tel.Tracking = True
         ra_m, dec_m = coordenadas.a_montura(ra, dec)
@@ -4110,32 +4333,25 @@ def goto_sincrono(nombre, ra, dec, fuente, centrar=True, cancelar=None, info=Non
             time.sleep(0.5)
         comprobar_que_llego(tel, ra_m, dec_m)
 
-    try:
-        montura.ejecutar(_mover, timeout=200)
-    except ErrorHardware as e:
-        voz.decir(_("La montura no ha aceptado el movimiento"))
-        humor.decir("goto_rechazado")
-        try:
-            altitud = calcular_altitud(ra=ra, dec=dec)
-        except Exception:
-            altitud = None
-        return {"ok": False, "motivo": _("error de montura: {e}", e=motivo_goto_fallido(e, altitud))}
-    if not centrar:
-        return {"ok": True, "centrado": None, "detalle": ""}
-    if es_de_dia():
-        return {"ok": True, "centrado": None, "detalle": _("de día no hay centrado (sin estrellas que resolver)")}
-    time.sleep(asentamiento_montura())
+    montura.ejecutar(_mover, timeout=200)
+
+
+def centrar_y_esperar(nombre, ra, dec, cancelar=None, al_centrar=None, espera_centrado_s=None):
+    """
+    Centra en (ra, dec) con plate solving y espera a que acabe. Devuelve {"centrado": resultado
+    ("centrado", "error", "cancelado"...), "detalle": texto}.
+    """
     # Si una exposición está acabando, esperar a que la cámara quede libre
     fin = time.time() + 30
     while camara.ocupado and time.time() < fin:
         if cancelar is not None and cancelar.is_set():
-            return {"ok": True, "centrado": "cancelado", "detalle": _("cancelado")}
+            return {"centrado": "cancelado", "detalle": _("cancelado")}
         time.sleep(0.5)
     try:
         centrado.trabajo_centrado.iniciar(camara, montura, ra, dec, objeto=nombre,
                                           calcular_altitud=calcular_altitud, altura_minima=float(ALTURA_MINIMA))
     except RuntimeError as e:
-        return {"ok": True, "centrado": "error", "detalle": str(e)}
+        return {"centrado": "error", "detalle": str(e)}
     if al_centrar:
         al_centrar()
     conf = centrado.leer_config()
@@ -4146,7 +4362,7 @@ def goto_sincrono(nombre, ra, dec, fuente, centrar=True, cancelar=None, info=Non
             centrado.trabajo_centrado.cancelar()
         time.sleep(0.5)
     e = centrado.trabajo_centrado.estado()
-    return {"ok": True, "centrado": e["resultado"] or ("error" if e["en_curso"] else ""), "detalle": e["detalle"]}
+    return {"centrado": e["resultado"] or ("error" if e["en_curso"] else ""), "detalle": e["detalle"]}
 
 
 @app.route("/iniciar-recorrido", methods=["POST"])
@@ -5015,6 +5231,7 @@ def estado_apilado():
         escala_deriva = None
     estado["deriva"] = dict(deriva.estado.estado(escala_deriva), **_config_deriva())
     estado["pausa_darks"] = pausa_darks.estado()
+    estado["reenfoque"] = _estado_reenfoque()
     estado["dark_temperatura"] = darks.aviso_temperatura.estado()     # para ofrecer «Pausar y hacer darks»
     estado["ultima_toma"] = dict(ULTIMA_CAPTURA)
     estado["plan"] = plan_sesion.trabajo_plan.estado()

@@ -28,6 +28,7 @@ import cosmetica
 import cometa
 import alargamiento
 import deriva
+import reenfoque
 import cv2
 
 from astropy.io.fits import Header, PrimaryHDU
@@ -1468,6 +1469,8 @@ class ApiladorEnTiempoReal:
                     self.fwhms.append(fwhm_foto)
                     if len(self.fwhms) > 1000:
                         self.fwhms.pop(0)
+                # ¿Se ha ido el foco? Lo mira el bucle antes de la foto siguiente (reenfoque.py)
+                reenfoque.vigilante.anotar(fwhm_foto)
             self._vigilar_alargamiento(forma, EXPOSICION, calidad["aviso_alargamiento"])
 
             if n_estrellas == 0:
@@ -1884,6 +1887,7 @@ def reiniciar_apilado_global():
             apilador_global.evolucion.clear()
             apilador_global.desplazamientos.clear()
             deriva.estado.reiniciar("apilado reiniciado")
+            reenfoque.vigilante.reiniciar("apilado reiniciado")     # otro objeto u otra tesela: otra anchura de partida
             apilador_global.aviso_alargamiento.reiniciar()     # otro objeto, otra altura: se mide de nuevo
             apilador_global.mejores_puntuaciones.clear()
             apilador_global.umbral = None
