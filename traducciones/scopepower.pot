@@ -1698,7 +1698,7 @@ msgstr ""
 #: templates/_puesta_estacion.html templates/alineacion.html
 #: templates/apagar.html templates/apilado.html templates/calibracion.html
 #: templates/dark.html templates/editar_dia.html templates/flats.html
-#: templates/imagen.html templates/visor_video.html
+#: templates/galeria.html templates/imagen.html templates/visor_video.html
 msgid "Cancelar"
 msgstr ""
 
@@ -3238,6 +3238,14 @@ msgstr ""
 msgid "El FITS no es un apilado RGB de ScopePower"
 msgstr ""
 
+#: importar_fits.py
+msgid "El FITS no es una imagen en color ni en blanco y negro ({forma})"
+msgstr ""
+
+#: importar_fits.py
+msgid "El FITS no tiene ninguna imagen"
+msgstr ""
+
 #: static/js/ubicacion_movil.js
 msgid "El GPS no encuentra señal: sal al aire libre y comprueba que la ubicación de Android está activada."
 msgstr ""
@@ -3549,6 +3557,10 @@ msgstr ""
 
 #: telescopius.py
 msgid "El fichero está vacío"
+msgstr ""
+
+#: ScopePower.py
+msgid "El fichero ha llegado vacío"
 msgstr ""
 
 #: guia.py
@@ -4006,6 +4018,10 @@ msgstr ""
 
 #: static/js/asistente.js
 msgid "Elige un driver de la lista."
+msgstr ""
+
+#: ScopePower.py
+msgid "Elige un fichero FITS (.fits, .fit o .fts)"
 msgstr ""
 
 #: static/js/guia.js
@@ -4579,6 +4595,10 @@ msgstr ""
 #. js
 #: templates/constelacion.html
 msgid "Es una de las cuatro estrellas reales mesopotámicas, junto a Aldebarán, Antares y Fomalhaut. El nombre más común de la estrella, Regulus, procede del latín y significa pequeño rey."
+msgstr ""
+
+#: importar_fits.py
+msgid "Es una foto sin revelar (CFA), no un apilado: apílala antes en Siril o DeepSkyStacker"
 msgstr ""
 
 #: templates/timelapse.html
@@ -5427,6 +5447,10 @@ msgstr ""
 msgid "Foto guardada en {s} s"
 msgstr ""
 
+#: importar_fits.py
+msgid "Foto importada: {nombre}"
+msgstr ""
+
 #. js
 #: guia.py
 msgid "Foto o vídeo"
@@ -6194,8 +6218,16 @@ msgstr ""
 msgid "Imagen no encontrada"
 msgstr ""
 
-#: templates/apilado.html
+#: importar_fits.py
+msgid "Importada"
+msgstr ""
+
+#: templates/apilado.html templates/galeria.html
 msgid "Importar"
+msgstr ""
+
+#: templates/galeria.html
+msgid "Importar FITS"
 msgstr ""
 
 #: templates/home.html
@@ -7047,6 +7079,10 @@ msgstr ""
 
 #: templates/apilado.html templates/planetario.html
 msgid "Leyenda"
+msgstr ""
+
+#: importar_fits.py
+msgid "Leyendo el FITS..."
 msgstr ""
 
 #. js
@@ -7939,6 +7975,10 @@ msgstr ""
 msgid "No encuentro «{nombre}» en los catálogos"
 msgstr ""
 
+#: importar_fits.py
+msgid "No es un FITS válido: {e}"
+msgstr ""
+
 #: static/js/ayuda_voz.js
 msgid "No es un fallo de ScopePower: Chrome solo permite el micrófono en direcciones https, y esta va por http. Se arregla en un minuto diciéndole a Chrome que trate esta dirección como segura:"
 msgstr ""
@@ -8116,6 +8156,10 @@ msgstr ""
 msgid "No hay sitio en el disco: hacen falta unos {necesario} GB y quedan {libre} GB"
 msgstr ""
 
+#: importar_fits.py
+msgid "No hay sitio en el disco: hacen falta {gb} GB libres"
+msgstr ""
+
 #: ScopePower.py mosaico.py
 msgid "No hay teselas apiladas"
 msgstr ""
@@ -8159,6 +8203,10 @@ msgstr ""
 
 #: camara_toupcam.py
 msgid "No se encuentra toupcam.dll ni ninguna DLL de su familia: instala el driver de la marca o N.I.N.A., o indica la ruta en config.ini, [CamaraSDK] dll_touptek"
+msgstr ""
+
+#: importar_fits.py
+msgid "No se encuentra un nombre libre en la galería"
 msgstr ""
 
 #: ScopePower.py
@@ -8465,6 +8513,10 @@ msgstr ""
 msgid "No se pudo hablar con el PC: {e}"
 msgstr ""
 
+#: importar_fits.py
+msgid "No se pudo importar: {e}"
+msgstr ""
+
 #. js
 #: static/js/guia.js templates/alineacion.html templates/apilado.html
 #: templates/dark.html templates/flats.html
@@ -8705,7 +8757,7 @@ msgstr ""
 msgid "Nombre de la constelación"
 msgstr ""
 
-#: templates/apilado.html templates/editar_foto.html
+#: templates/apilado.html templates/editar_foto.html templates/galeria.html
 msgid "Nombre del objeto"
 msgstr ""
 
@@ -10199,6 +10251,11 @@ msgstr ""
 msgid "Respuesta inesperada del servidor."
 msgstr ""
 
+#. js
+#: templates/galeria.html
+msgid "Respuesta no válida del servidor"
+msgstr ""
+
 #: ScopePower.py
 msgid "Restando el dark y el flat"
 msgstr ""
@@ -10278,11 +10335,11 @@ msgstr ""
 msgid "Revelado"
 msgstr ""
 
-#: editor_dia.py
+#: editor_dia.py importar_fits.py
 msgid "Revelando a resolución completa ({p} %)..."
 msgstr ""
 
-#: editor_dia.py
+#: editor_dia.py importar_fits.py
 msgid "Revelando a resolución completa..."
 msgstr ""
 
@@ -10546,6 +10603,11 @@ msgstr ""
 msgid "Se ha abierto el selector de ASCOM en la pantalla del PC: elige el driver, pulsa <b>Properties</b> para configurarlo y cierra con <b>OK</b>."
 msgstr ""
 
+#. js
+#: templates/galeria.html
+msgid "Se ha cortado la subida"
+msgstr ""
+
 #: actualizar.py
 msgid "Se ha recuperado la versión {version}"
 msgstr ""
@@ -10593,6 +10655,11 @@ msgstr ""
 
 #: templates/luna_3d.html
 msgid "Se rellena con"
+msgstr ""
+
+#. js
+#: templates/galeria.html
+msgid "Se revela con el procesado de la configuración; después se puede retocar en el editor."
 msgstr ""
 
 #. js
@@ -11223,6 +11290,11 @@ msgstr ""
 msgid "Sube lo más débil de la nebulosa o la galaxia, la parte exterior que el estirado deja pegada al fondo, sin tocar las estrellas ni el cielo. 0 = nada; a la derecha, más. Lo brillante casi no cambia. Solo con las estrellas aparte."
 msgstr ""
 
+#. js
+#: templates/galeria.html
+msgid "Subiendo ({p} %)..."
+msgstr ""
+
 #: templates/control.html
 msgid "Sur"
 msgstr ""
@@ -11246,6 +11318,10 @@ msgstr ""
 #. js
 #: templates/apilado.html
 msgid "Tamaño"
+msgstr ""
+
+#: importar_fits.py
+msgid "Tamaño de imagen no admitido: {ancho} × {alto} px"
 msgstr ""
 
 #: templates/editar_foto.html
@@ -11717,6 +11793,10 @@ msgstr ""
 
 #: editor_fotos.py
 msgid "Toque no válido"
+msgstr ""
+
+#: templates/galeria.html
+msgid "Trae a la galería un apilado FITS hecho con otro programa (Siril, DeepSkyStacker, PixInsight...) para procesarlo en el editor"
 msgstr ""
 
 #: static/js/plan.js
@@ -12506,6 +12586,10 @@ msgstr ""
 
 #: ScopePower.py
 msgid "Ya se está guardando una foto; espera un momento."
+msgstr ""
+
+#: ScopePower.py importar_fits.py
+msgid "Ya se está importando otra foto"
 msgstr ""
 
 #: foto_dia.py
@@ -15297,6 +15381,11 @@ msgstr[1] ""
 #. js
 #: templates/editar_foto.html
 msgid "{nombre} (tono {t}°)"
+msgstr ""
+
+#. js
+#: templates/galeria.html
+msgid "{nombre} ({mb} MB)"
 msgstr ""
 
 #: static/js/plan.js

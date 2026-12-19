@@ -200,6 +200,44 @@ def main():
     pedir("/galeria/timelapse/no_existe_sol", 302)
     r.close()
 
+    print("Importar FITS de otro programa en la galería (importar_fits.py):")
+    import io
+    from astropy.io import fits as fits_io
+    html = cliente.get("/galeria").get_data(as_text=True)
+    bien = 'id="importar-fichero"' in html and "importarFits()" in html
+    print(f"  {'✅' if bien else '❌'} botón y panel en /galeria")
+    if not bien:
+        fallos.append("botón de importar FITS")
+    rng = np.random.default_rng(3)
+    cielo = (0.01 + 0.002 * rng.standard_normal((3, 200, 240))).astype(np.float32)
+    cab = fits_io.Header()
+    cab["ROWORDER"] = "BOTTOM-UP"
+    cab["STACKCNT"] = 12
+    cab["EXPTIME"] = 30.0
+    cab["DATE-OBS"] = "2026-12-11T23:01:29"
+    cuerpo = io.BytesIO()
+    fits_io.PrimaryHDU(cielo, cab).writeto(cuerpo)
+    r = cliente.post("/galeria/importar?nombre=prueba_siril.fits&objeto=Prueba%20importada", data=cuerpo.getvalue(),
+                     content_type="application/octet-stream")
+    e = r.get_json() or {}
+    for __ in range(120):
+        e = cliente.get("/galeria/importar/estado").get_json() or {}
+        if not e.get("en_curso"):
+            break
+        time.sleep(0.5)
+    archivo = e.get("archivo", "")
+    bien = r.status_code == 200 and e.get("ok") is True and archivo.startswith("Prueba_importada_")
+    print(f"  {'✅' if bien else '❌'} subida y revelado: {e.get('mensaje')}")
+    if not bien:
+        fallos.append("importar FITS")
+    else:
+        pedir("/galeria/editar/" + archivo)
+    r = cliente.post("/galeria/importar?nombre=foto.jpg", data=b"xx", content_type="application/octet-stream")
+    bien = r.status_code == 400
+    print(f"  {'✅' if bien else '❌'} un fichero que no es FITS se rechaza ({r.status_code})")
+    if not bien:
+        fallos.append("importar FITS: extensión")
+
     print("Pestañas de la columna de controles (static/js/paneles.js):")
     import re
     pedir("/static/js/paneles.js")
