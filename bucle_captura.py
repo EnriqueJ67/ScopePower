@@ -32,7 +32,7 @@ ERRORES_SEGUIDOS_MAX = 3
 
 
 class BucleCaptura:
-    def __init__(self, capturar, camara, otros_trabajos=(), dither=None, deriva=None, meridiano=None):
+    def __init__(self, capturar, camara, otros_trabajos=(), dither=None, deriva=None, meridiano=None, foco=None):
         """
         capturar(usar_dark) -> dict con al menos {"ok": bool, "mensaje": str}
         camara            : TrabajadorCOM de la cámara (para .ocupado)
@@ -49,6 +49,9 @@ class BucleCaptura:
                             "volteado" | "error", "mensaje": str, "aviso": str}; con
                             "error" el bucle se pausa (seguir podría llevar el tubo
                             contra el trípode). Opcional.
+        foco()            : antes de cada foto mira si se ha ido el foco (reenfoque.py). True si
+                            acaba de lanzar un reenfoque (que pausa el bucle) y no hay que exponer
+                            ahora. Opcional.
         """
         self._capturar = capturar
         self._camara = camara
@@ -58,6 +61,7 @@ class BucleCaptura:
         self.correcciones_deriva = 0
         self.ultima_deriva = ""
         self._meridiano = meridiano
+        self._foco = foco
         self.volteos = 0
         self.aviso_meridiano = ""   # «volteo de meridiano en 25 min», para la web
         self._lock = threading.Lock()
@@ -242,6 +246,14 @@ class BucleCaptura:
             # Volteo de meridiano (alemana): antes de la captura y del dither
             if self._meridiano is not None and self._volteo_meridiano():
                 continue
+
+            # Foco: si las estrellas han engordado, avisa o reenfoca antes de la foto (reenfoque.py)
+            if self._foco is not None and self.capturas > 0:
+                try:
+                    if self._foco():
+                        continue
+                except Exception:
+                    log.exception("Error al vigilar el foco")
 
             toca_dither = (self.dithering and self._dither is not None and self.capturas > 0
                            and self.desde_ultimo_dither >= self.dither_cada)

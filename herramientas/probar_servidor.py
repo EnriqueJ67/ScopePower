@@ -96,6 +96,18 @@ def main():
     if not bien:
         fallos.append("/apilado/deriva")
 
+    print("Reenfoque (reenfoque.py):")
+    rf = (pedir("/estado-apilado").get_json() or {}).get("reenfoque") or {}
+    pedir("/apilado/reenfoque")
+    r = cliente.post("/apilado/reenfoque", json={"modo": "bahtinov"})
+    r2 = cliente.post("/apilado/reenfoque/descartar-aviso")
+    bien = (rf.get("flujo", {}).get("fase") == "" and rf.get("aviso_activado") is True
+            and "vigilante" in rf and r.status_code == 409 and (r.get_json() or {}).get("error")
+            and r2.status_code == 200)
+    print(f"  {'✅' if bien else '❌'} estado en /estado-apilado y sin montura ni apilado no deja reenfocar")
+    if not bien:
+        fallos.append("/apilado/reenfoque")
+
     print("Enfocador (enfocador.py, autoenfoque.py) con el simulador de ScopePower:")
     sin = pedir("/enfocador/estado").get_json() or {}
     r = cliente.post("/guardar-config-datos", json={"driver_enfocador": "SIMULADO"})

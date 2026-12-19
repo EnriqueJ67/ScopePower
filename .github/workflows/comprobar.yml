@@ -210,6 +210,11 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python herramientas/probar_pausa_darks.py
 
+      - name: Prueba del reenfoque en mitad del apilado (anchuras reales del 7-dic, bucle de verdad, montura y enfocador falsos)
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python herramientas/probar_reenfoque.py
+
       - name: Prueba del volteo de meridiano de una alemana (montura falsa, bucle de verdad, alineado de 180°)
         env:
           PYTHONIOENCODING: utf-8

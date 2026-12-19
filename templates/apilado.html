@@ -14,6 +14,7 @@
             <button id="boton-pausa" class="btn btn-warning" onclick="pausarApilado()" style="display: none;">{{ _("⏸ Pausar") }}</button>
             <button id="boton-reanudar" class="btn btn-success" onclick="reanudarApilado()" style="display: none;">{{ _("▶ Reanudar") }}</button>
             <button id="boton-pausa-darks" class="btn btn-ghost" onclick="PausaDarks.ofrecer()" style="display: none;" title="{{ _('Pausa el apilado, hace darks a la temperatura actual del sensor y sigue') }}"><svg><use href="#i-calibracion"/></svg><span class="oculto-movil">{{ _("Darks") }}</span></button>
+            <button id="boton-reenfoque" class="btn btn-ghost" onclick="Reenfoque.ofrecer()" style="display: none;" title="{{ _('Pausa el apilado, reenfoca y sigue con lo que estaba') }}"><svg><use href="#i-lupa"/></svg><span class="oculto-movil">{{ _("Foco") }}</span></button>
             <button id="boton-detener" class="btn btn-secondary" onclick="detenerApilado()" style="display: none;">{{ _("⏹ Detener") }}</button>
             <form method="POST" action="{{ url_for('reiniciar_apilado') }}" onsubmit="return confirmarReinicio()" style="display: inline;">
                 <button class="btn btn-ghost" title="{{ _('Borra las fotos apiladas y empieza de cero') }}"><svg><use href="#i-papelera"/></svg><span class="oculto-movil">{{ _("Reiniciar") }}</span></button>
@@ -105,6 +106,30 @@
                 </div>
             </div>
             <div id="pd-error" class="estado err mt-1" style="font-weight: 600;"></div>
+        </div>
+
+        <!-- Reenfocar sin cortar el apilado, el plan o el mosaico (reenfoque.py) -->
+        <div id="reenfoque" class="card card-acento" hidden>
+            <div class="tile-titulo mb-1">{{ _("Reenfocar") }}</div>
+            <!-- Oferta: la abre el botón Foco o el aviso de que las estrellas han engordado -->
+            <div id="rf-oferta" hidden>
+                <p id="rf-oferta-texto" class="estado mb-1"></p>
+                <div class="acciones-grid dos mt-1">
+                    <button id="rf-auto" class="btn btn-warning" onclick="Reenfoque.iniciar('auto')" hidden>{{ _("Reenfocar con el enfocador") }}</button>
+                    <button id="rf-bahtinov" class="btn btn-warning" onclick="Reenfoque.iniciar('bahtinov')">{{ _("Ir a una estrella y enfocar con la Bahtinov") }}</button>
+                    <button class="btn btn-ghost" onclick="Reenfoque.cerrarOferta()">{{ _("Ahora no") }}</button>
+                </div>
+            </div>
+            <!-- Flujo en marcha -->
+            <div id="rf-flujo" hidden>
+                <p id="rf-mensaje" class="estado" style="font-size: 16px; color: var(--text);"></p>
+                <div id="rf-aviso-enfocar" class="aviso aviso-warn" hidden><svg class="ico"><use href="#i-info"/></svg><span>{{ _("Enfoca en Cámara: el vivo ya está en marcha con «Enfoque: solo verde». Quita la máscara antes de volver.") }} <a href="{{ url_for('foto_prueba') }}">{{ _("Abrir Cámara") }}</a></span></div>
+                <div class="acciones-grid dos mt-1">
+                    <button id="rf-volver" class="btn btn-primary" onclick="Reenfoque.accion('volver')" hidden><svg><use href="#i-play"/></svg>{{ _("Enfocado: volver") }}</button>
+                    <button id="rf-cancelar" class="btn btn-ghost" onclick="Reenfoque.accion('cancelar')"></button>
+                </div>
+            </div>
+            <div id="rf-error" class="estado err mt-1" style="font-weight: 600;"></div>
         </div>
 
         <div class="visor">
@@ -1772,6 +1797,85 @@
         return { ofrecer, cerrarOferta, iniciar, accion, pintar, ponerN: n => { if (n) $("pd-n").value = n; } };
     })();
 
+    // ——— Reenfocar (reenfoque.py): el servidor lleva el flujo; aquí solo se pinta ———
+    const Reenfoque = (() => {
+        let ofertaAbierta = false;
+        let avisoCerrado = "";          // hora del aviso al que se dijo «Ahora no»: no volver a abrirlo solo
+        let ultimoMensaje = "";
+        const $ = id => document.getElementById(id);
+        const tarjeta = $("reenfoque");
+        let ultimo = null;
+
+        function ofrecer() {
+            ofertaAbierta = true; $("rf-error").textContent = "";
+            pintarOferta(ultimo);
+            tarjeta.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+        function cerrarOferta() {
+            ofertaAbierta = false; tarjeta.hidden = true;
+            if (ultimo && ultimo.aviso && ultimo.aviso.hora) {
+                avisoCerrado = ultimo.aviso.hora;
+                fetch("/apilado/reenfoque/descartar-aviso", { method: "POST" }).catch(() => {});
+            }
+        }
+        function pintarOferta(r) {
+            tarjeta.hidden = false; $("rf-oferta").hidden = false; $("rf-flujo").hidden = true;
+            const v = (r && r.vigilante) || {};
+            let texto = (r && r.aviso && r.aviso.texto) ? r.aviso.texto + ". " : "";
+            if (!texto && hayNum(v.actual) && hayNum(v.mejor))
+                texto = _("Estrellas de {ahora} px; la mejor de este objeto, {mejor} px.", { ahora: fmtNum(v.actual, 1), mejor: fmtNum(v.mejor, 1) }) + " ";
+            texto += (r && r.automatico_posible)
+                ? _("Con el enfocador se reenfoca aquí mismo con las estrellas del campo. A mano, la montura va a la estrella brillante más cercana, enfocas con la Bahtinov y vuelve al objeto. El apilado, el plan o el mosaico siguen después.")
+                : _("La montura va a la estrella brillante más cercana, enfocas con la máscara Bahtinov en Cámara y vuelve al objeto, recentrado. El apilado, el plan o el mosaico siguen después con las fotos que ya tenían.");
+            $("rf-oferta-texto").textContent = texto;
+            $("rf-auto").hidden = !(r && r.automatico_posible);
+        }
+        function iniciar(modo) {
+            $("rf-error").textContent = "";
+            fetch("/apilado/reenfoque", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ modo }) })
+                .then(r => r.json()).then(d => {
+                    if (!d.ok) { $("rf-error").textContent = "❌ " + (d.error || _("No se pudo iniciar")); return; }
+                    ofertaAbierta = false; pintar(d.reenfoque, true);
+                }).catch(err => $("rf-error").textContent = "❌ " + err);
+        }
+        function accion(nombre) {
+            $("rf-error").textContent = "";
+            fetch("/apilado/reenfoque/" + nombre, { method: "POST" }).then(r => r.json()).then(d => {
+                if (!d.ok) $("rf-error").textContent = "❌ " + (d.error || _("Error"));
+                if (d.reenfoque) pintar(d.reenfoque, true);
+            }).catch(err => $("rf-error").textContent = "❌ " + err);
+        }
+        // r: estado del servidor (estado-apilado.reenfoque); activoBucle: el apilado está en marcha
+        function pintar(r, activoBucle) {
+            if (!r) return;
+            ultimo = r;
+            const p = r.flujo || {};
+            const enFlujo = !!p.activo;
+            $("boton-reenfoque").style.display = activoBucle && !enFlujo ? "inline-flex" : "none";
+            if (!enFlujo) {
+                $("rf-flujo").hidden = true;
+                // Al terminar, el mensaje final (reenfocado, cancelado...) en la cabecera una vez
+                if (p.mensaje && p.mensaje !== ultimoMensaje && p.reanudado) $("estado-carga").textContent = "▶️ " + p.mensaje;
+                ultimoMensaje = p.mensaje || "";
+                const aviso = r.aviso && r.aviso.texto && r.aviso.hora !== avisoCerrado;
+                if (activoBucle && (ofertaAbierta || aviso)) pintarOferta(r);
+                else tarjeta.hidden = true;
+                return;
+            }
+            ultimoMensaje = p.mensaje || "";
+            tarjeta.hidden = false; $("rf-oferta").hidden = true; $("rf-flujo").hidden = false;
+            // Durante el flujo se sigue con los botones de la tarjeta: Pausar/Reanudar de la cabecera sobran
+            $("boton-pausa").style.display = "none"; $("boton-reanudar").style.display = "none";
+            $("rf-mensaje").textContent = p.mensaje || "";
+            $("rf-aviso-enfocar").hidden = p.fase !== "enfocando";
+            $("rf-volver").hidden = p.fase !== "enfocando";
+            $("rf-cancelar").hidden = p.fase === "volviendo";
+            $("rf-cancelar").textContent = (p.fase === "yendo_estrella" || p.fase === "enfocando")
+                ? _("Cancelar y volver al objeto") : _("Cancelar y seguir apilando");
+        }
+        return { ofrecer, cerrarOferta, iniciar, accion, pintar };
+    })();
+
     let sondeoEstado = null;
     let versionMostrada = null;      // versión del JPG apilado ya cargada
     let versionTomaMostrada = null;  // versión de la miniatura de la última toma
@@ -1822,6 +1926,7 @@
                 mostrarComoDetenido(b);
             }
             PausaDarks.pintar(estado.pausa_darks, !!b.activo, estado.dark_temperatura, estado.captura);
+            Reenfoque.pintar(estado.reenfoque, !!b.activo);
             // La versión sube solo cuando el JPG del apilado ya está escrito
             if (estado.version !== versionMostrada) {
                 versionMostrada = estado.version;
