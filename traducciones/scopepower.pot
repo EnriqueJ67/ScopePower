@@ -469,7 +469,7 @@ msgstr ""
 msgid "Abrir Apilado"
 msgstr ""
 
-#: templates/_guia.html
+#: templates/_guia.html templates/apilado.html
 msgid "Abrir Cámara"
 msgstr ""
 
@@ -968,7 +968,7 @@ msgstr ""
 msgid "Apilado en pausa: el volteo de meridiano ha fallado"
 msgstr ""
 
-#: pausa_darks.py
+#: pausa_darks.py reenfoque.py
 msgid "Apilado en pausa: esperando a que termine la foto en curso"
 msgstr ""
 
@@ -1241,6 +1241,10 @@ msgstr ""
 
 #: autoenfoque.py
 msgid "Autoenfoque: {metodo}"
+msgstr ""
+
+#: reenfoque.py
+msgid "Autoenfoque: {m}"
 msgstr ""
 
 #: templates/editar_dia.html
@@ -1709,7 +1713,17 @@ msgstr ""
 
 #. js
 #: templates/apilado.html
+msgid "Cancelar y seguir apilando"
+msgstr ""
+
+#. js
+#: templates/apilado.html
 msgid "Cancelar y seguir sin darks nuevos"
+msgstr ""
+
+#. js
+#: templates/apilado.html
+msgid "Cancelar y volver al objeto"
 msgstr ""
 
 #: ScopePower.py static/js/asistente.js templates/_asistente.html
@@ -2212,6 +2226,11 @@ msgstr ""
 
 #: templates/imagen.html
 msgid "Con el continuo, el modo en vivo o el timelapse en marcha, corrige la montura si el disco se aparta de donde está ahora. Si lo mueves con el pad o con «Apunta aquí», se queda donde lo dejes. Mientras se graba un vídeo, la corrección espera a que termine."
+msgstr ""
+
+#. js
+#: templates/apilado.html
+msgid "Con el enfocador se reenfoca aquí mismo con las estrellas del campo. A mano, la montura va a la estrella brillante más cercana, enfocas con la Bahtinov y vuelve al objeto. El apilado, el plan o el mosaico siguen después."
 msgstr ""
 
 #. js
@@ -3309,10 +3328,14 @@ msgid "El apilado está en pausa para hacer darks; síguelo desde Apilado"
 msgstr ""
 
 #: ScopePower.py
+msgid "El apilado está en pausa para hacer darks; termínalos antes"
+msgstr ""
+
+#: ScopePower.py
 msgid "El apilado está en pausa para hacer darks; termínalos o cancélalos antes"
 msgstr ""
 
-#: pausa_darks.py
+#: pausa_darks.py reenfoque.py
 msgid "El apilado no está en marcha"
 msgstr ""
 
@@ -3326,6 +3349,14 @@ msgstr ""
 
 #: pausa_darks.py
 msgid "El apilado se ha detenido; no se hacen darks"
+msgstr ""
+
+#: reenfoque.py
+msgid "El apilado se ha detenido; no se reenfoca"
+msgstr ""
+
+#: reenfoque.py
+msgid "El apilado se ha detenido; no se vuelve al objeto"
 msgstr ""
 
 #. js
@@ -3526,6 +3557,10 @@ msgstr ""
 
 #: templates/_guia.html templates/flats.html
 msgid "El flat corrige el viñeteo y las sombras de polvo del sensor. Se hace fotografiando una superficie uniformemente iluminada. La exposición se ajusta sola."
+msgstr ""
+
+#: reenfoque.py
+msgid "El foco se ha ido. Reenfocando con el enfocador"
 msgstr ""
 
 #: templates/editar_foto.html
@@ -4152,6 +4187,10 @@ msgstr ""
 msgid "En pausa para hacer darks"
 msgstr ""
 
+#: reenfoque.py
+msgid "En pausa para reenfocar"
+msgstr ""
+
 #: templates/_asistente.html
 msgid "En una montura altacimutal, entre 10 y 25 s para que las estrellas no se muevan."
 msgstr ""
@@ -4176,6 +4215,14 @@ msgstr ""
 
 #: ScopePower.py
 msgid "En vivo: {nombre}"
+msgstr ""
+
+#: reenfoque.py
+msgid "En {estrella}. Enfoca con la máscara Bahtinov en Cámara ({e}), quítala y pulsa «Enfocado: volver»"
+msgstr ""
+
+#: reenfoque.py
+msgid "En {estrella}. Pon la máscara Bahtinov, enfoca en Cámara con el vivo, quita la máscara y pulsa «Enfocado: volver»"
 msgstr ""
 
 #: static/js/asistente.js
@@ -4225,6 +4272,10 @@ msgstr ""
 msgid "Encuadre: campo de la cámara, girarlo a mano y guardar el cielo real para el campo"
 msgstr ""
 
+#: templates/apilado.html
+msgid "Enfoca en Cámara: el vivo ya está en marcha con «Enfoque: solo verde». Quita la máscara antes de volver."
+msgstr ""
+
 #. js
 #: guia.py
 msgid "Enfoca y pulsa «Hecho, siguiente»"
@@ -4240,6 +4291,10 @@ msgstr ""
 
 #: guia.py
 msgid "Enfocado a las {hora}"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Enfocado: volver"
 msgstr ""
 
 #: templates/imagen.html
@@ -4618,6 +4673,10 @@ msgstr ""
 msgid "Espera a que el plan o el mosaico estén apilando para hacer darks"
 msgstr ""
 
+#: ScopePower.py
+msgid "Espera a que el plan o el mosaico estén apilando para reenfocar"
+msgstr ""
+
 #: editor_fotos.py
 msgid "Espera a que termine el TIFF de 16 bits"
 msgstr ""
@@ -4885,6 +4944,11 @@ msgstr ""
 
 #: templates/luna_3d.html
 msgid "Estrellas de"
+msgstr ""
+
+#. js
+#: templates/apilado.html
+msgid "Estrellas de {ahora} px; la mejor de este objeto, {mejor} px."
 msgstr ""
 
 #. js
@@ -5183,6 +5247,10 @@ msgstr ""
 
 #: static/js/asistente.js
 msgid "Focal: {focal} mm"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Foco"
 msgstr ""
 
 #. js
@@ -6295,6 +6363,10 @@ msgstr ""
 msgid "Ir a la Luna y centrarla"
 msgstr ""
 
+#: templates/apilado.html
+msgid "Ir a una estrella y enfocar con la Bahtinov"
+msgstr ""
+
 #: static/js/guia.js
 msgid "Ir a {estrella} ({alt}° de altura)"
 msgstr ""
@@ -6729,6 +6801,11 @@ msgstr ""
 msgid "La montura todavía no ha ido a {objeto}"
 msgstr ""
 
+#. js
+#: templates/apilado.html
+msgid "La montura va a la estrella brillante más cercana, enfocas con la máscara Bahtinov en Cámara y vuelve al objeto, recentrado. El apilado, el plan o el mosaico siguen después con las fotos que ya tenían."
+msgstr ""
+
 #: templates/_guia.html
 msgid "La montura va al objeto y la app lo centra sola: hace una foto, reconoce las estrellas y corrige hasta dejarlo en el centro."
 msgstr ""
@@ -6898,6 +6975,14 @@ msgstr ""
 
 #: editor_fotos.py
 msgid "Las estrellas de esta foto aún no están separadas"
+msgstr ""
+
+#: ScopePower.py
+msgid "Las estrellas han engordado un {p} % ({antes} → {ahora} px): parece que se ha ido el foco"
+msgstr ""
+
+#: ScopePower.py
+msgid "Las estrellas han engordado: parece que se ha ido el foco. Reenfoca desde Apilado"
 msgstr ""
 
 #: apilado.py
@@ -7358,6 +7443,10 @@ msgstr[1] ""
 msgid "Modo de apilado"
 msgstr ""
 
+#: reenfoque.py
+msgid "Modo de reenfoque desconocido"
+msgstr ""
+
 #: guia.py
 msgid "Modo desconocido: {modo}"
 msgstr ""
@@ -7595,6 +7684,10 @@ msgstr ""
 #. js
 #: templates/imagen.html
 msgid "Moviendo el telescopio (sin plate solving)..."
+msgstr ""
+
+#: reenfoque.py
+msgid "Moviendo el telescopio a {estrella} para enfocar"
 msgstr ""
 
 #: ScopePower.py
@@ -8470,6 +8563,10 @@ msgstr ""
 msgid "No se pudo programar el reinicio: {e}"
 msgstr ""
 
+#: reenfoque.py
+msgid "No se pudo reenfocar ({e}); sigue el apilado"
+msgstr ""
+
 #: static/js/puesta_estacion.js
 msgid "No se pudo repetir la medición"
 msgstr ""
@@ -8977,6 +9074,10 @@ msgstr ""
 msgid "Para estirarlas aparte, sepáralas en la pestaña Estrellas."
 msgstr ""
 
+#: ScopePower.py
+msgid "Para reenfocar solo hacen falta el enfocador motorizado y la cámara por SDK"
+msgstr ""
+
 #: static/js/seguimiento.js templates/seguimiento.html
 msgid "Parado"
 msgstr ""
@@ -9062,6 +9163,10 @@ msgstr ""
 
 #: templates/apilado.html
 msgid "Pausa el apilado, hace darks a la temperatura actual del sensor y sigue"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Pausa el apilado, reenfoca y sigue con lo que estaba"
 msgstr ""
 
 #: ScopePower.py
@@ -9849,6 +9954,30 @@ msgstr ""
 msgid "Reduciendo el ruido"
 msgstr ""
 
+#: reenfoque.py
+msgid "Reenfocado; sigue el apilado"
+msgstr ""
+
+#: reenfoque.py
+msgid "Reenfocando con el enfocador motorizado: encendiendo el modo en vivo"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Reenfocar"
+msgstr ""
+
+#: templates/apilado.html
+msgid "Reenfocar con el enfocador"
+msgstr ""
+
+#: reenfoque.py
+msgid "Reenfoque cancelado"
+msgstr ""
+
+#: reenfoque.py
+msgid "Reenfoque cancelado; sigue el apilado"
+msgstr ""
+
 #. js
 #: templates/apilado.html
 msgid "Referencia"
@@ -10385,6 +10514,14 @@ msgid "Se enfocará con lo que haya ahora en la foto, sea lo que sea."
 msgstr ""
 
 #: ScopePower.py
+msgid "Se está reenfocando: termina o cancela el reenfoque antes"
+msgstr ""
+
+#: ScopePower.py
+msgid "Se está reenfocando: termina o cancela el reenfoque en Apilado"
+msgstr ""
+
+#: ScopePower.py
 msgid "Se están preparando darks: termínalos o cancélalos antes de reanudar"
 msgstr ""
 
@@ -10627,6 +10764,10 @@ msgstr ""
 
 #: ScopePower.py
 msgid "Signos no válidos"
+msgstr ""
+
+#: reenfoque.py
+msgid "Sigue el apilado"
 msgstr ""
 
 #: templates/imagen.html
@@ -11186,6 +11327,10 @@ msgstr ""
 msgid "Telescopio en movimiento hacia {objeto}..."
 msgstr ""
 
+#: reenfoque.py
+msgid "Telescopio en {estrella}. Pon la máscara y enfoca"
+msgstr ""
+
 #: ScopePower.py
 msgid "Telescopio en {nombre}: esperando {s} s a que se asiente la montura antes de centrar"
 msgstr ""
@@ -11531,6 +11676,10 @@ msgstr ""
 
 #: pausa_darks.py
 msgid "Todavía no toca tapar el telescopio"
+msgstr ""
+
+#: reenfoque.py
+msgid "Todavía no toca volver: la montura aún no está en la estrella"
 msgstr ""
 
 #: templates/visor_video.html
@@ -12079,6 +12228,14 @@ msgstr ""
 msgid "Volver al giro que midió el último plate solving"
 msgstr ""
 
+#: reenfoque.py
+msgid "Volviendo al objeto"
+msgstr ""
+
+#: reenfoque.py
+msgid "Volviendo al objeto y recentrando"
+msgstr ""
+
 #: templates/base.html templates/configuracion.html
 msgid "Voz"
 msgstr ""
@@ -12355,6 +12512,10 @@ msgstr ""
 msgid "Ya se está montando un vídeo"
 msgstr ""
 
+#: reenfoque.py
+msgid "Ya se está reenfocando"
+msgstr ""
+
 #: editor_fotos.py
 msgid "Ya se está resolviendo la foto; espera a que termine"
 msgstr ""
@@ -12389,6 +12550,10 @@ msgstr ""
 
 #: actualizar.py
 msgid "Ya tienes la última versión"
+msgstr ""
+
+#: reenfoque.py
+msgid "Yendo a {estrella} para enfocar ({sep}° de aquí)"
 msgstr ""
 
 #: templates/luna_3d.html
@@ -12526,6 +12691,11 @@ msgstr ""
 
 #: camara_toupcam.py
 msgid "arrancar la cámara"
+msgstr ""
+
+#. js
+#: ScopePower.py
+msgid "autoenfoque"
 msgstr ""
 
 #. js
@@ -12999,6 +13169,10 @@ msgstr ""
 msgid "el apilado no lleva WCS"
 msgstr ""
 
+#: reenfoque.py
+msgid "el autoenfoque ha fallado: {e}"
+msgstr ""
+
 #: ScopePower.py
 msgid "el binning 2 conserva el color"
 msgstr ""
@@ -13017,6 +13191,10 @@ msgstr ""
 
 #: static/js/plan.js
 msgid "el de ahora"
+msgstr ""
+
+#: ScopePower.py
+msgid "el destino está por debajo de la altura mínima"
 msgstr ""
 
 #: enfoque.py
@@ -13058,6 +13236,14 @@ msgstr ""
 
 #: vivo_dia.py
 msgid "el modo en vivo"
+msgstr ""
+
+#: ScopePower.py
+msgid "el modo en vivo necesita la cámara por SDK"
+msgstr ""
+
+#: ScopePower.py
+msgid "el modo en vivo no ha arrancado"
 msgstr ""
 
 #: autoenfoque.py
@@ -14045,6 +14231,10 @@ msgstr ""
 msgid "no hay fotograma todavía"
 msgstr ""
 
+#: reenfoque.py
+msgid "no hay ninguna estrella brillante lo bastante alta para enfocar"
+msgstr ""
+
 #. js
 #: camara_toupcam.py
 msgid "no lo admite esta cámara"
@@ -14088,6 +14278,10 @@ msgstr ""
 #. js
 #: templates/configuracion.html
 msgid "no se pudo consultar"
+msgstr ""
+
+#: reenfoque.py
+msgid "no se pudo volver al objeto: {e}"
 msgstr ""
 
 #: ScopePower.py
@@ -14414,7 +14608,7 @@ msgstr ""
 msgid "rastro quitado de la foto"
 msgstr ""
 
-#: ScopePower.py
+#: ScopePower.py reenfoque.py
 msgid "recentrado: {r}"
 msgstr ""
 
@@ -14864,6 +15058,10 @@ msgstr ""
 
 #: ScopePower.py
 msgid "volteo de meridiano en {n} min: no se empieza una foto que acabaría después"
+msgstr ""
+
+#: reenfoque.py
+msgid "vuelta del reenfoque"
 msgstr ""
 
 #: autoenfoque.py

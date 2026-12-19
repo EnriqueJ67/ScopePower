@@ -70,6 +70,9 @@ Más capturas en [docs/capturas](docs/capturas).
   los colores de la estrella y enfoque del Sol y la Luna por la anchura del limbo, con avisos por voz.
   Con un enfocador motorizado ASCOM, **autoenfoque** por curva en V (varias estrellas del campo, Sol y Luna) o con la
   Bahtinov, y calibración del paso y la holgura del enfocador.
+  Durante el apilado avisa si las estrellas engordan (el foco se ha ido con el frío): con enfocador reenfoca solo
+  en el sitio, y sin él la montura va a la estrella brillante más cercana, enfocas con la Bahtinov y vuelve al
+  objeto, recentrado, para seguir con el apilado, el plan o el mosaico.
 - **Estrellas aparte** (opcional, con StarNet2): objeto y estrellas se procesan por separado en el editor.
 - **Puesta en estación** para monturas ecuatoriales, de tres puntos (probada en campo: de 11° a menos de 1′ en 10 minutos).
 - **Galería pública**: las fotos que marques se publican, reducidas, en scopepower.es sin instalar nada
