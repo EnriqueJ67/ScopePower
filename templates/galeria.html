@@ -24,11 +24,28 @@
             <button type="button" data-orden="objeto" onclick="ordenarGaleria('objeto')" title="{{ _('Por objeto y, dentro de cada uno, de la mejor nota a la peor') }}">{{ _("Objeto") }}</button>
             {% if notas %}<button type="button" data-orden="nota" onclick="ordenarGaleria('nota')" title="{{ _('De la mejor nota a la peor') }}">{{ _("Nota") }}</button>{% endif %}
         </div>
+        <!-- Apilado hecho con otro programa (Siril, DeepSkyStacker...): importar_fits.py lo deja editable como los propios -->
+        <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('importar-fichero').click()" title="{{ _('Trae a la galería un apilado FITS hecho con otro programa (Siril, DeepSkyStacker, PixInsight...) para procesarlo en el editor') }}">{{ _("Importar FITS") }}</button>
+        <input type="file" id="importar-fichero" accept=".fits,.fit,.fts" hidden onchange="elegirImportar(this)">
         {% if n_sin_nota %}
         <!-- Apilados guardados antes de que hubiera nota: se puntúan en segundo plano (nota_apilado.py) -->
         <button type="button" class="btn btn-secondary btn-sm" id="puntuar" onclick="puntuarFotos()" title="{{ _('Calcula la nota de los apilados que aún no la tienen. Lee cada FITS: tarda unos segundos por foto') }}">{{ ngettext("Puntuar {n} foto", "Puntuar {n} fotos", n_sin_nota) }}</button>
         {% endif %}
     </div>
+</div>
+
+<!-- Importar un apilado FITS de otro programa: nombre del objeto y progreso (importar_fits.py) -->
+<div class="card" id="importar-panel" hidden>
+    <h2 class="card-title">{{ _("Importar FITS") }}</h2>
+    <p class="card-sub" id="importar-fichero-texto"></p>
+    <div class="card-header">
+        <input type="text" id="importar-objeto" class="form-control" maxlength="60" placeholder="{{ _('Nombre del objeto') }}" aria-label="{{ _('Nombre del objeto') }}">
+        <div>
+            <button type="button" class="btn btn-primary btn-sm" id="importar-ir" onclick="importarFits()">{{ _("Importar") }}</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="importar-cancelar" onclick="cerrarImportar()">{{ _("Cancelar") }}</button>
+        </div>
+    </div>
+    <p class="card-sub" id="importar-estado"></p>
 </div>
 
 {% if filtros|length > 1 or (n_videos and imagenes) or publicadas %}
@@ -666,6 +683,64 @@
         }
     }
     marcarPuestos();
+
+    // Importar un apilado FITS de otro programa: se elige el fichero, se pone el nombre del objeto
+    // (el del fichero de partida) y se sube tal cual; el servidor lo convierte y lo revela en segundo plano
+    let ficheroImportar = null;
+    function elegirImportar(entrada) {
+        ficheroImportar = entrada.files && entrada.files[0];
+        entrada.value = "";
+        if (!ficheroImportar) return;
+        document.getElementById("importar-fichero-texto").textContent = _("{nombre} ({mb} MB)",
+            { nombre: ficheroImportar.name, mb: Math.round(ficheroImportar.size / 1048576) });
+        document.getElementById("importar-objeto").value = ficheroImportar.name.replace(/\.(fits?|fts)$/i, "").replace(/[_-]+/g, " ").trim();
+        document.getElementById("importar-estado").textContent = _("Se revela con el procesado de la configuración; después se puede retocar en el editor.");
+        document.getElementById("importar-ir").disabled = false;
+        document.getElementById("importar-panel").hidden = false;
+        document.getElementById("importar-objeto").focus();
+    }
+    function cerrarImportar() {
+        document.getElementById("importar-panel").hidden = true;
+        ficheroImportar = null;
+    }
+    async function importarFits() {
+        if (!ficheroImportar) return;
+        const estado = document.getElementById("importar-estado");
+        const boton = document.getElementById("importar-ir");
+        boton.disabled = true;
+        document.getElementById("importar-cancelar").disabled = true;
+        try {
+            const url = "/galeria/importar?nombre=" + encodeURIComponent(ficheroImportar.name)
+                + "&objeto=" + encodeURIComponent(document.getElementById("importar-objeto").value);
+            // Con XMLHttpRequest para ver lo que va subiendo: un apilado de una réflex son cientos de MB
+            const r = await new Promise((resolver, fallar) => {
+                const xhr = new XMLHttpRequest();
+                xhr.open("POST", url);
+                xhr.setRequestHeader("Content-Type", "application/octet-stream");
+                xhr.upload.onprogress = ev => {
+                    if (ev.lengthComputable) estado.textContent = _("Subiendo ({p} %)...", { p: Math.round(100 * ev.loaded / ev.total) });
+                };
+                xhr.onload = () => { try { resolver(JSON.parse(xhr.responseText)); } catch (e) { fallar(new Error(_("Respuesta no válida del servidor"))); } };
+                xhr.onerror = () => fallar(new Error(_("Se ha cortado la subida")));
+                xhr.send(ficheroImportar);
+            });
+            if (!r.ok) throw new Error(r.mensaje || _("no se pudo"));
+            for (;;) {
+                await new Promise(res => setTimeout(res, 1500));
+                const e = await (await fetch("/galeria/importar/estado")).json();
+                estado.textContent = e.mensaje;
+                if (!e.en_curso) {
+                    if (!e.ok) throw new Error(e.mensaje);
+                    location.href = "/galeria/editar/" + encodeURIComponent(e.archivo);
+                    return;
+                }
+            }
+        } catch (e) {
+            estado.textContent = e.message;
+            boton.disabled = false;
+            document.getElementById("importar-cancelar").disabled = false;
+        }
+    }
 
     async function puntuarFotos() {
         const boton = document.getElementById("puntuar");

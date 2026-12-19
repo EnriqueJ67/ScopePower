@@ -1779,7 +1779,7 @@ msgstr "Cancelled: stacking goes on with the darks it had"
 #: templates/_puesta_estacion.html templates/alineacion.html
 #: templates/apagar.html templates/apilado.html templates/calibracion.html
 #: templates/dark.html templates/editar_dia.html templates/flats.html
-#: templates/imagen.html templates/visor_video.html
+#: templates/galeria.html templates/imagen.html templates/visor_video.html
 msgid "Cancelar"
 msgstr "Cancel"
 
@@ -3367,6 +3367,14 @@ msgstr "The FITS file is neither 2D CFA nor RGB 3×H×W."
 msgid "El FITS no es un apilado RGB de ScopePower"
 msgstr "The FITS file is not a ScopePower RGB stack"
 
+#: importar_fits.py
+msgid "El FITS no es una imagen en color ni en blanco y negro ({forma})"
+msgstr "The FITS file is neither a colour nor a black and white image ({forma})"
+
+#: importar_fits.py
+msgid "El FITS no tiene ninguna imagen"
+msgstr "The FITS file has no image"
+
 #: static/js/ubicacion_movil.js
 msgid "El GPS no encuentra señal: sal al aire libre y comprueba que la ubicación de Android está activada."
 msgstr "The GPS can't find a signal: go outdoors and check that Android location is turned on."
@@ -3682,6 +3690,10 @@ msgstr "The computer restarts in {s} s"
 #: telescopius.py
 msgid "El fichero está vacío"
 msgstr "The file is empty"
+
+#: ScopePower.py
+msgid "El fichero ha llegado vacío"
+msgstr "The file arrived empty"
 
 #: guia.py
 msgid "El filtro solar no está confirmado: vuelve al primer paso"
@@ -4153,6 +4165,10 @@ msgstr "Choose a driver from the list"
 #: static/js/asistente.js
 msgid "Elige un driver de la lista."
 msgstr "Choose a driver from the list."
+
+#: ScopePower.py
+msgid "Elige un fichero FITS (.fits, .fit o .fts)"
+msgstr "Choose a FITS file (.fits, .fit or .fts)"
 
 #: static/js/guia.js
 msgid "Elige un objeto para seguir."
@@ -4742,6 +4758,10 @@ msgstr "This is a composite, not a photograph: the shadowed side comes from anot
 #: templates/constelacion.html
 msgid "Es una de las cuatro estrellas reales mesopotámicas, junto a Aldebarán, Antares y Fomalhaut. El nombre más común de la estrella, Regulus, procede del latín y significa pequeño rey."
 msgstr "It is one of the four Mesopotamian royal stars, along with Aldebaran, Antares and Fomalhaut. Its most common name, Regulus, comes from Latin and means little king."
+
+#: importar_fits.py
+msgid "Es una foto sin revelar (CFA), no un apilado: apílala antes en Siril o DeepSkyStacker"
+msgstr "This is an undebayered photo (CFA), not a stack: stack it first in Siril or DeepSkyStacker"
 
 #: templates/timelapse.html
 #, python-brace-format
@@ -5622,6 +5642,11 @@ msgstr "Shot saved in trails"
 msgid "Foto guardada en {s} s"
 msgstr "Photo saved in {s} s"
 
+#: importar_fits.py
+#, python-brace-format
+msgid "Foto importada: {nombre}"
+msgstr "Photo imported: {nombre}"
+
 #. js
 #: guia.py
 msgid "Foto o vídeo"
@@ -6424,9 +6449,17 @@ msgstr "Image saved to the gallery"
 msgid "Imagen no encontrada"
 msgstr "Image not found"
 
-#: templates/apilado.html
+#: importar_fits.py
+msgid "Importada"
+msgstr "Imported"
+
+#: templates/apilado.html templates/galeria.html
 msgid "Importar"
 msgstr "Import"
+
+#: templates/galeria.html
+msgid "Importar FITS"
+msgstr "Import FITS"
 
 #: templates/home.html
 msgid "Imágenes guardadas"
@@ -7294,6 +7327,10 @@ msgstr "Letters without accents, numbers, period or hyphen. It is saved in lower
 #: templates/apilado.html templates/planetario.html
 msgid "Leyenda"
 msgstr "Legend"
+
+#: importar_fits.py
+msgid "Leyendo el FITS..."
+msgstr "Reading the FITS file..."
 
 #. js
 #: templates/apilado.html
@@ -8220,6 +8257,11 @@ msgstr "I cannot find “{nombre}”"
 msgid "No encuentro «{nombre}» en los catálogos"
 msgstr "I can't find “{nombre}” in the catalogs"
 
+#: importar_fits.py
+#, python-brace-format
+msgid "No es un FITS válido: {e}"
+msgstr "Not a valid FITS file: {e}"
+
 #: static/js/ayuda_voz.js
 msgid "No es un fallo de ScopePower: Chrome solo permite el micrófono en direcciones https, y esta va por http. Se arregla en un minuto diciéndole a Chrome que trate esta dirección como segura:"
 msgstr "It's not a ScopePower fault: Chrome only allows the microphone on https addresses, and this one is http. It's fixed in a minute by telling Chrome to treat this address as secure:"
@@ -8402,6 +8444,11 @@ msgstr "No trails of this type."
 msgid "No hay sitio en el disco: hacen falta unos {necesario} GB y quedan {libre} GB"
 msgstr "Not enough disk space: about {necesario} GB is needed and {libre} GB is left"
 
+#: importar_fits.py
+#, python-brace-format
+msgid "No hay sitio en el disco: hacen falta {gb} GB libres"
+msgstr "Not enough disk space: {gb} GB free needed"
+
 #: ScopePower.py mosaico.py
 msgid "No hay teselas apiladas"
 msgstr "There are no stacked tiles"
@@ -8452,6 +8499,11 @@ msgstr "Can't find qhyccd.dll: install the QHY driver or N.I.N.A., or set the pa
 #: camara_toupcam.py
 msgid "No se encuentra toupcam.dll ni ninguna DLL de su familia: instala el driver de la marca o N.I.N.A., o indica la ruta en config.ini, [CamaraSDK] dll_touptek"
 msgstr "Can't find toupcam.dll or any DLL from its family: install the brand's driver or N.I.N.A., or set the path in config.ini, [CamaraSDK] dll_touptek"
+
+#: importar_fits.py
+#, python-brace-format
+msgid "No se encuentra un nombre libre en la galería"
+msgstr "No free name found in the gallery"
 
 #: ScopePower.py
 #, python-brace-format
@@ -8784,6 +8836,11 @@ msgstr "Couldn't save: {e}"
 msgid "No se pudo hablar con el PC: {e}"
 msgstr "Couldn't talk to the PC: {e}"
 
+#: importar_fits.py
+#, python-brace-format
+msgid "No se pudo importar: {e}"
+msgstr "Could not import: {e}"
+
 #. js
 #: static/js/guia.js templates/alineacion.html templates/apilado.html
 #: templates/dark.html templates/flats.html
@@ -9047,7 +9104,7 @@ msgstr "Invalid image name"
 msgid "Nombre de la constelación"
 msgstr "Constellation name"
 
-#: templates/apilado.html templates/editar_foto.html
+#: templates/apilado.html templates/editar_foto.html templates/galeria.html
 msgid "Nombre del objeto"
 msgstr "Object name"
 
@@ -10569,6 +10626,11 @@ msgstr "Response of unexpected length: {respuesta}"
 msgid "Respuesta inesperada del servidor."
 msgstr "Unexpected server response."
 
+#. js
+#: templates/galeria.html
+msgid "Respuesta no válida del servidor"
+msgstr "Invalid response from the server"
+
 #: ScopePower.py
 msgid "Restando el dark y el flat"
 msgstr "Subtracting the dark and flat"
@@ -10649,12 +10711,12 @@ msgstr "Developed like the stack in {s} s"
 msgid "Revelado"
 msgstr "Development"
 
-#: editor_dia.py
+#: editor_dia.py importar_fits.py
 #, python-brace-format
 msgid "Revelando a resolución completa ({p} %)..."
 msgstr "Developing at full resolution ({p} %)..."
 
-#: editor_dia.py
+#: editor_dia.py importar_fits.py
 msgid "Revelando a resolución completa..."
 msgstr "Developing at full resolution..."
 
@@ -10913,6 +10975,11 @@ msgstr "It is saved at full resolution as another daytime photo, signed and with
 msgid "Se ha abierto el selector de ASCOM en la pantalla del PC: elige el driver, pulsa <b>Properties</b> para configurarlo y cierra con <b>OK</b>."
 msgstr "The ASCOM chooser has opened on the PC screen: choose the driver, press <b>Properties</b> to set it up and close with <b>OK</b>."
 
+#. js
+#: templates/galeria.html
+msgid "Se ha cortado la subida"
+msgstr "The upload was interrupted"
+
 #: actualizar.py
 #, python-brace-format
 msgid "Se ha recuperado la versión {version}"
@@ -10965,6 +11032,11 @@ msgstr "Stuck at {error}' after {vuelta} passes (tolerance {tol}')"
 #: templates/luna_3d.html
 msgid "Se rellena con"
 msgstr "Filled in with"
+
+#. js
+#: templates/galeria.html
+msgid "Se revela con el procesado de la configuración; después se puede retocar en el editor."
+msgstr "It is developed with the processing from the settings; you can then fine-tune it in the editor."
 
 #. js
 #: templates/constelacion.html
@@ -11617,6 +11689,12 @@ msgstr "Raise the mount"
 msgid "Sube lo más débil de la nebulosa o la galaxia, la parte exterior que el estirado deja pegada al fondo, sin tocar las estrellas ni el cielo. 0 = nada; a la derecha, más. Lo brillante casi no cambia. Solo con las estrellas aparte."
 msgstr "Brings up the faintest parts of the nebula or galaxy, the outer regions that the stretch leaves buried in the background, without touching the stars or the sky. 0 = off; further right, more. Bright areas barely change. Only with the stars separated."
 
+#. js
+#: templates/galeria.html
+#, python-brace-format
+msgid "Subiendo ({p} %)..."
+msgstr "Uploading ({p} %)..."
+
 #: templates/control.html
 msgid "Sur"
 msgstr "South"
@@ -11643,6 +11721,10 @@ msgstr "16-bit TIFF ready ({ancho}×{alto}, {mb} MB)"
 #: templates/apilado.html
 msgid "Tamaño"
 msgstr "Size"
+
+#: importar_fits.py
+msgid "Tamaño de imagen no admitido: {ancho} × {alto} px"
+msgstr "Image size not supported: {ancho} × {alto} px"
 
 #: templates/editar_foto.html
 msgid "Tamaño de las estrellas"
@@ -12137,6 +12219,10 @@ msgstr "Dark frames"
 #: editor_fotos.py
 msgid "Toque no válido"
 msgstr "Invalid tap"
+
+#: templates/galeria.html
+msgid "Trae a la galería un apilado FITS hecho con otro programa (Siril, DeepSkyStacker, PixInsight...) para procesarlo en el editor"
+msgstr "Bring into the gallery a FITS stack made with another program (Siril, DeepSkyStacker, PixInsight...) to process it in the editor"
 
 #: static/js/plan.js
 msgid "Traer al plan"
@@ -12952,6 +13038,10 @@ msgstr "A shot is already being saved; wait for it to finish."
 #: ScopePower.py
 msgid "Ya se está guardando una foto; espera un momento."
 msgstr "A shot is already being saved; wait a moment."
+
+#: ScopePower.py importar_fits.py
+msgid "Ya se está importando otra foto"
+msgstr "Another photo is already being imported"
 
 #: foto_dia.py
 msgid "Ya se está montando un vídeo"
@@ -15914,6 +16004,12 @@ msgstr[1] "{motivo}. Tonight: {n} objects done; {p} left for another night"
 #, python-brace-format
 msgid "{nombre} (tono {t}°)"
 msgstr "{nombre} (hue {t}°)"
+
+#. js
+#: templates/galeria.html
+#, python-brace-format
+msgid "{nombre} ({mb} MB)"
+msgstr "{nombre} ({mb} MB)"
 
 #: static/js/plan.js
 #, python-brace-format

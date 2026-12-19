@@ -92,6 +92,7 @@ import esta_noche
 import cuerpos_menores
 import catalogo_offline
 import editor_fotos
+import importar_fits
 import editor_dia
 import luna_3d
 import galeria_anotada
@@ -1113,6 +1114,7 @@ def home():
 
 
 import threading
+import tempfile
 import ctypes
 
 @app.route('/salir')
@@ -7029,6 +7031,54 @@ def galeria():
                            n_rastros=len(lista_rastros), n_meteoros=n_meteoros, videos=videos, timelapses=timelapses, n_videos=len(videos) + len(timelapses), de_video=de_video,
                            notas=notas, n_sin_nota=n_sin_nota, partes_nombre=_partes_galeria,
                            publicadas=publicadas, publicar=estado_publicar)
+
+
+@app.route("/galeria/importar", methods=["POST"])
+def galeria_importar():
+    """
+    Importa a la galería un apilado FITS hecho con otro programa (Siril, DeepSkyStacker,
+    PixInsight...): importar_fits.py lo pasa al formato de los apilados propios y lo revela
+    en segundo plano. El fichero llega como cuerpo de la petición, sin formulario (pueden
+    ser cientos de MB): se copia al disco a trozos. ?nombre=<fichero>&objeto=<nombre opcional>.
+    """
+    if 'usuario' not in session:
+        return jsonify({"ok": False, "mensaje": _("Hace falta iniciar sesión")}), 401
+    nombre = os.path.basename(str(request.args.get("nombre", "") or ""))
+    if not nombre.lower().endswith(importar_fits.EXTENSIONES):
+        return jsonify({"ok": False, "mensaje": _("Elige un fichero FITS (.fits, .fit o .fts)")}), 400
+    if importar_fits.ocupado():
+        return jsonify({"ok": False, "mensaje": _("Ya se está importando otra foto")}), 409
+    try:
+        importar_fits.comprobar_espacio(request.content_length or 0)
+    except importar_fits.ErrorImportar as e:
+        return jsonify({"ok": False, "mensaje": str(e)}), 507
+    carpeta = os.path.join(editor_fotos.CARPETA_FOTOS, "importando")
+    os.makedirs(carpeta, exist_ok=True)
+    fd, ruta = tempfile.mkstemp(suffix=".fits", dir=carpeta)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            while True:
+                trozo = request.stream.read(1 << 20)
+                if not trozo:
+                    break
+                f.write(trozo)
+        if os.path.getsize(ruta) == 0:
+            raise importar_fits.ErrorImportar(_("El fichero ha llegado vacío"))
+        estado = importar_fits.importar_en_hilo(ruta, nombre, request.args.get("objeto", ""))
+    except Exception as e:
+        try:
+            os.remove(ruta)
+        except OSError:
+            pass
+        if not isinstance(e, importar_fits.ErrorImportar):
+            log.exception("Error recibiendo el FITS a importar")
+        return jsonify({"ok": False, "mensaje": str(e)}), 400
+    return jsonify(dict(estado, ok=True))
+
+
+@app.route("/galeria/importar/estado")
+def galeria_importar_estado():
+    return jsonify(dict(importar_fits.ESTADO))
 
 
 @app.route("/galeria/puntuar", methods=["POST"])
