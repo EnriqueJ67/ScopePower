@@ -66,7 +66,7 @@ import procesado
 import cometa
 import cosmetica
 import estrellas_aparte
-from idioma import _
+from idioma import _, fmt_num
 
 SUFIJO_NUCLEO = "_nucleo"
 COMPOSICIONES = ("estrellas", "cometa", "compuesta")
@@ -86,6 +86,7 @@ ANCHO_PREVIEW = 1200
 ANCHO_PREVIEW_GRANDE = 2400
 CALIDAD_PREVIEW = 85
 CALIDAD_GUARDADO = 92
+TIFF_COMPRESION = 8         # Deflate (ZIP de Adobe): sin pérdida, la leen Photoshop, GIMP, Siril y PixInsight
 
 # Claves de procesado que acepta el editor (las del panel del apilado + estirado + scnr)
 CLAVES_FLOAT = ("fondo_objetivo", "compresion", "ruido", "nitidez", "contraste", "saturacion", "saturacion_estrellas", "scnr", "brillo", "temperatura",
@@ -107,6 +108,10 @@ EDICION = {"en_curso": False, "mensaje": "", "ok": None, "archivo": "", "nombre_
 # para mirarla al 100 % con el zoom. El JPG se queda en memoria (solo el último).
 COMPLETA = {"en_curso": False, "mensaje": "", "ok": None, "archivo": "", "id": 0}
 _jpg_completa = {"id": 0, "jpg": b""}
+# «TIFF de 16 bits» del editor: la misma foto entera, sin firma y sin pasar por 8 bits,
+# para retocarla fuera (Photoshop, GIMP...) sin partir de un JPG. Se queda en memoria (solo el último).
+TIFF = {"en_curso": False, "mensaje": "", "ok": None, "archivo": "", "id": 0}
+_tiff = {"id": 0, "datos": b"", "nombre": ""}
 _lock_preview = threading.Lock()
 _lock_cubo = threading.Lock()
 _cache_cubo = {"ruta": None, "mtime": None, "cubo": None, "n": 0, "exposicion": 0.0, "zona": None, "balance": None,
@@ -582,7 +587,7 @@ def _meta_firma(ruta_jpg, ruta_fits, objeto, n, exposicion):
     return meta
 
 
-def procesar_foto(nombre, opciones, completa=False, progreso=None, solo_base=False):
+def procesar_foto(nombre, opciones, completa=False, progreso=None, solo_base=False, flotante=False):
     """
     Reprocesa el FITS de la foto con `opciones` (ver ajustes_desde) y devuelve
     (imagen BGR uint8, meta de la firma). completa=False: media resolución (o
@@ -594,6 +599,8 @@ def procesar_foto(nombre, opciones, completa=False, progreso=None, solo_base=Fal
     aparte, y None si no; con ella, `pequenas` es el peso del realce del objeto
     (el mapa de dónde hay objeto de procesado.procesar_capas). Con estrellas aparte pedidas y la foto sin separar
     todavía, ErrorEditor (la web lanza antes la separación).
+    flotante: devuelve (imagen RGB float32 [0, 1] sin cuantizar, meta), sin firma,
+    para el TIFF de 16 bits (la firma se pinta en 8 bits y estorbaría al retocar).
     """
     base, ruta_jpg, ruta_fits, __ = rutas(nombre)
     if not os.path.isfile(ruta_fits):
@@ -644,7 +651,8 @@ def procesar_foto(nombre, opciones, completa=False, progreso=None, solo_base=Fal
             # Con capas las máscaras de estrellas no hacen falta (cada capa lleva lo suyo): en su
             # sitio va el peso del realce del objeto, que el navegador necesita para hacerlo él
             return base, mascara, peso, meta, capa
-        rgb8 = procesado.procesar_capas(objeto_cubo, capa_U, n, aj, escala=escala, progreso=progreso, balance=balance)
+        rgb8 = procesado.procesar_capas(objeto_cubo, capa_U, n, aj, escala=escala, progreso=progreso, balance=balance,
+                                        flotante=flotante)
     else:
         recorte, __ = procesado.girar_campo(cubo, fraccion, aj.get("giro", 0.0), zona, **encuadre)
         if solo_base:
@@ -652,7 +660,10 @@ def procesar_foto(nombre, opciones, completa=False, progreso=None, solo_base=Fal
                                                            balance=balance, solo_base=True)
             meta["ajustes"] = _ajustes_para_json(aj)
             return base, estrellas, pequenas, meta, None
-        rgb8 = procesado.procesar(recorte, n, aj, escala=escala, progreso=progreso, balance=balance)
+        rgb8 = procesado.procesar(recorte, n, aj, escala=escala, progreso=progreso, balance=balance, flotante=flotante)
+    if flotante:
+        meta["ajustes"] = _ajustes_para_json(aj)
+        return rgb8, meta
     imagen = cv2.cvtColor(rgb8, cv2.COLOR_RGB2BGR)
     if aj["firma"]:
         imagen = firma.firmar(imagen, meta)
@@ -1181,10 +1192,7 @@ def guardar(nombre, opciones):
     Lanza el guardado en un hilo: procesado a resolución completa, firma, JPG y
     JSON (con los ajustes usados) y renombrado si cambia el objeto. Estado en EDICION.
     """
-    if EDICION["en_curso"]:
-        raise ErrorEditor(_("Ya hay un guardado en curso"))
-    if COMPLETA["en_curso"]:
-        raise ErrorEditor(_("Espera a que termine la foto a resolución completa"))
+    _ocupado()
     base, ruta_jpg, ruta_fits, ruta_json = rutas(nombre)
     if not os.path.isfile(ruta_fits):
         raise ErrorEditor(_("Esta foto no tiene FITS guardado; no se puede reprocesar"))
@@ -1222,10 +1230,7 @@ def resolucion_completa(nombre, opciones):
     (jpg_completa) para que el editor lo enseñe y se mire al 100 % con el zoom. Estado en
     COMPLETA; su "id" cambia con cada una, para que la web no enseñe una vieja.
     """
-    if COMPLETA["en_curso"]:
-        raise ErrorEditor(_("Ya se está procesando la foto a resolución completa"))
-    if EDICION["en_curso"]:
-        raise ErrorEditor(_("Ya hay un guardado en curso"))
+    _ocupado()
     __, __, ruta_fits, __ = rutas(nombre)
     if not os.path.isfile(ruta_fits):
         raise ErrorEditor(_("Esta foto no tiene FITS guardado; no se puede reprocesar"))
@@ -1252,6 +1257,70 @@ def resolucion_completa(nombre, opciones):
 
     threading.Thread(target=_trabajo, name="editor-completa", daemon=True).start()
     return dict(COMPLETA)
+
+
+def _ocupado():
+    """ErrorEditor si ya hay un procesado a resolución completa en marcha (guardar, completa o TIFF)."""
+    if EDICION["en_curso"]:
+        raise ErrorEditor(_("Ya hay un guardado en curso"))
+    if COMPLETA["en_curso"]:
+        raise ErrorEditor(_("Espera a que termine la foto a resolución completa"))
+    if TIFF["en_curso"]:
+        raise ErrorEditor(_("Espera a que termine el TIFF de 16 bits"))
+
+
+def codificar_tiff16(rgbf):
+    """RGB float [0, 1] -> bytes de un TIFF RGB de 16 bits por canal con compresión sin pérdida."""
+    imagen = cv2.cvtColor(procesado.a_16bits(rgbf), cv2.COLOR_RGB2BGR)
+    # Con el predictor horizontal (cada píxel menos el anterior) el Deflate comprime mucho más el cielo
+    ok, datos = cv2.imencode(".tif", imagen, [cv2.IMWRITE_TIFF_COMPRESSION, TIFF_COMPRESION, cv2.IMWRITE_TIFF_PREDICTOR, 2])
+    if not ok:
+        raise ErrorEditor(_("No se pudo codificar la imagen"))
+    return datos.tobytes()
+
+
+def exportar_tiff(nombre, opciones):
+    """
+    Lanza en un hilo el procesado de la foto entera a resolución completa con `opciones`,
+    como al guardar pero en coma flotante hasta el final y sin firma, y la deja en memoria
+    como TIFF de 16 bits (tiff_exportado) para que el navegador la descargue. No toca la
+    galería. Estado en TIFF; su "id" cambia con cada uno.
+    """
+    _ocupado()
+    __, __, ruta_fits, __ = rutas(nombre)
+    if not os.path.isfile(ruta_fits):
+        raise ErrorEditor(_("Esta foto no tiene FITS guardado; no se puede reprocesar"))
+    TIFF.update({"en_curso": True, "ok": None, "archivo": nombre, "id": TIFF["id"] + 1,
+                 "mensaje": _("Procesando a resolución completa...")})
+    ident = TIFF["id"]
+
+    def _trabajo():
+        try:
+            def progreso(subfase, fraccion):
+                TIFF["mensaje"] = _("Procesando a resolución completa ({p} %)...", p=int(fraccion * 100))
+            rgbf, meta = procesar_foto(nombre, opciones, completa=True, progreso=progreso, flotante=True)
+            TIFF["mensaje"] = _("Preparando el TIFF de 16 bits...")
+            datos = codificar_tiff16(rgbf)
+            alto, ancho = rgbf.shape[:2]
+            nombre_tiff = os.path.splitext(nombre)[0] + ".tif"
+            _tiff.update(id=ident, datos=datos, nombre=nombre_tiff)
+            TIFF.update({"ok": True, "nombre": nombre_tiff,
+                         "mensaje": _("TIFF de 16 bits listo ({ancho}×{alto}, {mb} MB)", ancho=ancho, alto=alto,
+                                      mb=fmt_num(len(datos) / 1e6, 1))})
+            log.info("TIFF de 16 bits de %s exportado desde el editor (%d bytes)", nombre, len(datos))
+        except Exception as e:
+            log.exception("Error exportando el TIFF de 16 bits")
+            TIFF.update({"ok": False, "mensaje": _("No se pudo procesar: {e}", e=e)})
+        finally:
+            TIFF["en_curso"] = False
+
+    threading.Thread(target=_trabajo, name="editor-tiff", daemon=True).start()
+    return dict(TIFF)
+
+
+def tiff_exportado(ident):
+    """(bytes, nombre de archivo) del último TIFF de 16 bits si es el `ident`, o None."""
+    return (_tiff["datos"], _tiff["nombre"]) if _tiff["datos"] and _tiff["id"] == ident else None
 
 
 def jpg_completa(ident):

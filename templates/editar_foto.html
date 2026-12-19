@@ -69,6 +69,8 @@
 
         <button class="btn btn-success btn-lg btn-block" id="btn-guardar" onclick="guardarFoto()" title="{{ _('Procesa el FITS a resolución completa con estos ajustes y sustituye el JPG de la galería (el original se conserva)') }}"><svg><use href="#i-guardar"/></svg>{{ _("Guardar en la galería") }}</button>
         <div id="estado-guardar" class="estado centro" style="margin-top: -4px;"></div>
+        <button class="btn btn-outline-secondary btn-block" id="btn-tiff" onclick="exportarTiff()" title="{{ _('Procesa el FITS a resolución completa con estos ajustes y descarga la foto como TIFF de 16 bits, sin firma, para retocarla en Photoshop u otro programa sin partir de un JPG. No cambia la galería.') }}"><svg><use href="#i-guardar"/></svg>{{ _("Descargar TIFF de 16 bits") }}</button>
+        <div id="estado-tiff" class="estado centro" style="margin-top: -4px;"></div>
         <button class="btn btn-outline-warning btn-block" id="btn-restaurar" onclick="restaurarFoto()"{% if not info.hay_original %} style="display: none;"{% endif %}>{{ _("Restaurar la foto original") }}</button>
         <small class="ayuda">{{ _("El encuadre, el estirado, el ruido y la nitidez se calculan a media resolución en el mini PC (unos segundos). Los controles con ⚡ (color, firma y curvas) se aplican al instante en este dispositivo, sin esperar al mini PC. Al guardar se procesa todo el FITS con todos los ajustes y, si cambias el nombre del objeto, se renombran el JPG, el FITS y sus datos.") }}</small>
     </div>
@@ -1290,6 +1292,50 @@
             }, 1500);
         } catch (e) {
             estado.textContent = "❌ " + e; boton.disabled = false;
+        }
+    }
+
+    // ——— «Descargar TIFF de 16 bits»: la foto entera como al guardar, sin firma ni JPG, para retocarla fuera ———
+    async function exportarTiff() {
+        const estado = document.getElementById("estado-tiff"), boton = document.getElementById("btn-tiff");
+        boton.disabled = true;
+        estado.textContent = _("⏳ Procesando a resolución completa...");
+        try {
+            const r = await fetch(`/galeria/editar/${encodeURIComponent(NOMBRE)}/tiff`, {
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(leerAjustes())
+            });
+            const d = await r.json();
+            if (!r.ok || d.ok === false) { estado.textContent = "⚠️ " + (d.mensaje || _("No se pudo procesar")); boton.disabled = false; return; }
+            const ident = d.id;
+            let ocupado = false, fallos = 0;
+            const sondeo = setInterval(async () => {
+                if (ocupado) return;
+                ocupado = true;
+                const e = await fetch("/galeria/editar-tiff").then(r => r.json()).catch(() => null);
+                ocupado = false;
+                if (!e || e.id !== ident) {
+                    if (++fallos < 20) return;
+                    clearInterval(sondeo);
+                    boton.disabled = false;
+                    estado.textContent = _("⚠️ El mini PC no contesta");
+                    return;
+                }
+                fallos = 0;
+                if (e.en_curso) { estado.textContent = "⏳ " + e.mensaje; return; }
+                clearInterval(sondeo);
+                boton.disabled = false;
+                if (!e.ok) { estado.textContent = "❌ " + e.mensaje; return; }
+                const enlace = document.createElement("a");
+                enlace.href = `/galeria/editar-tiff/${ident}.tif`;
+                enlace.download = e.nombre || "";
+                document.body.appendChild(enlace);
+                enlace.click();
+                enlace.remove();
+                estado.textContent = "✅ " + e.mensaje;
+            }, 1500);
+        } catch (e) {
+            estado.textContent = "❌ " + e.message;
+            boton.disabled = false;
         }
     }
 
