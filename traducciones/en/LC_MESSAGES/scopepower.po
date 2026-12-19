@@ -3066,6 +3066,10 @@ msgstr "Download"
 msgid "Descargar FITS"
 msgstr "Download FITS"
 
+#: templates/editar_foto.html
+msgid "Descargar TIFF de 16 bits"
+msgstr "Download 16-bit TIFF"
+
 #: templates/_asistente.html
 msgid "Descargar e instalar"
 msgstr "Download and install"
@@ -4833,6 +4837,10 @@ msgstr "Mirror (flip left to right)"
 #: ScopePower.py
 msgid "Espera a que el plan o el mosaico estén apilando para hacer darks"
 msgstr "Wait until the night plan or the mosaic is stacking to take darks"
+
+#: editor_fotos.py
+msgid "Espera a que termine el TIFF de 16 bits"
+msgstr "Wait for the 16-bit TIFF to finish"
 
 #: ScopePower.py mosaico.py plan_sesion.py
 #, python-brace-format
@@ -9731,6 +9739,10 @@ msgstr "Preparing"
 msgid "Preparando cámara y montura..."
 msgstr "Preparing camera and mount..."
 
+#: editor_fotos.py
+msgid "Preparando el TIFF de 16 bits..."
+msgstr "Preparing the 16-bit TIFF..."
+
 #: static/centrado.js
 msgid "Preparando el centrado"
 msgstr "Preparing centering"
@@ -9809,6 +9821,10 @@ msgstr "Test in daytime (ignores the night; testing only)"
 #: templates/configuracion.html
 msgid "Probar voz"
 msgstr "Test voice"
+
+#: templates/editar_foto.html
+msgid "Procesa el FITS a resolución completa con estos ajustes y descarga la foto como TIFF de 16 bits, sin firma, para retocarla en Photoshop u otro programa sin partir de un JPG. No cambia la galería."
+msgstr "Processes the FITS at full resolution with these settings and downloads the photo as a 16-bit TIFF, without signature, to retouch it in Photoshop or another program without starting from a JPG. The gallery is not changed."
 
 #: templates/editar_foto.html
 msgid "Procesa el FITS a resolución completa con estos ajustes y sustituye el JPG de la galería (el original se conserva)"
@@ -11619,6 +11635,10 @@ msgstr "YES, the filter is on · Go to {objeto}"
 msgid "SÍ, el filtro está puesto · Ir al Sol"
 msgstr "YES, the filter is on · Go to the Sun"
 
+#: editor_fotos.py
+msgid "TIFF de 16 bits listo ({ancho}×{alto}, {mb} MB)"
+msgstr "16-bit TIFF ready ({ancho}×{alto}, {mb} MB)"
+
 #. js
 #: templates/apilado.html
 msgid "Tamaño"
@@ -12936,10 +12956,6 @@ msgstr "A shot is already being saved; wait a moment."
 #: foto_dia.py
 msgid "Ya se está montando un vídeo"
 msgstr "A video is already being built"
-
-#: editor_fotos.py
-msgid "Ya se está procesando la foto a resolución completa"
-msgstr "The photo is already being processed at full resolution"
 
 #: editor_fotos.py
 msgid "Ya se está resolviendo la foto; espera a que termine"

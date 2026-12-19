@@ -2933,6 +2933,10 @@ msgstr ""
 msgid "Descargar FITS"
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Descargar TIFF de 16 bits"
+msgstr ""
+
 #: templates/_asistente.html
 msgid "Descargar e instalar"
 msgstr ""
@@ -4612,6 +4616,10 @@ msgstr ""
 
 #: ScopePower.py
 msgid "Espera a que el plan o el mosaico estén apilando para hacer darks"
+msgstr ""
+
+#: editor_fotos.py
+msgid "Espera a que termine el TIFF de 16 bits"
 msgstr ""
 
 #: ScopePower.py mosaico.py plan_sesion.py
@@ -9267,6 +9275,10 @@ msgstr ""
 msgid "Preparando cámara y montura..."
 msgstr ""
 
+#: editor_fotos.py
+msgid "Preparando el TIFF de 16 bits..."
+msgstr ""
+
 #: static/centrado.js
 msgid "Preparando el centrado"
 msgstr ""
@@ -9342,6 +9354,10 @@ msgstr ""
 
 #: templates/configuracion.html
 msgid "Probar voz"
+msgstr ""
+
+#: templates/editar_foto.html
+msgid "Procesa el FITS a resolución completa con estos ajustes y descarga la foto como TIFF de 16 bits, sin firma, para retocarla en Photoshop u otro programa sin partir de un JPG. No cambia la galería."
 msgstr ""
 
 #: templates/editar_foto.html
@@ -11082,6 +11098,10 @@ msgstr ""
 msgid "SÍ, el filtro está puesto · Ir al Sol"
 msgstr ""
 
+#: editor_fotos.py
+msgid "TIFF de 16 bits listo ({ancho}×{alto}, {mb} MB)"
+msgstr ""
+
 #. js
 #: templates/apilado.html
 msgid "Tamaño"
@@ -12333,10 +12353,6 @@ msgstr ""
 
 #: foto_dia.py
 msgid "Ya se está montando un vídeo"
-msgstr ""
-
-#: editor_fotos.py
-msgid "Ya se está procesando la foto a resolución completa"
 msgstr ""
 
 #: editor_fotos.py

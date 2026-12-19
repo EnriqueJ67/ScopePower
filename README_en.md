@@ -39,7 +39,8 @@ The screenshots show the Spanish interface. More in [docs/capturas](docs/captura
 - **Gallery and editor**: processing, crop, rotation and mirror, deconvolution, color calibration
   from the stars, annotations of NGC/IC objects and of the Moon's seas and craters, and comet
   compositing; colour and point curves are adjusted instantly on your own device, even while the
-  mini PC is stacking.
+  mini PC is stacking. The processed photo can also be downloaded as a 16-bit TIFF to retouch it
+  in Photoshop or another program.
 - **Offline planetarium** (Celestia Atlas engine) showing the telescope position and the camera
   framing; every object with its true-size outline and whether it fits the field or needs a mosaic, and
   the “Real sky” (DSS photos the PC keeps for the field). “Tonight” suggests what to observe and the

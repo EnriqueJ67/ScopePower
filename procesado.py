@@ -2772,11 +2772,24 @@ def ajustes_rapidos(f, ajustes, estrellas=None, pequenas=None, fondo=None):
     return aplicar_curvas(f, ajustes.get("curvas"))
 
 
-def color(rgb, ajustes):
-    """Etapa de color completa sobre la imagen estirada (float [0, 1] o uint8): devuelve uint8."""
+def color(rgb, ajustes, flotante=False):
+    """
+    Etapa de color completa sobre la imagen estirada (float [0, 1] o uint8): devuelve
+    uint8, o float32 [0, 1] sin cuantizar con flotante (para el TIFF de 16 bits).
+    """
     f, estrellas, pequenas = color_base(rgb, ajustes)
     f = ajustes_rapidos(f, ajustes, estrellas, pequenas)
+    return np.clip(f, 0, 1).astype(np.float32) if flotante else a_8bits(f)
+
+
+def a_8bits(f):
+    """float [0, 1] -> uint8, redondeando."""
     return np.clip(f * 255.0 + 0.5, 0, 255).astype(np.uint8)
+
+
+def a_16bits(f):
+    """float [0, 1] -> uint16 (0..65535), redondeando: la foto procesada para retocarla fuera sin partir de un JPG."""
+    return np.clip(np.asarray(f, dtype=np.float32) * 65535.0 + 0.5, 0, 65535).astype(np.uint16)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -3493,14 +3506,15 @@ def ajustes_rapidos_capas(f, capa, ajustes, fondo=None, peso=None, escala=1.0):
     return aplicar_curvas(out, ajustes.get("curvas"))
 
 
-def procesar_capas(objeto_lineal, capa_U, n_fotos=1, ajustes=None, escala=1.0, progreso=None, balance=None, solo_base=False):
+def procesar_capas(objeto_lineal, capa_U, n_fotos=1, ajustes=None, escala=1.0, progreso=None, balance=None, solo_base=False,
+                   flotante=False):
     """
     Como procesar(), pero con las estrellas aparte: objeto_lineal es el apilado
     sin estrellas (3, H, W) o (H, W, 3) en ADU y capa_U la capa unscreen del mismo
     tamaño (fracción 0..1), las dos de estrellas_aparte.separar. balance: el de
     balance_estrellas medido en el apilado ORIGINAL (en el objeto ya no hay
     estrellas con que medirlo; None deja el color sin calibrar).
-    Devuelve uint8 (h, w, 3) RGB. Con solo_base, (base del objeto float32 [0, 1],
+    Devuelve uint8 (h, w, 3) RGB (float32 [0, 1] sin cuantizar con flotante). Con solo_base, (base del objeto float32 [0, 1],
     capa de estrellas float32 [0, 1], mascara de estrellas, peso del realce del
     objeto float32 (h, w) 0..1): lo que el editor manda al navegador para que haga
     él los ajustes rápidos y la pantalla.
@@ -3520,7 +3534,7 @@ def procesar_capas(objeto_lineal, capa_U, n_fotos=1, ajustes=None, escala=1.0, p
     if solo_base:
         return f, capa, mascara, peso
     out = ajustes_rapidos_capas(f, capa, ajustes, peso=peso, escala=escala)
-    return np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    return np.clip(out, 0, 1).astype(np.float32) if flotante else a_8bits(out)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -3714,7 +3728,8 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
     return rgbf, curvas, peso
 
 
-def procesar(cubo_lineal, n_fotos=1, ajustes=None, escala=1.0, progreso=None, balance="auto", solo_base=False):
+def procesar(cubo_lineal, n_fotos=1, ajustes=None, escala=1.0, progreso=None, balance="auto", solo_base=False,
+             flotante=False):
     """
     cubo_lineal: (3, H, W) o (H, W, 3) float lineal (el apilado).
     escala: 0.5 para la vista previa (4 veces más rápido), 1.0 para guardar.
@@ -3723,7 +3738,9 @@ def procesar(cubo_lineal, n_fotos=1, ajustes=None, escala=1.0, progreso=None, ba
     balance: el de balance_estrellas() medido en el campo completo, cuando lo
     que llega aquí es un recorte de zoom; "auto" lo mide en la propia imagen y
     None deja el color como antes (fondo igualado multiplicando).
-    Devuelve uint8 (h, w, 3) RGB listo para JPG. Con solo_base, se para antes
+    Devuelve uint8 (h, w, 3) RGB listo para JPG; con flotante, float32 [0, 1]
+    sin cuantizar (todo el procesado va en coma flotante: así sale el TIFF de
+    16 bits con toda su precisión, a_16bits). Con solo_base, se para antes
     de los ajustes rápidos y devuelve (base float32 [0, 1], estrellas, pequenas),
     lo que el editor de la galería manda al navegador para que los haga él.
     """
@@ -3731,4 +3748,4 @@ def procesar(cubo_lineal, n_fotos=1, ajustes=None, escala=1.0, progreso=None, ba
     rgbf, __, __ = _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance)
     if solo_base:
         return color_base(rgbf, ajustes)
-    return color(rgbf, ajustes)
+    return color(rgbf, ajustes, flotante=flotante)

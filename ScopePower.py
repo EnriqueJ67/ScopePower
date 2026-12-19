@@ -7626,6 +7626,33 @@ def galeria_editar_completa_jpg(ident):
     return r
 
 
+@app.route("/galeria/editar/<nombre>/tiff", methods=["POST"])
+def galeria_editar_tiff(nombre):
+    """Procesa la foto entera con los ajustes del editor y la prepara como TIFF de 16 bits (estado en /galeria/editar-tiff)."""
+    datos = request.get_json(silent=True) or {}
+    try:
+        return jsonify(editor_fotos.exportar_tiff(nombre, datos))
+    except editor_fotos.ErrorEditor as e:
+        return jsonify({"ok": False, "mensaje": str(e)}), 409
+
+
+@app.route("/galeria/editar-tiff")
+def galeria_editar_tiff_estado():
+    return jsonify(editor_fotos.TIFF)
+
+
+@app.route("/galeria/editar-tiff/<int:ident>.tif")
+def galeria_editar_tiff_descargar(ident):
+    tiff = editor_fotos.tiff_exportado(ident)
+    if tiff is None:
+        return _("Imagen no encontrada"), 404
+    datos, nombre_tiff = tiff
+    r = Response(datos, mimetype="image/tiff")
+    r.headers["Content-Disposition"] = 'attachment; filename="%s"' % nombre_tiff
+    r.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return r
+
+
 @app.route("/galeria/editar/<nombre>/norte", methods=["POST"])
 def galeria_editar_norte(nombre):
     """Giro y espejo que dejan el norte arriba y el este a la izquierda (plate solving del FITS; unos segundos)."""

@@ -21,7 +21,9 @@
 #   8. los ajustes rápidos de la pantalla (CLAVES_RAPIDAS de la plantilla) están todos entre
 #      los del navegador: mover uno y guardar no debe costar un procesado al volver a abrir;
 #   9. al guardar la foto, su vista previa se aparta: probar otros ajustes y salir sin guardar
-#      no cuesta un procesado la próxima vez.
+#      no cuesta un procesado la próxima vez;
+#  10. «Descargar TIFF de 16 bits» da la misma foto que se guardaría, sin firma ni pasar por
+#      8 bits, con y sin las estrellas aparte, y no toca la galería.
 
 import os
 import re
@@ -261,6 +263,46 @@ def prueba_jpg_guardado(nombre):
         comprobar(True, "una foto que no existe da ErrorEditor")
 
 
+def tiff_y_esperar(ajustes, nombre=NOMBRE):
+    editor_fotos.exportar_tiff(nombre, ajustes)
+    limite = time.time() + 120
+    while editor_fotos.TIFF["en_curso"] and time.time() < limite:
+        time.sleep(0.1)
+    return editor_fotos.tiff_exportado(editor_fotos.TIFF["id"]) if editor_fotos.TIFF["ok"] else None
+
+
+def prueba_tiff(nombre, ruta_fits, objeto, U):
+    print("10. «Descargar TIFF de 16 bits»")
+    escribir_capas(ruta_fits, objeto, U)        # al día con el FITS, que la prueba 4 cambió de fecha
+    ruta_jpg = os.path.join(FOTOS, nombre)
+    antes = (os.path.getmtime(ruta_jpg), os.path.getsize(ruta_jpg))
+    for aparte in (False, True):
+        ajustes = dict(AJUSTES, estrellas_aparte=aparte, curvas={"rgb": [[0, 0], [0.3, 0.4], [1, 1]]})
+        res = tiff_y_esperar(ajustes, nombre)
+        texto = "con las estrellas aparte" if aparte else "sin las estrellas aparte"
+        comprobar(res is not None, f"{texto}: se procesa ({editor_fotos.TIFF['mensaje']})")
+        if res is None:
+            continue
+        datos, nombre_tiff = res
+        comprobar(nombre_tiff == os.path.splitext(nombre)[0] + ".tif", f"se descarga con el nombre de la foto ({nombre_tiff})")
+        img16 = cv2.imdecode(np.frombuffer(datos, np.uint8), cv2.IMREAD_UNCHANGED)
+        comprobar(img16 is not None and img16.dtype == np.uint16 and img16.ndim == 3 and img16.shape[2] == 3,
+                  "es un TIFF RGB de 16 bits por canal")
+        if img16 is None:
+            continue
+        # La misma foto que «Guardar», sin firma: redondeada a 8 bits, igual píxel a píxel (±1)
+        img8, __ = editor_fotos.procesar_foto(nombre, dict(ajustes, firma=False), completa=True)
+        comprobar(img16.shape == img8.shape, f"a resolución completa, como al guardar ({img16.shape[1]}×{img16.shape[0]})")
+        if img16.shape == img8.shape:
+            dif = np.abs(np.round(img16 / 257.0) - img8.astype(np.float64)).max()
+            comprobar(dif <= 1, f"y con los mismos colores que la foto guardada sin firma (diferencia máxima {dif:.0f} de 255)")
+        # Sin pasar por 8 bits: en el cielo, entre dos niveles de 8 bits hay valores intermedios
+        intermedios = np.mean(img16 % 257 != 0)
+        comprobar(intermedios > 0.5, f"sin pasar por 8 bits ({intermedios:.0%} de los valores caen entre dos niveles de 8 bits)")
+    comprobar((os.path.getmtime(ruta_jpg), os.path.getsize(ruta_jpg)) == antes, "la foto de la galería no cambia")
+    comprobar(not any(f.endswith(".tif") for f in os.listdir(FOTOS)), "y no deja ningún TIFF en la galería")
+
+
 def prueba_plantilla():
     print("8. Los ajustes rápidos de la pantalla están entre los del navegador")
     html = open(os.path.join("templates", "editar_foto.html"), encoding="utf-8").read()
@@ -279,6 +321,7 @@ if __name__ == "__main__":
         prueba_base_independiente()
         prueba_ficheros(ruta_fits, objeto, U)
         prueba_al_guardar()
+        prueba_tiff(NOMBRE, ruta_fits, objeto, U)
         nombre = prueba_renombrar_y_borrar()
         prueba_fichero_roto(nombre)
         prueba_jpg_guardado(nombre)

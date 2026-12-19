@@ -47,7 +47,8 @@ Más capturas en [docs/capturas](docs/capturas).
 - **Galería y editor**: revelado, recorte, giro y espejo, deconvolución, calibración de color con las
   estrellas, anotaciones de objetos NGC/IC y de los mares y cráteres de la Luna, y composición de
   cometas; el color y las curvas por puntos se retocan al instante en el propio dispositivo, aunque
-  el mini PC esté apilando.
+  el mini PC esté apilando. La foto revelada se descarga también como TIFF de 16 bits para
+  retocarla en Photoshop u otro programa.
 - **Planetario sin Internet** (motor Celestia Atlas) con la posición del telescopio y el encuadre de
   la cámara; cada objeto con su contorno a tamaño real y si cabe en el campo o pide mosaico, y el
   «Cielo real» (fotos DSS que el PC guarda para el campo). «Esta noche» propone qué observar y el
