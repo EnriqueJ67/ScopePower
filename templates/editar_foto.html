@@ -275,6 +275,7 @@
                 <details id="mas-detalle" class="mas">
                     <summary class="proc-mas-titulo">{{ _("Más ajustes") }}<span class="chip mas-marca" hidden>{{ _("en uso") }}</span></summary>
                     <label class="fila-check"><input type="checkbox" id="c-aplanar"> {{ _("Aplanar fondo a gran escala (no usar con nebulosas extensas)") }}</label>
+                    <label class="fila-check"><input type="checkbox" id="c-croma_fondo"> {{ _("Corregir el color del fondo por zonas (prueba; puede quitar color a la nebulosa débil)") }}</label>
                     <!-- Avanzado: el modelo del gradiente, su rejilla y ver lo que se resta (para probar) -->
                     <div class="campo mt-2">
                         <label>{{ _("Modelo del gradiente") }}</label>
@@ -540,6 +541,7 @@
         }
         document.getElementById("c-gradiente").checked = !!a.gradiente;
         document.getElementById("c-aplanar").checked = !!a.aplanar;
+        document.getElementById("c-croma_fondo").checked = !!a.croma_fondo;
         document.getElementById("c-scnr_estrellas").checked = a.scnr_estrellas !== false;   // fotos y presets anteriores: activado
         if (inicial || a.freno_saturacion !== undefined) document.getElementById("c-freno_saturacion").checked = a.freno_saturacion !== false;
         document.getElementById("c-color_estrellas_uniforme").checked = a.color_estrellas_uniforme !== false;
@@ -721,7 +723,7 @@
                          || document.getElementById("c-curva").value !== "gamma",
         "mas-color": () => !document.getElementById("c-scnr_estrellas").checked || !document.getElementById("c-color_estrellas_uniforme").checked
                            || !document.getElementById("c-freno_saturacion").checked,
-        "mas-detalle": () => document.getElementById("c-aplanar").checked || (parseInt(document.getElementById("c-rejilla_gradiente").value) || 0) > 0
+        "mas-detalle": () => document.getElementById("c-aplanar").checked || document.getElementById("c-croma_fondo").checked || (parseInt(document.getElementById("c-rejilla_gradiente").value) || 0) > 0
                              || document.getElementById("c-modelo_gradiente").value !== "automatico"
                              || document.getElementById("c-ver_fondo_gradiente").checked,
         "mas-encuadre": () => (parseInt(document.getElementById("c-bordes").value) || 0) > 0
@@ -1011,6 +1013,7 @@
             curva: document.getElementById("c-curva").value,
             gradiente: document.getElementById("c-gradiente").checked,
             aplanar: document.getElementById("c-aplanar").checked,
+            croma_fondo: document.getElementById("c-croma_fondo").checked,
             scnr_estrellas: document.getElementById("c-scnr_estrellas").checked,
             freno_saturacion: document.getElementById("c-freno_saturacion").checked,
             color_estrellas_uniforme: document.getElementById("c-color_estrellas_uniforme").checked,
@@ -1309,7 +1312,7 @@
         else c.addEventListener("change", programarVistaPrevia);
     }
     document.getElementById("c-modelo_gradiente").addEventListener("change", pintarModeloGradiente);
-    for (const id of ["c-gradiente", "c-aplanar", "c-color_estrellas_uniforme", "c-halo_saturadas", "c-rejilla_gradiente", "c-modelo_gradiente", "c-ver_fondo_gradiente", "c-zoom", "c-giro-fino", "c-espejo", "c-curva"]) document.getElementById(id).addEventListener("change", programarVistaPrevia);
+    for (const id of ["c-gradiente", "c-aplanar", "c-croma_fondo", "c-color_estrellas_uniforme", "c-halo_saturadas", "c-rejilla_gradiente", "c-modelo_gradiente", "c-ver_fondo_gradiente", "c-zoom", "c-giro-fino", "c-espejo", "c-curva"]) document.getElementById(id).addEventListener("change", programarVistaPrevia);
     for (const id of ["c-rejilla_gradiente", "c-zoom", "c-estrellas_aparte"]) document.getElementById(id).addEventListener("change", notaRejilla);
     for (const id of ["c-scnr_estrellas", "c-freno_saturacion", "c-firma"]) document.getElementById(id).addEventListener("change", retocar);
     document.getElementById("c-tamano_estrellas").addEventListener("input", () => document.getElementById("v-tamano_estrellas").textContent = document.getElementById("c-tamano_estrellas").value);

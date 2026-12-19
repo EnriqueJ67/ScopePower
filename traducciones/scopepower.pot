@@ -2545,6 +2545,10 @@ msgstr ""
 msgid "Corregir"
 msgstr ""
 
+#: templates/editar_foto.html
+msgid "Corregir el color del fondo por zonas (prueba; puede quitar color a la nebulosa débil)"
+msgstr ""
+
 #: templates/apilado.html
 msgid "Corregir la deriva del campo"
 msgstr ""

@@ -88,7 +88,7 @@ def leer_config():
         v = p.get(clave, "")
         if str(v).strip() != "":
             ajustes[clave] = float(v)
-    for clave in ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme", "halo_saturadas", "freno_saturacion"):
+    for clave in ("gradiente", "aplanar", "croma_fondo", "scnr_estrellas", "color_estrellas_uniforme", "halo_saturadas", "freno_saturacion"):
         if str(p.get(clave, "")).strip() != "":
             ajustes[clave] = str(p.get(clave)).lower() == "true"
     if str(p.get("escala_aplanado", "")).strip() != "":
@@ -112,7 +112,7 @@ def leer_config():
 PRESETS_RUTA = "presets_procesado.json"
 CLAVES_PRESET = ("estilo", "estirado", "curva", "fondo_objetivo", "compresion", "brillo", "temperatura",
                  "ruido", "contraste", "saturacion", "saturacion_estrellas", "scnr", "scnr_estrellas", "color_estrellas_uniforme",
-                 "gradiente", "aplanar", "nitidez", "curvas", "realce", "freno_saturacion")
+                 "gradiente", "aplanar", "croma_fondo", "nitidez", "curvas", "realce", "freno_saturacion")
 _lock_presets = threading.Lock()
 
 
@@ -134,7 +134,7 @@ def _filtrar_preset(ajustes):
         if k not in ajustes or ajustes[k] is None or (not isinstance(ajustes[k], dict) and str(ajustes[k]).strip() == ""):
             continue
         v = ajustes[k]
-        if k in ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme", "freno_saturacion"):
+        if k in ("gradiente", "aplanar", "croma_fondo", "scnr_estrellas", "color_estrellas_uniforme", "freno_saturacion"):
             limpio[k] = (str(v).lower() == "true") if not isinstance(v, bool) else v
         elif k in ("estilo", "estirado", "curva"):
             limpio[k] = str(v).lower()
@@ -256,7 +256,7 @@ def _poner_procesado(cfg, cambios):
         cfg["Procesado"] = {}
     for k, v in cambios.items():
         if k in ("estilo", "ruido", "contraste", "saturacion", "saturacion_estrellas", "scnr", "scnr_estrellas", "color_estrellas_uniforme",
-                 "gradiente", "aplanar", "escala_aplanado",
+                 "gradiente", "aplanar", "croma_fondo", "escala_aplanado",
                  "fondo_objetivo", "agresividad", "compresion", "recuperacion", "escala", "curva",
                  "brillo", "temperatura", "realce", "halo_saturadas", "freno_saturacion"):
             cfg["Procesado"][k] = str(v).lower() if isinstance(v, bool) else str(v)
@@ -1133,6 +1133,90 @@ def quitar_gradiente_sin_muestras(rgb, devolver_objeto=False):
     nivel = modelo_peq[valido].mean(axis=0)
     salida = (rgb - modelo + nivel).astype(np.float32)
     return (salida, prot1 | prot2) if devolver_objeto else salida
+
+
+# Color del fondo por zonas (ajuste «croma_fondo»). El modelo del gradiente sigue el brillo del
+# cielo a la escala de su rejilla y, con el polinomio, solo lo muy grande, así que deja manchas de
+# color más pequeñas: zonas verdosas o rojizas de la contaminación lumínica, que la neutralización
+# final (un solo desplazamiento para toda la foto) no puede quitar. corregir_croma_fondo mide en
+# una rejilla más fina solo el COLOR del cielo (cada canal menos la media de los tres) y resta lo que
+# se aparta del color medio del cielo. La corrección suma cero entre los tres canales: el brillo
+# no cambia, solo el tono, y sobre el objeto se resta lo mismo que en el cielo de alrededor, así
+# que su color propio se queda. Es la idea de «polinomio + croma» de la charla de la AVA del
+# 18-dic-2026 (modelos 6 y 12 de la tabla de los 15 modelos para B33).
+#
+# Va apagado de serie. Nuestro gradiente ya se quita canal a canal, así que el color a la escala de
+# su rejilla ya sale corregido, y lo que queda más fino es casi siempre nebulosa débil: el color la
+# ve antes que el brillo (el Hα sube el rojo y apenas la media de los tres) y no llega a objeto.
+# Medido el 19-dic-2026 con 10 FITS de la galería, a media resolución y con sus ajustes guardados
+# (irregularidad = dispersión del color a*b* de las celdas de cielo en la foto final): baja un 3-25 %
+# (Triángulo 1,06 → 0,80, Hélice 1,70 → 1,34, Doble Cúmulo 2,00 → 1,88), casi sin verse; y la
+# nebulosa débil pierde color: saturación del objeto -8 % en el Mago (su halo morado) y -12 % en el
+# Velo. Con todas las celdas de cielo como muestra era peor (Mago -15 %, Velo -22 %) y en la Trompa,
+# campo lleno de nebulosa, el rojo pasaba a morado: por eso solo el cielo más oscuro (CROMA_OSCURAS)
+# y solo con el modelo de rejilla.
+CROMA_FONDO = False         # de serie apagado: ver las medidas en corregir_croma_fondo
+CROMA_REJILLA = 24         # celdas por lado: la mitad que una celda del gradiente con estrellas
+CROMA_K = 3.0               # sigmas desde los que el color de una celda de cielo no es de cielo (nebulosa débil)
+CROMA_OSCURAS = 50          # percentil del brillo de las celdas de cielo hasta el que dan muestra
+CROMA_OBJETO = 0.25         # fracción de la celda en la zona de objeto desde la que no es cielo
+
+
+def corregir_croma_fondo(rgb, rejilla=CROMA_REJILLA, devolver_modelo=False):
+    """
+    rgb: (H, W, 3) float lineal, ya sin gradiente. Quita las manchas de color del fondo
+    (ver CROMA_REJILLA): por cada celda de cielo de una rejilla de `rejilla` celdas, el color
+    (canal menos la media de los tres) menos el color medio del cielo; las celdas de objeto
+    (_zona_objeto) y las que tienen un color muy distinto del cielo de alrededor (una
+    nebulosa débil que no llega a objeto: más de CROMA_K sigmas sobre una superficie de 2º
+    grado del color) no dan muestras y se rellenan desde las vecinas. Se suaviza a una celda,
+    se lleva a resolución completa y se resta. Con devolver_modelo, (imagen, modelo (H, W, 3)
+    restado, fracción de celdas que dieron muestra).
+    """
+    rgb = np.asarray(rgb, dtype=np.float32)
+    h, w = rgb.shape[:2]
+    nada = (rgb, None, 0.0) if devolver_modelo else rgb
+    if min(h, w) < 4 * rejilla:
+        return nada
+    malla, valida, ruido, __ = _malla_gradiente(rgb, rejilla)
+    if np.count_nonzero(valida) < 10:
+        return nada
+    zona = _zona_objeto(rgb, {})
+    objeto = np.zeros((rejilla, rejilla), dtype=bool)
+    if zona is not None:
+        objeto = cv2.resize(zona.astype(np.float32), (rejilla, rejilla), interpolation=cv2.INTER_AREA) > CROMA_OBJETO
+    croma = (malla - malla.mean(axis=2, keepdims=True)).astype(np.float64)
+    cielo = valida & ~objeto
+    # Solo el cielo más oscuro: la nebulosa débil que no llega a objeto se ve antes en el color que
+    # en el brillo (en una cámara de color el Hα sube el rojo y apenas la media de los tres), y con
+    # cualquier celda de cielo como muestra se restaba su color (Trompa, Mago y Velo, 19-dic-2026)
+    if np.count_nonzero(cielo) >= 20:
+        L = malla.mean(axis=2)
+        cielo &= L <= np.percentile(L[cielo], CROMA_OSCURAS)
+    if np.count_nonzero(cielo) < 10:
+        return nada
+    # Ruido del color de una celda: la mediana de 16 × 16 píxeles de la imagen reducida
+    ruido_celda = 1.2533 * float(ruido) / 16.0
+    base = _base_superficie(rejilla)
+    muestras = cielo.copy()
+    for __ in range(6):
+        resid = np.zeros((rejilla, rejilla), dtype=np.float64)
+        for k in range(3):
+            resid += (croma[..., k] - _superficie_2(croma[..., k], muestras, base)) ** 2
+        resid = np.sqrt(resid)
+        sigma = max(1.4826 * float(np.median(resid[muestras])), ruido_celda) + 1e-9
+        nuevo = cielo & (resid <= CROMA_K * sigma)
+        if np.count_nonzero(nuevo) < 10 or np.array_equal(nuevo, muestras):
+            break
+        muestras = nuevo
+    medio = np.median(croma[muestras], axis=0)
+    desvio = np.where(muestras[..., None], croma - medio, np.nan).astype(np.float32)
+    desvio = _rellenar_huecos(desvio)
+    desvio = cv2.GaussianBlur(desvio, (0, 0), 1.0, borderType=cv2.BORDER_REFLECT_101)
+    modelo = cv2.resize(desvio, (w, h), interpolation=cv2.INTER_CUBIC)
+    modelo -= modelo.mean(axis=2, keepdims=True)        # que sume cero: el brillo no se toca
+    salida = (rgb - modelo).astype(np.float32)
+    return (salida, modelo, float(muestras.mean())) if devolver_modelo else salida
 
 
 def aplanar_fondo(rgb, escala=0.16):
@@ -3640,6 +3724,12 @@ def _estirar_objeto(cubo_lineal, ajustes, escala, progreso, balance, sin_estrell
             rgb = _fondo_restado(rgb, sin_gradiente, celdas_objeto, escala)
         else:
             rgb = sin_gradiente
+        if (_bool(ajustes.get("croma_fondo"), CROMA_FONDO) and modelo == "rejilla"
+                and not _bool(ajustes.get("ver_fondo_gradiente"), False)):
+            # El color del fondo por zonas, después del brillo (ver CROMA_REJILLA). Solo con la
+            # rejilla: el polinomio y el sin muestras se eligen en campos llenos de nebulosa, donde
+            # no queda cielo con el que medir el color (la Trompa pasaba de roja a morada entera)
+            rgb = corregir_croma_fondo(rgb)
     else:
         _ULTIMO.gradiente = None
     # Sin estrellas no se aplana: la rejilla fina ya se lleva las sombras de polvo y el

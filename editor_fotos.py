@@ -90,7 +90,7 @@ CALIDAD_GUARDADO = 92
 # Claves de procesado que acepta el editor (las del panel del apilado + estirado + scnr)
 CLAVES_FLOAT = ("fondo_objetivo", "compresion", "ruido", "nitidez", "contraste", "saturacion", "saturacion_estrellas", "scnr", "brillo", "temperatura",
                 "tamano_estrellas", "intensidad_estrellas", "compresion_estrellas", "halo_estrellas", "realce")
-CLAVES_BOOL = ("gradiente", "aplanar", "scnr_estrellas", "color_estrellas_uniforme", "estrellas_aparte", "halo_saturadas", "freno_saturacion")
+CLAVES_BOOL = ("gradiente", "aplanar", "croma_fondo", "scnr_estrellas", "color_estrellas_uniforme", "estrellas_aparte", "halo_saturadas", "freno_saturacion")
 ESTIRADOS = ("multiescala", "stf")
 ZOOMS = (0, 25, 50, 75)
 
@@ -279,6 +279,7 @@ def ajustes_desde(datos):
             aj[k] = (str(v).lower() == "true") if not isinstance(v, bool) else v
     aj.setdefault("halo_saturadas", True)       # una foto o un preset de antes del control: se quita
     aj.setdefault("freno_saturacion", True)     # y con el freno de la saturación (procesado.SATURACION_RODILLA)
+    aj.setdefault("croma_fondo", procesado.CROMA_FONDO)     # una foto de antes de la casilla: la de serie
     # Avanzado: celdas por lado del modelo del gradiente (0 = la de serie, procesado.rejilla_gradiente)
     try:
         rejilla = int(float(datos.get("rejilla_gradiente", 0) or 0))

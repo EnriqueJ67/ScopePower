@@ -2660,6 +2660,10 @@ msgstr "Corrected {desvio}′ (correction {n})"
 msgid "Corregir"
 msgstr "Correct"
 
+#: templates/editar_foto.html
+msgid "Corregir el color del fondo por zonas (prueba; puede quitar color a la nebulosa débil)"
+msgstr "Correct the background colour zone by zone (test; may take colour from faint nebulae)"
+
 #: templates/apilado.html
 msgid "Corregir la deriva del campo"
 msgstr "Correct field drift"
