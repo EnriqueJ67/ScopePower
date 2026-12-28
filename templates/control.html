@@ -70,6 +70,14 @@
     .btn-dir.left::before { border-right-color: var(--text); transform: translate(-70%, -50%); }
     .btn-dir.right::before { border-left-color: var(--text); transform: translate(-30%, -50%); }
 
+    /* Móvil en vertical: los dos interruptores en un renglón y menos huecos, para que quepan las flechas */
+    @media (max-width: 559px) and (orientation: portrait) {
+        .control-layout { gap: 8px; }
+        .control-velocidad { gap: 6px; }
+        .control-velocidad .invertir { gap: 10px; flex-wrap: nowrap; }
+        .control-velocidad .invertir .switch { font-size: 12.5px; gap: 6px; }
+        .control-layout .pad { width: min(80vw, 100dvh - 540px, 420px); height: min(80vw, 100dvh - 540px, 420px); min-width: 200px; min-height: 200px; }
+    }
     /* Apaisado: pad a la izquierda; velocidad y flechas a la derecha */
     @media (min-width: 700px) and (orientation: landscape) {
         .control-layout {

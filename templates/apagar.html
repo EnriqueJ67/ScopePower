@@ -7,7 +7,7 @@
 <div class="pagina-cabecera">
     <div>
         <h1 class="pagina-titulo">{{ _("Cerrar o apagar") }}</h1>
-        <p class="pagina-sub">
+        <p class="pagina-sub larga">
             {{ _("Reiniciar ScopePower arregla la mayoría de los atascos sin perder el acceso al mini PC. Apagar o reiniciar el equipo cierra Windows de forma ordenada, sin quitarle la alimentación. En los tres casos se desconectan antes la cámara y la montura. Si vas a apagar la montura (por ejemplo, para cambiar la batería), apárcala antes para no perder la alineación.") }}
         </p>
     </div>
@@ -49,6 +49,13 @@
     .apagar-montura .tile { font: inherit; text-align: left; cursor: pointer; width: 100%; }
     .apagar-botones { display: grid; grid-template-columns: 1fr; gap: 12px; max-width: 560px; margin: 0 auto; }
     .apagar-botones .tile { font: inherit; text-align: left; cursor: pointer; width: 100%; }
+    /* Móvil en vertical: el icono al lado del texto, para que se vean los cuatro botones */
+    @media (max-width: 699px) and (orientation: portrait) {
+        .apagar-montura .tile, .apagar-botones .tile { flex-direction: row; align-items: center; min-height: 0; padding: 12px; }
+        .apagar-montura { margin-bottom: 10px; }
+        .apagar-botones { gap: 10px; }
+        .estado:empty { display: none; }
+    }
     @media (min-width: 700px) and (orientation: landscape) {
         .apagar-botones { grid-template-columns: 1fr 1fr 1fr; max-width: 1000px; }
     }

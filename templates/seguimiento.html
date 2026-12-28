@@ -13,14 +13,33 @@
         <div class="card-title"><svg class="ico"><use href="#i-goto"/></svg>{{ _("Seguimiento de objetos") }} <span class="chip chip-warn">{{ _("EXPERIMENTAL") }}</span></div>
         <span class="chip" id="chip-fase"><span class="dot"></span><span id="chip-fase-texto">{{ _("Parado") }}</span></span>
     </div>
-    <p class="card-sub">{{ _("Pulsa <b>Iniciar</b> y usa la vista en directo con el pad de abajo como buscador: mueve el telescopio hasta ver el objeto (o apunta por delante de él) y suelta; cuando entre algo que se mueve, el seguimiento lo adquiere solo. Para una luz fija (una prueba de día), tócala en la vista. La cámara se pasa al SDK nativo mientras dura.")|safe }}</p>
+    <p class="card-sub larga">{{ _("Pulsa <b>Iniciar</b> y usa la vista en directo con el pad como buscador: mueve el telescopio hasta ver el objeto (o apunta por delante de él) y suelta; cuando entre algo que se mueve, el seguimiento lo adquiere solo. Para una luz fija (una prueba de día), tócala en la vista. La cámara se pasa al SDK nativo mientras dura.")|safe }}</p>
 
+    <!-- Pantalla ancha: vista y telemetría | pad | controles. En una columna: vista, pad, controles, telemetría -->
     <div class="seg-layout">
+        <div class="seg-izquierda">
         <div class="seg-visor">
             <img id="vista" src="/seguimiento/vista?{{ version }}" alt="{{ _('Vista previa del seguimiento') }}" onclick="elegirObjetivo(event)">
             <div class="seg-visor-pie" id="visor-pie">{{ _("Sin imagen todavía") }}</div>
             <div class="seg-visor-pie">{{ _("La vista se estira para que se vea la escena; con exposición automática, si no encuentra nada sube la exposición hasta el máximo ({max} ms).", max=conf.exposicion_max_ms) }}</div>
-            <details class="mt-3" open>
+        </div>
+        <div class="seg-telemetria">
+            <details open>
+                <summary>{{ _("Telemetría") }}</summary>
+                <table class="tabla-telemetria mt-2">
+                    <tr><td>{{ _("Fase") }}</td><td id="t-fase">—</td><td>{{ _("fps cámara") }}</td><td id="t-fps">—</td></tr>
+                    <tr><td>{{ _("Error (px)") }}</td><td id="t-error">—</td><td>{{ _("Manchas") }}</td><td id="t-manchas">—</td></tr>
+                    <tr><td>{{ _("Velocidad Az / Alt (°/s)") }}</td><td id="t-v">—</td><td>{{ _("Integral") }}</td><td id="t-integral">—</td></tr>
+                    <tr><td>{{ _("Objeto (px/s)") }}</td><td id="t-vobj">—</td><td>{{ _("Altura") }}</td><td id="t-alt">—</td></tr>
+                    <tr><td>{{ _("Latencia montura") }}</td><td id="t-lat">—</td><td>{{ _("Órdenes / errores") }}</td><td id="t-ordenes">—</td></tr>
+                    <tr><td>{{ _("Exposición / pico del objeto") }}</td><td id="t-exp">—</td><td>{{ _("Fotogramas perdidos") }}</td><td id="t-desc">—</td></tr>
+                    <tr><td>{{ _("Vídeo") }}</td><td id="t-video" colspan="3">—</td></tr>
+                </table>
+            </details>
+        </div>
+        </div>
+        <div class="seg-buscador">
+            <details open>
                 <summary>{{ _("Mover el telescopio (buscador)") }}</summary>
                 <div class="seg-pad mt-2">
                     {% include '_pad.html' %}
@@ -114,26 +133,18 @@
                     <span class="estado" style="font-size: 12px">{{ _("Solo si, al bloquear un objeto, se aleja en vez de acercarse: invierte el signo de ese eje.") }}</span>
                 </div>
             </details>
-
-            <details class="mt-3" open>
-                <summary>{{ _("Telemetría") }}</summary>
-                <table class="tabla-telemetria mt-2">
-                    <tr><td>{{ _("Fase") }}</td><td id="t-fase">—</td><td>{{ _("fps cámara") }}</td><td id="t-fps">—</td></tr>
-                    <tr><td>{{ _("Error (px)") }}</td><td id="t-error">—</td><td>{{ _("Manchas") }}</td><td id="t-manchas">—</td></tr>
-                    <tr><td>{{ _("Velocidad Az / Alt (°/s)") }}</td><td id="t-v">—</td><td>{{ _("Integral") }}</td><td id="t-integral">—</td></tr>
-                    <tr><td>{{ _("Objeto (px/s)") }}</td><td id="t-vobj">—</td><td>{{ _("Altura") }}</td><td id="t-alt">—</td></tr>
-                    <tr><td>{{ _("Latencia montura") }}</td><td id="t-lat">—</td><td>{{ _("Órdenes / errores") }}</td><td id="t-ordenes">—</td></tr>
-                    <tr><td>{{ _("Exposición / pico del objeto") }}</td><td id="t-exp">—</td><td>{{ _("Fotogramas perdidos") }}</td><td id="t-desc">—</td></tr>
-                    <tr><td>{{ _("Vídeo") }}</td><td id="t-video" colspan="3">—</td></tr>
-                </table>
-            </details>
         </div>
     </div>
 </div>
 
 <style>
     .seg-layout { display: grid; grid-template-columns: 1fr; gap: 16px; }
-    @media (min-width: 900px) { .seg-layout { grid-template-columns: minmax(280px, 420px) 1fr; } }
+    .seg-izquierda { display: contents; }
+    .seg-telemetria { order: 4; }
+    @media (min-width: 900px) {
+        .seg-layout { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.95fr) minmax(0, 1.35fr); align-items: start; }
+        .seg-izquierda { display: flex; flex-direction: column; gap: 10px; }
+    }
     .seg-visor { position: relative; }
     .seg-visor img { width: 100%; max-width: 420px; aspect-ratio: 1; background: #000; border-radius: 12px; border: 1px solid var(--border-2); cursor: crosshair; display: block; }
     .seg-visor-pie { color: var(--text-2); font-size: 12px; margin-top: 6px; }
@@ -144,6 +155,24 @@
     .fila label { color: var(--text-2); font-size: 13px; }
     .seg-pad { display: grid; grid-template-columns: 1fr; gap: 12px; justify-items: center; }
     .seg-pad .control-pad .pad { width: min(300px, 80vw); height: min(300px, 80vw); }
+    /* Tablet apaisada y portátil: todo a la vista sin bajar la página */
+    @media (min-width: 900px) and (min-height: 500px) and (orientation: landscape) {
+        .card-sub { margin-bottom: 8px; font-size: 13px; }
+        .seg-visor img { max-width: min(100%, 100vh - 540px); min-width: 180px; }
+        .contenido > .card { padding: 12px 16px; }
+        .card-header { margin-bottom: 6px; }
+        .seg-visor-pie { font-size: 11.5px; margin-top: 4px; }
+        .seg-pad { gap: 6px; }
+        .seg-pad .invertir { gap: 6px; }
+        .seg-pad .control-pad .pad { width: min(230px, 100vh - 520px); height: min(230px, 100vh - 520px); }
+        .seg-controles .mt-3 { margin-top: 8px; }
+        .seg-controles .mt-2 { margin-top: 6px; }
+        .seg-controles .fila { gap: 6px 8px; }
+        .seg-controles select { flex: 1 1 150px; width: auto; min-height: 38px; padding-block: 6px; font-size: 14px; }
+        .seg-controles input[type="number"] { width: 62px !important; min-height: 38px; padding: 6px 8px; font-size: 14px; }
+        .tabla-telemetria { font-size: 12px; }
+        .tabla-telemetria td { padding: 2px 4px; }
+    }
 </style>
 <script>window.SIGNOS_INICIALES = {{ signos|tojson }};</script>
 <script src="{{ url_for('static', filename='js/seguimiento.js') }}?v=7"></script>

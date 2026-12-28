@@ -9620,7 +9620,7 @@ msgid "Puesta en estación: tres fotos miden cuánto se desvía el eje polar y l
 msgstr ""
 
 #: templates/seguimiento.html
-msgid "Pulsa <b>Iniciar</b> y usa la vista en directo con el pad de abajo como buscador: mueve el telescopio hasta ver el objeto (o apunta por delante de él) y suelta; cuando entre algo que se mueve, el seguimiento lo adquiere solo. Para una luz fija (una prueba de día), tócala en la vista. La cámara se pasa al SDK nativo mientras dura."
+msgid "Pulsa <b>Iniciar</b> y usa la vista en directo con el pad como buscador: mueve el telescopio hasta ver el objeto (o apunta por delante de él) y suelta; cuando entre algo que se mueve, el seguimiento lo adquiere solo. Para una luz fija (una prueba de día), tócala en la vista. La cámara se pasa al SDK nativo mientras dura."
 msgstr ""
 
 #. js

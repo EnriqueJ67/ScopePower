@@ -859,6 +859,21 @@ a.yendo:not(nav.barra a) { animation: pulso 0.9s ease-in-out infinite; }
     .pantalla-pill { bottom: 12px; left: calc(50% + 46px); }
 }
 
+/* Tablet apaisada y portátil: menos aire arriba y abajo, para que cada pantalla quepa sin bajar la página */
+@media (min-width: 900px) and (min-height: 500px) and (orientation: landscape) {
+    main.contenido { padding-top: 14px; padding-bottom: 12px; }
+    .pagina-cabecera { margin: 0 0 12px; }
+    .pagina-titulo { font-size: 26px; }
+    .pagina-sub { max-width: 110ch; }
+    /* Foto que cabe entera en el alto de la pantalla: el ancho lo calcula static/js/visor_cabe.js */
+    .visor-cabe { width: 100%; max-width: var(--visor-ancho, 100%); margin-inline: auto; }
+}
+/* Móvil en vertical: las explicaciones largas, en dos renglones; al tocarlas se ven enteras (base.html) */
+@media (max-width: 699px) and (orientation: portrait) {
+    .larga:not(.entera) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+    .larga { cursor: pointer; }
+}
+
 /* Móvil apaisado: menos altura, compactar cabecera */
 @media (max-height: 500px) and (orientation: landscape) {
     :root { --header-h: 44px; --nav-h: 54px; }

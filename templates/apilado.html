@@ -132,7 +132,7 @@
             <div id="rf-error" class="estado err mt-1" style="font-weight: 600;"></div>
         </div>
 
-        <div class="visor">
+        <div class="visor visor-cabe">
             <img id="preview" src="" alt="{{ _('Apilado') }}">
             <div class="visor-overlay">
                 <span class="chip"><svg class="ico-sm"><use href="#i-apilado"/></svg><span id="contador-apilado">0</span><span id="maximo-apilado-sep">&nbsp;/ </span><span id="maximo-apilado">-</span> {{ _("fotos") }}</span>
@@ -155,10 +155,10 @@
             </div>
         </div>
 
-        <button id="btn-guardar-galeria" class="btn btn-success btn-lg btn-block" onclick="guardarImagenJPG()" title="{{ _('Procesa el apilado acumulado a resolución completa y lo guarda en la galería') }}"><svg><use href="#i-guardar"/></svg><span id="btn-guardar-texto">{{ _("Guardar el apilado en la galería") }}</span></button>
+        <button id="btn-guardar-galeria" data-bajo-visor class="btn btn-success btn-lg btn-block" onclick="guardarImagenJPG()" title="{{ _('Procesa el apilado acumulado a resolución completa y lo guarda en la galería') }}"><svg><use href="#i-guardar"/></svg><span id="btn-guardar-texto">{{ _("Guardar el apilado en la galería") }}</span></button>
         <div id="estado-guardar" class="estado centro" style="margin-top: -4px;"></div>
 
-        <div class="fila entre">
+        <div class="fila entre" data-bajo-visor>
             <div id="estado-captura-linea" class="estado"></div>
             <button id="boton-cancelar" class="btn btn-sm btn-danger" onclick="cancelarCaptura()" style="display: none;">{{ _("⏹ Cancelar exposición") }}</button>
         </div>
@@ -663,6 +663,10 @@
     #info-goto { min-height: 2.6em; font-size: 13px; }
     #estado-guardar:empty { display: none; }
     #info-goto:empty::before { content: "{{ _('Todavía no se ha hecho ningún GoTo.') }}"; color: var(--text-3); font-family: var(--font); }
+    /* Tablet apaisada y portátil: los renglones de estado vacíos no ocupan sitio (se lo queda la foto) */
+    @media (min-width: 900px) and (min-height: 500px) and (orientation: landscape) {
+        #darks-error:empty, #mensaje-apilado:empty, #error-apilado:empty { display: none; }
+    }
     @media (max-height: 500px) and (orientation: landscape) {
         .apilado-layout { grid-template-columns: minmax(0, 1fr) minmax(260px, 1fr); }
     }
@@ -671,6 +675,7 @@
 <!-- La pantalla se mantiene encendida desde base.html (static/js/pantalla.js) -->
 
 <script src="{{ url_for('static', filename='js/paneles.js') }}?v={{ VERSION }}"></script>
+<script src="{{ url_for('static', filename='js/visor_cabe.js') }}?v={{ VERSION }}"></script>
 <script src="{{ url_for('static', filename='js/curvas.js') }}?v={{ VERSION }}"></script>
 <script src="{{ url_for('static', filename='js/darks.js') }}?v={{ VERSION }}"></script>
 <script>

@@ -10100,8 +10100,8 @@ msgid "Puesta en estación: tres fotos miden cuánto se desvía el eje polar y l
 msgstr "Polar alignment: three photos measure how far off the polar axis is and the app guides you bolt by bolt until it points at the pole."
 
 #: templates/seguimiento.html
-msgid "Pulsa <b>Iniciar</b> y usa la vista en directo con el pad de abajo como buscador: mueve el telescopio hasta ver el objeto (o apunta por delante de él) y suelta; cuando entre algo que se mueve, el seguimiento lo adquiere solo. Para una luz fija (una prueba de día), tócala en la vista. La cámara se pasa al SDK nativo mientras dura."
-msgstr "Press <b>Start</b> and use the live view with the pad below as a finder: move the telescope until you see the object (or aim ahead of it) and let go; when something moving comes in, tracking acquires it on its own. For a fixed light (a daytime test), tap it in the view. The camera switches to the native SDK while it runs."
+msgid "Pulsa <b>Iniciar</b> y usa la vista en directo con el pad como buscador: mueve el telescopio hasta ver el objeto (o apunta por delante de él) y suelta; cuando entre algo que se mueve, el seguimiento lo adquiere solo. Para una luz fija (una prueba de día), tócala en la vista. La cámara se pasa al SDK nativo mientras dura."
+msgstr "Press <b>Start</b> and use the live view with the pad as a finder: move the telescope until you see the object (or aim ahead of it) and let go; when something moving comes in, tracking acquires it on its own. For a fixed light (a daytime test), tap it in the view. The camera switches to the native SDK while it runs."
 
 #. js
 #: templates/configuracion.html

@@ -8,7 +8,7 @@
 <div class="pagina-cabecera">
     <div>
         <h1 class="pagina-titulo">{{ _("GoTo a un objeto") }}</h1>
-        <p class="pagina-sub">{{ _("Escribe o di el nombre. Tras el movimiento, el centrado por plate solving lo deja en el centro del sensor.") }}</p>
+        <p class="pagina-sub larga">{{ _("Escribe o di el nombre. Tras el movimiento, el centrado por plate solving lo deja en el centro del sensor.") }}</p>
     </div>
     <div class="pagina-acciones">
         <span class="chip" id="estado_stellarium" title="{{ _('Fuentes de coordenadas: catálogo local (OpenNGC y estrellas) y, si está abierto, Stellarium') }}"><span class="dot"></span>{{ _("Catálogo local") }}</span>
@@ -77,6 +77,12 @@
     @media (min-width: 760px) {
         .goto-layout { grid-template-columns: minmax(300px, 5fr) 4fr; }
         #extraInfo ul { grid-template-columns: 1fr 1fr; }
+    }
+    /* Móvil en vertical: los botones secundarios de dos en dos, para que quepa la pantalla entera */
+    @media (max-width: 559px) and (orientation: portrait) {
+        #gotoForm .botones { grid-template-columns: 1fr 1fr; }
+        #gotoForm .botones .btn { font-size: 13.5px; padding: 8px; gap: 6px; }
+        .goto-info { min-height: 0; }
     }
     /* Tablet en vertical: hay ancho pero sobra altura, botones más grandes */
     @media (min-width: 700px) and (orientation: portrait) {
