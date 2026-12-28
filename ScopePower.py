@@ -8837,10 +8837,30 @@ def plan_importar():
     return jsonify({"ok": True, **r, "total": plan_sesion.resumen()["total"]})
 
 
+def _ficha_cuerpo_telescopius(cuerpo):
+    """Ficha con efemérides de un cuerpo del sistema solar de una lista de Telescopius
+    (telescopius.cuerpo_movil): "luna", "marte"... o los nombres de un cometa o asteroide. None si no se puede."""
+    if isinstance(cuerpo, str):
+        return _resolver_nombre_plan(cuerpo)
+
+    def buscar():
+        return next((e for e in map(cuerpos_menores.buscar_seguro, cuerpo) if e), None)
+    entrada = buscar()
+    if entrada is None and cuerpos_menores.actualizar()[0]:     # listas del MPC sin bajar o viejas
+        entrada = buscar()
+    if entrada is None:
+        return None
+    ra, dec, info = cuerpos_menores.coordenadas(entrada["nombre"], LATITUD_OBSERVATORIO, LONGITUD_OBSERVATORIO, ALTITUD_OBSERVATORIO)
+    return {"nombre": info["nombre"], "ra_h": float(ra), "dec_deg": float(dec),
+            "tipo": "Cometa" if info["tipo"] == "cometa" else "Asteroide", "dinamico": "mpc:" + info["nombre"]}
+
+
 def _importar_telescopius(objetos, malas):
+    objetos, omitidos = telescopius.situar_cuerpos(objetos, _ficha_cuerpo_telescopius)
     r = plan_sesion.importar({"objetos": objetos}, _resolver_nombre_plan)
     r["no_encontrados"] = list(r.get("no_encontrados") or []) + list(malas)
     return {"ok": True, **r, "con_giro": sum(1 for o in objetos if o.get("giro") is not None),
+            "moviles": sum(1 for o in objetos if o.get("dinamico")), "omitidos": omitidos,
             "total": plan_sesion.resumen()["total"]}
 
 

@@ -523,9 +523,9 @@
         lector.onload = function () {
             var texto = String(lector.result || "");
             var cuerpo;
-            // Lista exportada de Telescopius: CSV con «Right Ascension» en la cabecera
+            // Lista exportada de Telescopius: CSV con «Right Ascension» (o «Ascensión recta») en la cabecera
             var cabecera = texto.replace(/^\ufeff/, "").split(/\r\n|\n|\r/)[0].toLowerCase();
-            if (cabecera.indexOf("right ascension") >= 0 && cabecera.indexOf("declination") >= 0) cuerpo = { telescopius_csv: texto };
+            if (/right ascension|ascensión recta/.test(cabecera) && /declination|declinación/.test(cabecera)) cuerpo = { telescopius_csv: texto };
             else {
                 try { var j = JSON.parse(texto); cuerpo = (j && typeof j === "object" && j.objetos) ? { plan: j } : { nombres: texto }; }
                 catch (e) { cuerpo = { nombres: texto }; }
@@ -542,6 +542,8 @@
     function textoImportados(d) {
         var t = _("✅ Importados {n}", { n: d.anadidos }) + (d.duplicados ? " · " + _("{n} ya estaban", { n: d.duplicados }) : "");
         if (d.con_giro) t += " · " + _("{n} con su giro de encuadre", { n: d.con_giro });
+        if (d.moviles) t += " · " + ngettext("{n} que se mueve: su posición se calcula al apuntar", "{n} que se mueven: su posición se calcula al apuntar", d.moviles);
+        if (d.omitidos && d.omitidos.length) t += " · ⚠️ " + _("no añadidos: {lista}", { lista: d.omitidos.map(function (o) { return o.nombre + " (" + o.motivo + ")"; }).join(", ") });
         if (d.no_encontrados && d.no_encontrados.length) t += " · " + _("no encontrados: {lista}", { lista: d.no_encontrados.join(", ") });
         return t;
     }

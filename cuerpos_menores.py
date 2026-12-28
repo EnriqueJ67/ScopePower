@@ -154,7 +154,7 @@ def cargar(forzar=False):
         with open(ruta, encoding="latin-1") as f:
             for linea in f:
                 linea = linea.strip()
-                if not linea or linea.startswith("#") or ",e," not in linea:
+                if not linea or linea.startswith("#") or not re.search(r",[ehp],", linea):      # elíptica, hiperbólica o parabólica
                     continue
                 try:
                     cuerpo = ephem.readdb(linea)
@@ -192,6 +192,25 @@ def buscar(nombre):
         if len(candidatos) == 1:
             return next(iter(candidatos.values()))
     return None
+
+
+def buscar_seguro(nombre):
+    """
+    Como `buscar`, pero sin adivinar: por la designación (C/2023 A3, 12P) o el número (4 Vesta) si los
+    trae y, si no, por el nombre entero, siempre que solo lo lleve un cuerpo (hay muchos «ATLAS»).
+    Para lo que llega de fuera y va a mover el telescopio sin que nadie elija de una lista.
+    """
+    cargar()
+    texto = " ".join(str(nombre or "").split())
+    m = (re.match(r"^([CPDXAI]/-?\d+ ?[A-Z]{1,2}\d*(?:-[A-Z]\d*)?)(?![A-Za-z0-9])", texto)
+         or re.match(r"^(\d+[PDI])(?:/|\s|$)", texto) or re.match(r"^\(?(\d+)\)?\s+[A-Z][a-z]", texto))
+    clave = _normalizar(m.group(1) if m else texto)
+    if not clave:
+        return None
+    with _lock:
+        indice = _cache["indice"]
+    entradas = indice.get(clave) or indice.get(clave.replace(" ", "")) or []
+    return entradas[0] if len({e["nombre"] for e in entradas}) == 1 else None
 
 
 def _patron_a_regex(patron):

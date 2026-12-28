@@ -718,7 +718,7 @@ msgstr "Plan settings"
 msgid "Ajustes no válidos"
 msgstr "Invalid settings"
 
-#: ScopePower.py
+#: ScopePower.py plan_sesion.py
 msgid "Al Sol no se va con el plan: usa el GoTo con el filtro solar puesto"
 msgstr "The plan doesn't go to the Sun: use GoTo with the solar filter on"
 
@@ -13359,6 +13359,10 @@ msgstr "no connection to the DSS right now"
 msgid "ajuste no válido"
 msgstr "invalid setting"
 
+#: telescopius.py
+msgid "al Sol no se va con el plan"
+msgstr "the plan never goes to the Sun"
+
 #. js
 #: ScopePower.py
 msgid "alineación"
@@ -15072,6 +15076,11 @@ msgstr "no known objects in the field"
 msgid "nivel {pct} %"
 msgstr "level {pct} %"
 
+#: static/js/plan.js
+#, python-brace-format
+msgid "no añadidos: {lista}"
+msgstr "not added: {lista}"
+
 #. js
 #: templates/planetario.html
 #, python-brace-format
@@ -15604,6 +15613,14 @@ msgstr "it has moved {px} px in {min} min"
 #, python-brace-format
 msgid "se ha perdido la cruz de la Bahtinov en {p}: ¿muy desenfocado o una nube?"
 msgstr "lost the Bahtinov cross at {p}: badly out of focus or a cloud?"
+
+#: telescopius.py
+msgid "se mueve y no sé calcular dónde estará"
+msgstr "it moves and I can't work out where it will be"
+
+#: plan_sesion.py
+msgid "se mueve y no sé calcular dónde está ahora"
+msgstr "it moves and I can't work out where it is now"
 
 #: plan_sesion.py
 #, python-brace-format
@@ -16701,6 +16718,13 @@ msgstr "{n} for quality"
 #, python-brace-format
 msgid "{n} por rastros o luces"
 msgstr "{n} for trails or lights"
+
+#: static/js/plan.js
+#, python-brace-format
+msgid "{n} que se mueve: su posición se calcula al apuntar"
+msgid_plural "{n} que se mueven: su posición se calcula al apuntar"
+msgstr[0] "{n} that moves: its position is worked out when pointing"
+msgstr[1] "{n} that move: their position is worked out when pointing"
 
 #: static/js/plan.js
 #, python-brace-format

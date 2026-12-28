@@ -352,6 +352,11 @@ def borrar_plan(nombre):
             os.remove(ruta)
 
 
+def es_el_sol(nombre):
+    """El Sol no entra en ningún plan: el plan apunta solo, sin nadie que confirme el filtro solar."""
+    return normalizar_clave(nombre) in ("sol", "elsol", "sun", "thesun")
+
+
 def _nuevo_id():
     return uuid.uuid4().hex[:6]
 
@@ -373,14 +378,20 @@ def anadir(nombre, ra_h, dec_deg, tipo="", dinamico=None, fotos=None, zoom=None,
     Añade un objeto. Devuelve (objeto, duplicado): si ya había uno con ese nombre no se repite
     (pero si llega con giro y el que había no lo tenía, se le pone). Si llega con un mosaico,
     el que había se cambia a ese mosaico, con su centro y sus fotos: duplicado = "actualizado".
+    Uno que se mueve y estaba con coordenadas fijas pasa a llevar sus efemérides (`dinamico`).
     `en_plan`: nombre de un plan guardado que no es el activo; el objeto va a ese (su fichero).
     """
+    if es_el_sol(nombre):
+        raise ValueError(_("Al Sol no se va con el plan: usa el GoTo con el filtro solar puesto"))
+
     def fn(plan):
         clave = normalizar_clave(nombre)
         for o in plan["objetos"]:
             if normalizar_clave(o["nombre"]) == clave:
                 if o.get("giro") is None and _giro(giro) is not None:
                     o["giro"] = _giro(giro)
+                if dinamico and not o.get("dinamico") and o["estado"] != "en_curso":
+                    o.update(dinamico=dinamico, ra_h=float(ra_h) % 24.0, dec_deg=float(dec_deg), tipo=str(tipo or o["tipo"]))
                 m = _mosaico(mosaico)
                 if m and o["estado"] != "en_curso":
                     o.update(mosaico=m, ra_h=float(ra_h) % 24.0, dec_deg=max(-90.0, min(90.0, float(dec_deg))))
@@ -604,7 +615,7 @@ def importar(datos, resolver_nombre):
             except Exception as ex:
                 log.warning("Plan: no se pudo resolver %s: %s", nombre, ex)
                 ficha = None
-        if not ficha:
+        if not ficha or es_el_sol(ficha["nombre"]):
             no_encontrados.append(nombre)
             continue
         o, dup = anadir(ficha["nombre"], ficha["ra_h"], ficha["dec_deg"], ficha.get("tipo", ""),
@@ -648,8 +659,8 @@ def _ms(t):
     return int(round(t.unix * 1000)) if t is not None else None
 
 
-def coordenadas_dinamicas(objeto, lat, lon, alt_m, cuando):
-    """(ra_h, dec_deg) de un planeta, la Luna o un cuerpo menor en `cuando` (Time); las guardadas si falla."""
+def efemerides(objeto, lat, lon, alt_m, cuando):
+    """(ra_h, dec_deg) de un planeta, la Luna o un cuerpo menor en `cuando` (Time), o None si no se puede calcular."""
     d = objeto.get("dinamico")
     try:
         if d in NOMBRES_CUERPOS:
@@ -662,7 +673,15 @@ def coordenadas_dinamicas(objeto, lat, lon, alt_m, cuando):
             if r:
                 return float(r[0]), float(r[1])
     except Exception as e:
-        log.warning("Plan: sin efemérides de %s (%s); se usan las coordenadas guardadas", objeto.get("nombre"), e)
+        log.warning("Plan: sin efemérides de %s (%s)", objeto.get("nombre"), e)
+    return None
+
+
+def coordenadas_dinamicas(objeto, lat, lon, alt_m, cuando):
+    """Como `efemerides`, con las coordenadas guardadas si falla: para las curvas de altura, no para apuntar."""
+    r = efemerides(objeto, lat, lon, alt_m, cuando)
+    if r:
+        return r
     return float(objeto["ra_h"]), float(objeto["dec_deg"])
 
 
@@ -1204,7 +1223,15 @@ class TrabajoPlan:
         lat, lon, alt_m = deps.lugar()
         ra, dec = float(objeto["ra_h"]), float(objeto["dec_deg"])
         if objeto.get("dinamico"):
-            ra, dec = coordenadas_dinamicas(objeto, lat, lon, alt_m, Time.now())
+            posicion = efemerides(objeto, lat, lon, alt_m, Time.now())
+            if posicion is None:
+                # Las guardadas son de otro día: apuntaría a donde ya no está
+                motivo = _("se mueve y no sé calcular dónde está ahora")
+                marcar(objeto["id"], "pendiente", motivo, sumar_intento=True)
+                self._evento(_("{objeto}: {motivo}; se deja para más tarde", objeto=objeto['nombre'], motivo=motivo))
+                self._dormir(2)
+                return
+            ra, dec = posicion
             actualizar_coords(objeto["id"], ra, dec)
 
         # Ajustes de este objeto en config.ini (el bucle y el apilador los releen en cada foto)
