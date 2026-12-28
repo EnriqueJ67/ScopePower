@@ -18,6 +18,8 @@
 #      ahora), «siempre» aunque lo sea, «nunca» nunca, y nada con el paisaje.
 #   7. Marcas de tiempo: el SER guarda la hora UTC exacta de cada fotograma y la cabecera la
 #      local y la UTC; los vídeos grabados con una o dos horas de desfase se corrigen con el .json.
+#   8. Un vídeo con todas las marcas iguales: la rotación de campo se calcula con el inicio y la
+#      duración del .json y, si no los trae, no se corrige y se dice por qué.
 #
 # Uso: python herramientas/probar_apilado_video.py   (desde la carpeta de ScopePower)
 
@@ -27,6 +29,7 @@ import json
 import time
 import shutil
 import tempfile
+from datetime import datetime, timezone
 
 import numpy as np
 
@@ -41,6 +44,8 @@ import vivo_dia
 datos_iers.configurar()          # astropy sin red, como en la app
 OBSERVATORIO = (39.6, -0.5, 200.0)
 H_PRUEBA = [[2.9 / 3600, 0.0], [0.0, -2.9 / 3600]]     # columna → +acimut, fila hacia abajo → −altura
+INICIO_VIDEO = 1792238400.0      # 17-oct-2026 a las 12:00:00 UTC: la hora de los vídeos sintéticos, con el Sol alto
+FPS_VIDEO = 20
 
 
 def sol_rgb(h, w, cx, cy, r, sigma, rng, ruido=300.0):
@@ -85,10 +90,15 @@ def probar_desmosaicado():
 
 
 def escribir_ser(carpeta, nombre, frames, meta):
-    g = grabador_video.Grabacion(carpeta, ("ser",), ancho=frames[0].shape[1], alto=frames[0].shape[0], fps=20,
+    g = grabador_video.Grabacion(carpeta, ("ser",), ancho=frames[0].shape[1], alto=frames[0].shape[0], fps=FPS_VIDEO,
                                  bayer="RGGB", bits=16, nombre=nombre, disco_minimo=0)
-    for f in frames:
-        g.encolar(f)
+    # La hora de cada fotograma se da aquí (un fotograma cada 1/FPS_VIDEO s) en vez de dejar que encolar() lea
+    # el reloj: los 48 fotogramas se encolan en pocos milisegundos y con el reloj de Windows a saltos de 15,6 ms
+    # (Python anterior al 3.13 en una máquina donde nadie pide más resolución, como las de GitHub) salían a
+    # veces todos con la misma marca. Entonces angulos_de_rotacion no puede usar las marcas, la rotación de
+    # campo no se corrige y la prueba fallaba al azar
+    for i, f in enumerate(frames):
+        g.encolar(f, datetime.fromtimestamp(INICIO_VIDEO + i / FPS_VIDEO, timezone.utc))
     for __ in range(100):
         if g.frames >= len(frames):
             break
@@ -113,13 +123,15 @@ def probar_apilado(carpeta):
     frames[20] = (frames[20] // 4).astype(np.uint16)
     meta = {"objetivo": "sol", "campo": 0.35, "exposicion_s": 0.0005, "ganancia": 0, "patron": "RGGB", "formato": "RAW16",
             "bits": 16, "orientacion": "traspuesta", "px_um": 3.76, "negro": 1500.0, "balance": {"r": 1.0, "b": 1.6},
-            "instante": time.time()}
+            "instante": INICIO_VIDEO}
     ruta = escribir_ser(carpeta, "Sol_20261017_120000", frames, meta)
     cab = grabador_video.leer_cabecera_ser(ruta)
     assert cab["frames"] == n and cab["bits"] == 16 and cab["color"] == 8 and cab["con_tiempos"], cab
 
     lector = apilado_video.LectorSER(ruta)
     assert lector.frames == n and lector.patron == "RGGB" and lector.duracion_s() is not None
+    # Las horas dadas a encolar() llegan tal cual al SER (y no las del reloj al encolar o al escribir)
+    assert np.allclose(lector.tiempos(), INICIO_VIDEO + np.arange(n) / FPS_VIDEO, atol=1e-6), lector.tiempos() - INICIO_VIDEO
     assert np.array_equal(lector.fotograma(5), frames[5]), "el memmap no devuelve el fotograma tal cual"
     info = apilado_video.info_video(ruta)
     assert info["frames"] == n and info["objetivo"] == "sol" and info["mb"] > 9, info
@@ -190,6 +202,25 @@ def probar_decision_rotacion(ruta):
     assert apilado_video.modo_rotacion("NUNCA") == "nunca" and apilado_video.modo_rotacion("x") == "automatico"
     lector.cerrar()
     print(f"✅ cuándo se corrige la rotación de campo: {len(casos)} casos (automático, siempre, nunca, ecuatorial, paisaje)")
+
+
+def probar_marcas_iguales(carpeta):
+    """Un SER con la misma hora en todos los fotogramas: vale el inicio y la duración del .json; sin ellos, no se corrige."""
+    ruta = os.path.join(carpeta, "marcas_iguales.ser")
+    g = grabador_video.GrabadorSER(ruta, 8, 8, bayer="RGGB", bits=16)
+    for __ in range(5):
+        g.escribir(np.zeros((8, 8), np.uint16), datetime.fromtimestamp(INICIO_VIDEO, timezone.utc))
+    g.cerrar()
+    lector = apilado_video.LectorSER(ruta)
+    assert float(np.ptp(lector.tiempos())) == 0.0, lector.tiempos()
+    base = {"objetivo": "sol", "observatorio": list(OBSERVATORIO), "H_camara": H_PRUEBA, "orientacion": "traspuesta"}
+    sin_json, motivo = apilado_video.angulos_de_rotacion(lector, base)
+    assert sin_json is None and motivo, (sin_json, motivo)
+    angulos, aviso = apilado_video.angulos_de_rotacion(lector, dict(base, instante=INICIO_VIDEO, duracion_s=120.0))
+    assert angulos is not None and len(angulos) == 5 and float(np.ptp(angulos)) > 0, (angulos, aviso)
+    lector.cerrar()
+    print(f"✅ marcas de tiempo todas iguales: la rotación sale del inicio y la duración del .json "
+          f"({float(np.ptp(angulos)):.2f}° en 2 min); sin ellos no se corrige («{motivo}»)")
 
 
 def probar_trabajo(ruta):
@@ -427,6 +458,7 @@ if __name__ == "__main__":
         probar_desmosaicado()
         ruta = probar_apilado(carpeta)
         probar_decision_rotacion(ruta)
+        probar_marcas_iguales(carpeta)
         probar_trabajo(ruta)
         probar_grabacion_vivo(carpeta)
         print("✅ probar_apilado_video: todo correcto")
