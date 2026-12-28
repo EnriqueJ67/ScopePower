@@ -396,6 +396,59 @@ def prueba_apilado_detenido():
     e.fin()
 
 
+def prueba_no_puede_volver():
+    print()
+    print("La montura no puede volver de la estrella al objeto")
+    e = Escenario()
+    ir = e._mover
+
+    def mover(ra, dec, cancelar):
+        if (ra, dec) == Escenario.OBJETO:
+            raise RuntimeError("la montura no responde")
+        ir(ra, dec, cancelar)
+    e.pausa._mover = mover
+    e.bucle.iniciar()
+    esperar(lambda: len(e.fotos) >= 1)
+    e.pausa.iniciar("bahtinov")
+    esperar(lambda: e.pausa.fase == "enfocando")
+    n = len(e.fotos)
+    e.pausa.enfocado()
+    comprobar(esperar(lambda: not e.pausa.activo), "el flujo termina")
+    time.sleep(1.0)
+    comprobar(len(e.fotos) == n, "no se apila ninguna foto de la estrella")
+    comprobar(e.bucle.activo and e.bucle.pausado and "no responde" in e.bucle.motivo_pausa,
+              f"el apilado queda en pausa y dice por qué ({e.bucle.motivo_pausa})")
+    comprobar(not e.apilado_pausado, "al pulsar Reanudar solo hay que soltar el bucle")
+    e.fin()
+
+
+def prueba_plan_pasa_al_siguiente():
+    print()
+    print("El plan pasa al objeto siguiente mientras el telescopio vuelve de la estrella")
+    e = Escenario()
+    ir = e._mover
+    volviendo = threading.Event()
+
+    def mover(ra, dec, cancelar):
+        ir(ra, dec, cancelar)
+        if (ra, dec) == Escenario.OBJETO:
+            # Lo que hace el plan con el objeto completo: para este apilado y arranca otro
+            e.bucle.detener("siguiente objeto")
+            e.bucle.esperar_fin(5)
+            e.bucle.iniciar()
+            volviendo.set()
+    e.pausa._mover = mover
+    e.bucle.iniciar()
+    esperar(lambda: len(e.fotos) >= 1)
+    e.pausa.iniciar("bahtinov")
+    esperar(lambda: e.pausa.fase == "enfocando")
+    e.pausa.enfocado()
+    comprobar(volviendo.wait(10) and esperar(lambda: not e.pausa.activo), "el flujo termina")
+    comprobar(not e.centrados, "no se recentra en el objeto anterior")
+    comprobar(not e.pausa.reanudado and e.bucle.activo and not e.bucle.pausado, "el apilado nuevo sigue a lo suyo")
+    e.fin()
+
+
 def prueba_mosaico_apilando():
     print()
     print("Reenfoque a mitad de una tesela del mosaico")
@@ -433,6 +486,8 @@ def main():
     prueba_auto_cancelado_y_fallido()
     prueba_bahtinov()
     prueba_apilado_detenido()
+    prueba_no_puede_volver()
+    prueba_plan_pasa_al_siguiente()
     prueba_mosaico_apilando()
     print()
     if FALLOS:

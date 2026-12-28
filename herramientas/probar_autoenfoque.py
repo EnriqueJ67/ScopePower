@@ -89,13 +89,15 @@ CONF = dict(enfocador.POR_DEFECTO, paso_curva=100, puntos_curva=9, holgura=30, a
             segundos_punto=0.15, fotogramas_punto=5)
 
 
-def correr(medir, inicial, holgura_sim=30, conf=None, metodo="auto", objetivo="", parar_tras_s=None, guardar_config=None):
+def correr(medir, inicial, holgura_sim=30, conf=None, metodo="auto", objetivo="", parar_tras_s=None, guardar_config=None,
+           volver_si_falla=False):
     sim = enfocador.EnfocadorSimulado(maximo=20000, inicial=inicial, velocidad=20000.0, holgura=holgura_sim)
     motor = enfocador.Enfocador(TrabajadorFalso(sim))
     ruta = os.path.join(tempfile.mkdtemp(prefix="autoenfoque_"), "enfocador.json")
     trabajo = autoenfoque.TrabajoAutoenfoque(ruta_guardados=ruta)
     with VivoFalso(trabajo, sim, medir):
-        trabajo.iniciar(motor, conf or CONF, metodo=metodo, objetivo=objetivo, guardar_config=guardar_config)
+        trabajo.iniciar(motor, conf or CONF, metodo=metodo, objetivo=objetivo, guardar_config=guardar_config,
+                        volver_si_falla=volver_si_falla)
         if parar_tras_s:
             time.sleep(parar_tras_s)
             trabajo.parar()
@@ -179,6 +181,15 @@ def main():
     est = trabajo.estado()
     comprobar(est["fase"] == "parado" and not est["en_curso"], f"fase {est['fase']}")
     comprobar(not sim.IsMoving, "el enfocador está quieto")
+    trabajo, sim, ruta = correr(estrella(10500), inicial=10000, parar_tras_s=0.5, volver_si_falla=True)
+    comprobar(trabajo.estado()["fase"] == "parado" and sim.Position == 10000,
+              f"en mitad del apilado (volver_si_falla) vuelve a donde estaba ({sim.Position})")
+
+    def nube(p, moviendo, rng):
+        return None if p < 9800 else {"fwhm_g": 3.0}
+    trabajo, sim, ruta = correr(nube, inicial=10000, volver_si_falla=True)
+    comprobar(trabajo.estado()["error"] and sim.Position == 10000,
+              f"si falla a mitad de la curva (una nube), también vuelve ({sim.Position}: {trabajo.estado()['error']})")
 
     print("7. Lo que se toma de cada fotograma")
     comprobar(autoenfoque.muestra({"fwhm_g": 3.1, "movida": True}) is None, "estrella movida: no cuenta")
