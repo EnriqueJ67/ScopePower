@@ -1020,12 +1020,21 @@ msgstr ""
 msgid "Apilado en pausa. Pon la tapa del telescopio para hacer los darks"
 msgstr ""
 
+#: reenfoque.py
+msgid "Apilado en pausa: el telescopio no ha podido volver al objeto"
+msgstr ""
+
 #: bucle_captura.py
 msgid "Apilado en pausa: el volteo de meridiano ha fallado"
 msgstr ""
 
 #: pausa_darks.py reenfoque.py
 msgid "Apilado en pausa: esperando a que termine la foto en curso"
+msgstr ""
+
+#: reenfoque.py
+#, python-brace-format
+msgid "Apilado en pausa: {e}. Haz GoTo al objeto y pulsa Reanudar"
 msgstr ""
 
 #: templates/apilado.html templates/home.html

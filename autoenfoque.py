@@ -245,11 +245,13 @@ class TrabajoAutoenfoque:
                     "puntos": list(self.puntos), "ajuste": self.ajuste, "destino": self.destino,
                     "resultado": self.resultado}
 
-    def iniciar(self, enfocador, conf, metodo="auto", objetivo="", voz=None, vivo_activo=None, guardar_config=None):
+    def iniciar(self, enfocador, conf, metodo="auto", objetivo="", voz=None, vivo_activo=None, guardar_config=None,
+                volver_si_falla=False):
         """
         Arranca en un hilo. `enfocador`: enfocador.Enfocador; `conf`: enfocador.leer_config();
         `vivo_activo`: función que dice si el vivo sigue en marcha; `guardar_config`: función
-        ({clave: valor}) que escribe en [Enfocador] lo que mide la calibración.
+        ({clave: valor}) que escribe en [Enfocador] lo que mide la calibración. `volver_si_falla`: si
+        falla o se para, el enfocador vuelve a donde estaba (el reenfoque en mitad del apilado).
         """
         if metodo not in METODOS:
             raise ValueError(_("Método de enfoque desconocido"))
@@ -261,7 +263,7 @@ class TrabajoAutoenfoque:
             self.metodo, self.objetivo = metodo, str(objetivo or "")
         self._cancelar.clear()
         self._hilo = threading.Thread(target=self._ejecutar, name="autoenfoque", daemon=True,
-                                      args=(enfocador, conf, metodo, voz, vivo_activo or (lambda: True), guardar_config))
+                                      args=(enfocador, conf, metodo, voz, vivo_activo or (lambda: True), guardar_config, volver_si_falla))
         self._hilo.start()
 
     def parar(self):
@@ -282,7 +284,17 @@ class TrabajoAutoenfoque:
                 self.fase = fase
         log.info("Autoenfoque: %s", texto)
 
-    def _ejecutar(self, enfocador, conf, metodo, voz, vivo_activo, guardar_config=None):
+    def _volver_a(self, enfocador, posicion, conf):
+        """A `posicion` llegando desde abajo, aunque se haya pedido parar. Nunca lanza."""
+        try:
+            enfocador.mover(max(0, posicion - int(conf["holgura"]) - int(conf["paso_curva"])))
+            enfocador.mover(posicion)
+            log.info("Autoenfoque sin terminar: el enfocador vuelve a %d", posicion)
+        except Exception as e:
+            log.warning("Autoenfoque sin terminar: el enfocador no pudo volver a %d (%s)", posicion, e)
+
+    def _ejecutar(self, enfocador, conf, metodo, voz, vivo_activo, guardar_config=None, volver_si_falla=False):
+        pos0 = None
         decir = (lambda t: voz.decir(t, categoria="capturas")) if voz else (lambda t: None)
         try:
             self._msg(_("empezando"), fase="empezando")
@@ -333,13 +345,17 @@ class TrabajoAutoenfoque:
             self._msg(texto, fase="terminado")
             decir(_("Autoenfoque terminado"))
         except Cancelado:
-            self._msg(_("parado"), fase="parado")
             enfocador.parar()
+            if volver_si_falla and pos0 is not None:
+                self._volver_a(enfocador, pos0, conf)
+            self._msg(_("parado"), fase="parado")
         except Exception as e:
             if isinstance(e, RuntimeError):
                 log.warning("Autoenfoque: %s", e)     # lo esperable (curva plana, sin estrella...): sin traza
             else:
                 log.exception("Autoenfoque: falló")
+            if volver_si_falla and pos0 is not None:
+                self._volver_a(enfocador, pos0, conf)
             with self._lock:
                 self.error = str(e)
                 self.fase = "error"

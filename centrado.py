@@ -202,6 +202,11 @@ class TrabajoCentrado:
             log.info("GoTo nuevo: se anula el centrado del anterior (%s)", "en marcha" if en_curso else "en espera")
         return turno
 
+    def turno_actual(self):
+        """El turno vigente, para quien va a centrar más tarde sin que haya un GoTo nuevo."""
+        with self._lock:
+            return self._turno
+
     def turno_vigente(self, turno):
         with self._lock:
             return turno == self._turno

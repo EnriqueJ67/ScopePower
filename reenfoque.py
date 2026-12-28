@@ -27,8 +27,9 @@
 #       el usuario enfoque con la máscara en Cámara y pulse «Enfocado: volver». Entonces vuelve
 #       al sitio apuntado, recentra con plate solving y reanuda. Las fotos siguientes se alinean
 #       con las de antes por sus WCS, como tras un volteo de meridiano.
-#   Cancelar a medias también vuelve al sitio y reanuda. Si el apilado se detiene mientras tanto,
-#   se termina sin moverse ni reanudar nada.
+#   Cancelar a medias también vuelve al sitio y reanuda. Si no puede volver, deja el apilado en
+#   pausa: seguir sería apilar la estrella. Si el apilado se detiene mientras tanto (aunque el plan
+#   haya empezado ya otro), se termina sin moverse ni reanudar nada.
 #
 # El módulo no importa la app: recibe el bucle y unas funciones (mover la montura, centrar, el
 # vivo, el autoenfoque...) para poder probarlo sin equipo (herramientas/probar_reenfoque.py).
@@ -273,6 +274,7 @@ class PausaEnfoque:
         self.resultado = ""         # lo que dejó el autoenfoque o el recentrado
         self.reanudado = False
         self._salio = False
+        self._arranque = None       # qué apilado se está reenfocando (bucle.inicio)
         self.t_ultimo_auto = None   # time.monotonic() del último reenfoque automático
 
     # ── Consultas ─────────────────────────────────────────────────────
@@ -313,6 +315,7 @@ class PausaEnfoque:
             self.modo, self.automatico = modo, bool(automatico)
             self.estrella = self.origen = None
             self._salio = False
+            self._arranque = getattr(self._bucle, "inicio", None)
             self.error = self.resultado = ""
             self.reanudado = False
             self.fase = "esperando_foto"
@@ -356,6 +359,10 @@ class PausaEnfoque:
         return not self.activo
 
     # ── Hilo ──────────────────────────────────────────────────────────
+    def _sigue(self):
+        """El apilado que se pausó sigue en marcha: ni detenido ni sustituido por el objeto siguiente del plan."""
+        return self._bucle.activo and getattr(self._bucle, "inicio", None) == self._arranque
+
     def _foto_terminada(self):
         return (getattr(self._bucle, "parado_en_pausa", True) and not self._camara.ocupado
                 and not self._captura_en_curso())
@@ -363,7 +370,7 @@ class PausaEnfoque:
     def _esperar(self, condicion, cortar_con_cancelar=True):
         """Espera a condicion(); False si el apilado se detiene (o se cancela, si se pide)."""
         while not condicion():
-            if not self._bucle.activo:
+            if not self._sigue():
                 return False
             if cortar_con_cancelar and self._cancelar.is_set():
                 raise Cancelado()
@@ -389,11 +396,17 @@ class PausaEnfoque:
                     self.error = str(e)
             finally:
                 self._parar_vivo()
-            if not self._bucle.activo:
+            if not self._sigue():
                 self._terminar_sin_reanudar(_("El apilado se ha detenido; no se vuelve al objeto"))
                 return
             if self._salio:
-                self._volver_al_origen()
+                en_el_objeto = self._volver_al_origen()
+                if not self._sigue():
+                    self._terminar_sin_reanudar(_("El apilado se ha detenido; no se vuelve al objeto"))
+                    return
+                if not en_el_objeto:
+                    self._quedar_en_pausa()
+                    return
             if enfocado and self._al_terminar:
                 try:
                     self._al_terminar(True)
@@ -414,11 +427,11 @@ class PausaEnfoque:
             e = self._af_estado() or {}
             if not e.get("en_curso"):
                 break
-            if not self._bucle.activo or self._cancelar.is_set():
+            if not self._sigue() or self._cancelar.is_set():
                 self._af_parar()
                 while (self._af_estado() or {}).get("en_curso"):
                     time.sleep(self._intervalo)
-                if not self._bucle.activo:
+                if not self._sigue():
                     return False
                 raise Cancelado()
             if e.get("mensaje"):
@@ -454,6 +467,8 @@ class PausaEnfoque:
             raise
         if self._cancelar.is_set():
             raise Cancelado()
+        if not self._sigue():
+            return False
         try:
             self._vivo_iniciar()
             texto = _("En {estrella}. Pon la máscara Bahtinov, enfoca en Cámara con el vivo, quita la máscara y "
@@ -464,7 +479,7 @@ class PausaEnfoque:
         self._msg(texto, fase="enfocando")
         self._voz(_("Telescopio en {estrella}. Pon la máscara y enfoca", estrella=estrella["nombre"]))
         while not self._volver.is_set():
-            if not self._bucle.activo:
+            if not self._sigue():
                 return False
             self._volver.wait(self._intervalo)
         return not self._cancelar.is_set()
@@ -476,6 +491,7 @@ class PausaEnfoque:
             log.warning("Reenfoque: no se pudo parar el vivo: %s", e)
 
     def _volver_al_origen(self):
+        """Vuelve y recentra. False si la montura no pudo volver (el recentrado fallido no cuenta)."""
         ra, dec = self.origen
         self._msg(_("Volviendo al objeto y recentrando"), fase="volviendo")
         self._voz(_("Volviendo al objeto"))
@@ -485,7 +501,9 @@ class PausaEnfoque:
             log.warning("Reenfoque: la vuelta al objeto falló: %s", e)
             with self._lock:
                 self.error = _("no se pudo volver al objeto: {e}", e=e)
-            return
+            return False
+        if not self._sigue():
+            return True
         try:
             texto = self._centrar(ra, dec, _("vuelta del reenfoque"), None)
             if texto:
@@ -493,6 +511,19 @@ class PausaEnfoque:
                     self.resultado = (self.resultado + " · " if self.resultado else "") + _("recentrado: {r}", r=texto)
         except Exception as e:
             log.warning("Reenfoque: el recentrado falló (%s); se sigue apilando", e)
+        return True
+
+    def _quedar_en_pausa(self):
+        """La montura no está en el objeto: el apilado se queda en pausa, con el motivo a la vista."""
+        texto = _("Apilado en pausa: {e}. Haz GoTo al objeto y pulsa Reanudar", e=self.error)
+        with self._lock:
+            self.fase = ""
+            self.mensaje = texto
+            self.reanudado = False
+        self._reanudar_apilado()        # solo espera el bucle: al pulsar Reanudar no hace falta nada más
+        self._bucle.pausar(texto)
+        log.error("Reenfoque terminado sin volver al objeto: %s", self.error)
+        self._voz(_("Apilado en pausa: el telescopio no ha podido volver al objeto"))
 
     def _reanudar(self, enfocado):
         if self.error:

@@ -145,6 +145,11 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python herramientas/probar_goto_seguidos.py
 
+      - name: Prueba de los cruces al mover la montura (GoTo, volteo, reenfoque, plan y aparcado a la vez)
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python herramientas/probar_cruces_montura.py
+
       - name: Prueba de la ubicación y la hora que manda solo el móvil (cuándo se cambian y cuándo no)
         env:
           PYTHONIOENCODING: utf-8

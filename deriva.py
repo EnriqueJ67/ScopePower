@@ -237,6 +237,20 @@ class Deriva:
             return True
         return False
 
+    def encuadre(self, apuntado):
+        """
+        SkyCoord del centro de la primera foto resuelta de la sesión: el encuadre real del apilado,
+        medido en el cielo y no con los codificadores. None si aún no hay ninguna o si la montura
+        (`apuntado`, según sus codificadores) ya no está donde se hizo la última foto.
+        """
+        with self._lock:
+            if self.referencia is None:
+                return None
+            if (self.ultimo_apuntado is not None
+                    and float(self.ultimo_apuntado.separation(apuntado).arcsec) > DESVIO_AJENO_ARCSEC):
+                return None
+            return self.referencia[0].icrs
+
     # ── Estado para la web ────────────────────────────────────────────
     def estado(self, escala_arcsec_px=None):
         with self._lock:

@@ -1022,6 +1022,10 @@ msgstr "Stacking stopped. Plan paused"
 msgid "Apilado en pausa. Pon la tapa del telescopio para hacer los darks"
 msgstr "Stacking paused. Put the cap on the telescope to take the darks"
 
+#: reenfoque.py
+msgid "Apilado en pausa: el telescopio no ha podido volver al objeto"
+msgstr "Stacking paused: the telescope could not return to the object"
+
 #: bucle_captura.py
 msgid "Apilado en pausa: el volteo de meridiano ha fallado"
 msgstr "Stacking paused: the meridian flip failed"
@@ -1029,6 +1033,11 @@ msgstr "Stacking paused: the meridian flip failed"
 #: pausa_darks.py reenfoque.py
 msgid "Apilado en pausa: esperando a que termine la foto en curso"
 msgstr "Stacking paused: waiting for the current photo to finish"
+
+#: reenfoque.py
+#, python-brace-format
+msgid "Apilado en pausa: {e}. Haz GoTo al objeto y pulsa Reanudar"
+msgstr "Stacking paused: {e}. GoTo the object and press Resume"
 
 #: templates/apilado.html templates/home.html
 msgid "Apilado en tiempo real"

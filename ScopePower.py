@@ -950,11 +950,16 @@ SEPARACION_MISMO_OBJETO_DEG = 1.0
 
 def _objetivo_volteo(actual):
     """
-    Adónde volver tras el volteo (SkyCoord ICRS): el último GoTo o el punto de partida del
-    dither si están a menos de 1° de donde apunta la montura (el objeto del apilado, sin el
-    último paso del dither), y si no, donde apunta ahora.
+    Adónde volver tras el volteo o el reenfoque (SkyCoord ICRS): el encuadre de la primera foto del
+    apilado (deriva.py), el último GoTo o el punto de partida del dither, el primero que esté a menos
+    de 1° de donde apunta la montura, y si no, donde apunta ahora. El encuadre va antes que el GoTo
+    porque el usuario pudo afinarlo después con «Apunta aquí» o con el pad, y antes que lo que dice
+    la montura porque su idea de dónde apunta puede ir unos minutos de arco desviada.
     """
     candidatos = []
+    encuadre = deriva.estado.encuadre(actual)
+    if encuadre is not None:
+        candidatos.append((encuadre, ULTIMO_GOTO.get("objeto") or ""))
     if ULTIMO_GOTO.get("ra") is not None:
         candidatos.append((SkyCoord(ra=float(ULTIMO_GOTO["ra"]) * u.hourangle, dec=float(ULTIMO_GOTO["dec"]) * u.deg),
                            ULTIMO_GOTO.get("objeto") or ""))
@@ -986,6 +991,9 @@ def vigilar_meridiano():
     hecho = _volteo_meridiano["hecho_en"]
     volteado = hecho is not None and float(hecho.separation(actual).deg) < SEPARACION_MISMO_OBJETO_DEG
     ha = meridiano.angulo_horario_h(ra_m, time.time(), LONGITUD_OBSERVATORIO)
+    if ha < -0.1:
+        _volteo_meridiano["hecho_en"] = None     # antes del meridiano: el volteo apuntado es de otra noche
+        volteado = False
     exposicion = float(_PARAMETROS_BUCLE.get("exposicion") or EXPOSICION)
     accion = meridiano.decidir(ha, lado, exposicion, conf, volteado=volteado)
     minutos = meridiano.minutos_para_voltear(ha, conf)
@@ -1000,6 +1008,7 @@ def vigilar_meridiano():
                              n=max(1, round(minutos)))}
 
     objetivo, nombre = _objetivo_volteo(actual)
+    turno = centrado.trabajo_centrado.turno_actual()     # un GoTo o un aparcado posterior anula el recentrado
     log.info("Meridiano: volteo con HA %+.2f h, lado %s, hacia %s", ha, lado, objetivo.to_string("hmsdms"))
     voz.decir(_("Volteo de meridiano: la montura gira al otro lado del pilar"))
     ra_t, dec_t = coordenadas.a_montura(objetivo.ra.hour, objetivo.dec.deg)
@@ -1017,7 +1026,7 @@ def vigilar_meridiano():
         try:
             hilo = centrado.trabajo_centrado.iniciar(
                 camara, montura, objetivo.ra.hour, objetivo.dec.deg, objeto=nombre or _("volteo de meridiano"),
-                calcular_altitud=calcular_altitud, altura_minima=float(ALTURA_MINIMA))
+                calcular_altitud=calcular_altitud, altura_minima=float(ALTURA_MINIMA), turno=turno)
             hilo.join(timeout=900)
             res = centrado.trabajo_centrado.estado()
             mensaje += " · " + _("recentrado: {r}", r=res.get("resultado") or res.get("mensaje") or "?")
@@ -1113,11 +1122,13 @@ pausa_darks = PausaDarks(
 # Reenfocar sin cortar el apilado, el plan o el mosaico (reenfoque.py): en el sitio con el
 # enfocador motorizado, o yendo a una estrella brillante para enfocar a mano con la Bahtinov
 _enfoque_antes_del_reenfoque = {"activo": None}
+_turno_reenfoque = {"turno": None}      # el del último movimiento del reenfoque (centrado.nuevo_goto)
 
 
-def _posicion_montura_j2000():
-    ra_m, dec_m = montura.ejecutar(lambda tel: (tel.RightAscension, tel.Declination), timeout=10)
-    return coordenadas.desde_montura(ra_m, dec_m)
+def _posicion_para_volver():
+    """(ra_h, dec_deg) J2000 del encuadre del apilado, adonde se vuelve y se recentra tras reenfocar."""
+    objetivo, __ = _objetivo_volteo(montura.ejecutar(dither.apuntado_icrs, timeout=10))
+    return float(objetivo.ra.hour), float(objetivo.dec.deg)
 
 
 def _estrella_para_reenfocar(ra_h, dec_deg):
@@ -1152,13 +1163,14 @@ def _centrar_vuelta_reenfoque(ra, dec, nombre, cancelar):
     deriva.estado.reiniciar("reenfoque")
     _apuntado_cache["t"] = 0.0
     time.sleep(asentamiento_montura())
-    r = centrar_y_esperar(nombre, ra, dec, cancelar=cancelar)
+    r = centrar_y_esperar(nombre, ra, dec, cancelar=cancelar, turno=_turno_reenfoque["turno"])
     return r.get("detalle") or r.get("centrado") or ""
 
 
 def _mover_para_reenfocar(ra, dec, cancelar):
     if calcular_altitud(ra=ra, dec=dec) < float(ALTURA_MINIMA):
         raise RuntimeError(_("el destino está por debajo de la altura mínima"))
+    _turno_reenfoque["turno"] = centrado.trabajo_centrado.nuevo_goto()
     try:
         mover_montura_y_esperar(ra, dec, cancelar)
     except ErrorHardware as e:
@@ -1182,14 +1194,15 @@ def _iniciar_vivo_reenfoque():
 def _iniciar_autoenfoque_reenfoque():
     autoenfoque.trabajo.iniciar(motor_enfoque, enfocador.leer_config(), metodo="curva", objetivo="paisaje", voz=voz,
                                 vivo_activo=lambda: vivo_dia.trabajo_vivo.en_curso,
-                                guardar_config=lambda valores: _guardar_en_config("Enfocador", valores))
+                                guardar_config=lambda valores: _guardar_en_config("Enfocador", valores),
+                                volver_si_falla=True)
 
 
 from reenfoque import PausaEnfoque
 pausa_enfoque = PausaEnfoque(
     bucle=bucle, camara=camara, pausar_apilado=pausar_apilado, reanudar_apilado=reanudar_apilado,
     captura_en_curso=lambda: estado_captura.como_dict()["en_curso"],
-    posicion_actual=_posicion_montura_j2000, estrella_cercana=_estrella_para_reenfocar,
+    posicion_actual=_posicion_para_volver, estrella_cercana=_estrella_para_reenfocar,
     mover=_mover_para_reenfocar, centrar=_centrar_vuelta_reenfoque,
     vivo_iniciar=_iniciar_vivo_reenfoque, vivo_parar=_parar_vivo_del_reenfoque,
     autoenfoque_iniciar=_iniciar_autoenfoque_reenfoque, autoenfoque_estado=autoenfoque.trabajo.estado,
@@ -1716,6 +1729,7 @@ def _trabajo_aparcar():
                 bucle.detener(_("Aparcar la montura"))
         except Exception:
             pass
+        centrado.trabajo_centrado.nuevo_goto()      # el centrado que esperaba tras un GoTo no la saca del aparcado
         _pad_parar("aparcar la montura")
         r = montura.ejecutar(_aparcar, timeout=APARCAR_TIMEOUT_S)
         log.warning("Montura aparcada: %s", r)
@@ -2536,7 +2550,7 @@ def _espera_hora_auto():
         return _("el equipo está ocupado")
     # Lo apuntado con fecha futura es de antes de que el reloj se atrasara: no dice nada de esta noche
     hechos = guia.hechos()
-    if (ULTIMO_GOTO or _montura_sincronizada["si"] or alineacion.trabajo_alineacion.terminado
+    if (ULTIMO_GOTO or _montura_sincronizada["si"] or centrado.trabajo_centrado.terminado or alineacion.trabajo_alineacion.terminado
             or puesta_estacion.trabajo_puesta_estacion.terminado
             or any(hechos.get(k, float("inf")) <= time.time() for k in ("alineacion", "puesta_estacion"))):
         return _("la montura ya está alineada o ha hecho un GoTo, y un salto del reloj lo desplazaría")
@@ -4416,7 +4430,7 @@ def goto_sincrono(nombre, ra, dec, fuente, centrar=True, cancelar=None, info=Non
     ra, dec = float(ra), float(dec)
     if calcular_altitud(ra=ra, dec=dec) < float(ALTURA_MINIMA):
         return {"ok": False, "motivo": _("por debajo de la altura mínima"), "bajo_altura_minima": True}
-    centrado.trabajo_centrado.nuevo_goto()      # anula el centrado pendiente de un GoTo anterior
+    turno = centrado.trabajo_centrado.nuevo_goto()      # anula el centrado pendiente de un GoTo anterior
     ULTIMO_GOTO.clear()
     ULTIMO_GOTO.update({"ra": ra, "dec": dec, "objeto": nombre, "fuente": fuente,
                         "hora": datetime.now().isoformat(timespec="seconds")})
@@ -4440,7 +4454,7 @@ def goto_sincrono(nombre, ra, dec, fuente, centrar=True, cancelar=None, info=Non
         return {"ok": True, "centrado": None, "detalle": _("de día no hay centrado (sin estrellas que resolver)")}
     time.sleep(asentamiento_montura())
     return dict({"ok": True}, **centrar_y_esperar(nombre, ra, dec, cancelar=cancelar, al_centrar=al_centrar,
-                                                  espera_centrado_s=espera_centrado_s))
+                                                  espera_centrado_s=espera_centrado_s, turno=turno))
 
 
 def mover_montura_y_esperar(ra, dec, cancelar=None):
@@ -4475,11 +4489,15 @@ def mover_montura_y_esperar(ra, dec, cancelar=None):
     montura.ejecutar(_mover, timeout=200)
 
 
-def centrar_y_esperar(nombre, ra, dec, cancelar=None, al_centrar=None, espera_centrado_s=None):
+def centrar_y_esperar(nombre, ra, dec, cancelar=None, al_centrar=None, espera_centrado_s=None, turno=None):
     """
     Centra en (ra, dec) con plate solving y espera a que acabe. Devuelve {"centrado": resultado
-    ("centrado", "error", "cancelado"...), "detalle": texto}.
+    ("centrado", "error", "cancelado"...), "detalle": texto}. `turno`: el del GoTo que lo pide
+    (centrado.nuevo_goto); si entretanto ha habido otro GoTo, no se centra.
     """
+    if turno is not None:
+        # El centrado del GoTo anterior, ya cancelado, puede tardar un poco en soltar la cámara (ASTAP)
+        centrado.trabajo_centrado.esperar_libre(turno, 60)
     # Si una exposición está acabando, esperar a que la cámara quede libre
     fin = time.time() + 30
     while camara.ocupado and time.time() < fin:
@@ -4488,7 +4506,8 @@ def centrar_y_esperar(nombre, ra, dec, cancelar=None, al_centrar=None, espera_ce
         time.sleep(0.5)
     try:
         centrado.trabajo_centrado.iniciar(camara, montura, ra, dec, objeto=nombre,
-                                          calcular_altitud=calcular_altitud, altura_minima=float(ALTURA_MINIMA))
+                                          calcular_altitud=calcular_altitud, altura_minima=float(ALTURA_MINIMA),
+                                          turno=turno)
     except RuntimeError as e:
         return {"centrado": "error", "detalle": str(e)}
     if al_centrar:
