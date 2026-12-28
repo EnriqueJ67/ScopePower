@@ -81,7 +81,8 @@
         else if (p.transcurrido >= 2) tiempo = ` (${Math.round(p.transcurrido)} s)`;
         el.innerHTML = `<span class="spinner"></span> <b>` + _("Preparando el centrado") + `</b><br>` +
             `<span class="centrado-mensaje">${p.mensaje}${tiempo}</span>` +
-            `<small>` + _("Después vendrán las vueltas de plate solving; espera a que termine.") + `</small>`;
+            `<small>` + _("Después vendrán las vueltas de plate solving; espera a que termine.") + `</small><br>` +
+            `<button type="button" class="btn btn-sm btn-ghost" onclick="cancelarCentrado()">` + _("Cancelar centrado") + `</button>`;
     }
 
     function pintarOmitido(el, e) {

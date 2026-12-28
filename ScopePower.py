@@ -4280,6 +4280,7 @@ def goto_sincrono(nombre, ra, dec, fuente, centrar=True, cancelar=None, info=Non
     ra, dec = float(ra), float(dec)
     if calcular_altitud(ra=ra, dec=dec) < float(ALTURA_MINIMA):
         return {"ok": False, "motivo": _("por debajo de la altura mínima"), "bajo_altura_minima": True}
+    centrado.trabajo_centrado.nuevo_goto()      # anula el centrado pendiente de un GoTo anterior
     ULTIMO_GOTO.clear()
     ULTIMO_GOTO.update({"ra": ra, "dec": dec, "objeto": nombre, "fuente": fuente,
                         "hora": datetime.now().isoformat(timespec="seconds")})
@@ -4802,6 +4803,8 @@ def goto_objeto():
                 return jsonify({"confirmar_filtro_solar": dict(aviso, objeto=nombre_rotulo, texto=texto)})
             if aviso:
                 confirmar_filtro_solar()      # ha llegado con filtro_solar=si: lo ha confirmado en el aviso
+            # Desde aquí manda este GoTo: el centrado del anterior, en marcha o en espera, se anula
+            turno = centrado.trabajo_centrado.nuevo_goto()
             ULTIMO_GOTO.clear()
             ULTIMO_GOTO.update({"ra": float(ra), "dec": float(dec), "objeto": nombre_rotulo,
                                 "fuente": fuente_coords, "hora": datetime.now().isoformat(timespec="seconds")})
@@ -4862,29 +4865,34 @@ def goto_objeto():
             # sin_centrado=si: quien pide el GoTo centrará de otra forma (la guía, con el disco del Sol o de la Luna)
             sin_centrado = request.form.get("sin_centrado") == "si"
 
-            def _al_llegar(nombre=nombre_rotulo, ra_obj=float(ra), dec_obj=float(dec), de_dia=de_dia, sin_centrado=sin_centrado):
+            def _al_llegar(nombre=nombre_rotulo, ra_obj=float(ra), dec_obj=float(dec), de_dia=de_dia, sin_centrado=sin_centrado,
+                           turno=turno):
                 inicio = time.time()
                 # La pantalla GoTo enseña esta fase previa hasta que arranque el centrado
-                centrado.trabajo_centrado.anunciar_previo(_("Esperando a que el telescopio llegue a {nombre}", nombre=nombre))
-                time.sleep(3)
+                centrado.trabajo_centrado.anunciar_previo(_("Esperando a que el telescopio llegue a {nombre}", nombre=nombre), turno=turno)
+                if not centrado.trabajo_centrado.esperar_turno(turno, 3):
+                    return      # hay otro GoTo o se ha cancelado: esta espera ya no pinta nada
                 if futuro.done() and futuro.exception() is not None:
-                    centrado.trabajo_centrado.anunciar_omitido(_("La montura no aceptó el movimiento; no hay centrado"))
+                    centrado.trabajo_centrado.anunciar_omitido(_("La montura no aceptó el movimiento; no hay centrado"), turno=turno)
                     return      # la orden falló: ni "apuntando" ni centrado
                 while time.time() - inicio < 180:
                     try:
                         if not montura.ejecutar(lambda tel: bool(tel.Slewing), timeout=5):
                             break
                     except ErrorHardware as e:
-                        centrado.trabajo_centrado.anunciar_omitido(_("La montura no responde ({e}); no hay centrado", e=e))
+                        centrado.trabajo_centrado.anunciar_omitido(_("La montura no responde ({e}); no hay centrado", e=e), turno=turno)
                         return
-                    time.sleep(1)
+                    if not centrado.trabajo_centrado.esperar_turno(turno, 1):
+                        return
                 else:
-                    centrado.trabajo_centrado.anunciar_omitido(_("La montura no terminó el movimiento en 3 minutos; no hay centrado"))
+                    centrado.trabajo_centrado.anunciar_omitido(_("La montura no terminó el movimiento en 3 minutos; no hay centrado"), turno=turno)
+                    return
+                if not centrado.trabajo_centrado.turno_vigente(turno):
                     return
                 if de_dia:
                     # Al Sol (con filtro), o a lo que sea con el cielo claro: no hay estrellas
                     # que resolver, así que no se gasta una foto ni se anuncia un fallo
-                    centrado.trabajo_centrado.anunciar_omitido(_("De día no hay centrado automático: sin estrellas no hay plate solving"))
+                    centrado.trabajo_centrado.anunciar_omitido(_("De día no hay centrado automático: sin estrellas no hay plate solving"), turno=turno)
                     voz.decir(_("Telescopio apuntando a {nombre}. De día no hay centrado automático.", nombre=nombre))
                     humor.decir("goto_llegada")
                     print(f"ℹ️ Centrado tras el GOTO a {nombre} omitido: es de día, sin estrellas para resolver")
@@ -4892,33 +4900,39 @@ def goto_objeto():
                 voz.decir(_("Telescopio apuntando a {nombre}", nombre=nombre))
                 humor.decir("goto_llegada")
                 if sin_centrado:
-                    centrado.trabajo_centrado.anunciar_omitido(_("Sin centrado por estrellas: se centra con el disco"))
+                    centrado.trabajo_centrado.anunciar_omitido(_("Sin centrado por estrellas: se centra con el disco"), turno=turno)
                     return
                 if not centrado.leer_config().get("centrar_tras_goto", True):
-                    centrado.trabajo_centrado.anunciar_omitido(_("El centrado tras el GoTo está desactivado en la configuración"))
+                    centrado.trabajo_centrado.anunciar_omitido(_("El centrado tras el GoTo está desactivado en la configuración"), turno=turno)
+                    return
+                # El centrado del GoTo anterior, ya cancelado, puede tardar un poco en soltar la cámara
+                if not centrado.trabajo_centrado.esperar_libre(turno, 60):
                     return
                 # El modo en vivo (de noche solo sirve para enfocar) suelta la cámara: tras un GoTo
                 # lo que toca es centrar, y con el vivo en marcha el centrado fallaba
                 if not _soltar_camara_del_vivo(_("centrar tras el GoTo")):
-                    centrado.trabajo_centrado.anunciar_omitido(_("Centrado omitido: el modo en vivo está grabando un vídeo"))
+                    centrado.trabajo_centrado.anunciar_omitido(_("Centrado omitido: el modo en vivo está grabando un vídeo"), turno=turno)
                     return
                 if (bucle.activo and not bucle.pausado) or camara.ocupado or centrado.trabajo_centrado.en_curso:
-                    centrado.trabajo_centrado.anunciar_omitido(_("Centrado omitido: la cámara está ocupada o el apilado en marcha"))
+                    centrado.trabajo_centrado.anunciar_omitido(_("Centrado omitido: la cámara está ocupada o el apilado en marcha"), turno=turno)
                     print("ℹ️ Centrado tras GOTO omitido: cámara ocupada o apilado en marcha")
                     return
                 asentamiento = asentamiento_montura()
                 centrado.trabajo_centrado.anunciar_previo(
                     _("Telescopio en {nombre}: esperando {s} s a que se asiente la montura antes de centrar",
                       nombre=nombre, s=round(asentamiento)),
-                    asentamiento)
-                time.sleep(asentamiento)   # asentamiento de la montura
+                    asentamiento, turno=turno)
+                if not centrado.trabajo_centrado.esperar_turno(turno, asentamiento):   # asentamiento de la montura
+                    return
                 try:
                     centrado.trabajo_centrado.iniciar(
                         camara, montura, ra_obj, dec_obj, objeto=nombre,
-                        calcular_altitud=calcular_altitud, altura_minima=float(ALTURA_MINIMA))
+                        calcular_altitud=calcular_altitud, altura_minima=float(ALTURA_MINIMA), turno=turno)
                     print(f"🎯 Centrado automático tras el GOTO a {nombre}")
+                except centrado.TurnoCaducado:
+                    return
                 except RuntimeError as e:
-                    centrado.trabajo_centrado.anunciar_omitido(_("No se pudo iniciar el centrado: {e}", e=e))
+                    centrado.trabajo_centrado.anunciar_omitido(_("No se pudo iniciar el centrado: {e}", e=e), turno=turno)
                     print(f"⚠️ No se pudo iniciar el centrado tras el GOTO: {e}")
             threading.Thread(target=_al_llegar, name="llegada-goto", daemon=True).start()
 
