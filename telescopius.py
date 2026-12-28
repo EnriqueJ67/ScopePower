@@ -38,17 +38,19 @@ log = logging.getLogger(__name__)
 URL_API = "https://api.telescopius.com/v1.0"
 TIEMPO_ESPERA = 15
 
-# Cabeceras del CSV (en minúsculas y con los espacios normalizados) → campo
+# Cabeceras del CSV (en minúsculas y con los espacios normalizados) → campo. Salen en el idioma de la
+# web de Telescopius; los tipos de objeto, siempre en inglés.
 _COLUMNAS = {
-    "catalogo": ["catalogue entry", "catalog entry", "catalogue", "catalog"],
-    "nombre_comun": ["familiar name", "common name", "name"],
-    "etiqueta": ["label"],
-    "tipo": ["type", "object type"],
-    "ra": ["right ascension (j2000)", "right ascension", "ra (j2000)", "ra"],
-    "dec": ["declination (j2000)", "declination", "dec (j2000)", "dec"],
-    "tamano": ["size"],
-    "notas": ["notes", "note"],
-    "giro": ["position angle (east)", "position angle", "rotation"],
+    "catalogo": ["catalogue entry", "catalog entry", "catalogue", "catalog", "entrada de catálogo"],
+    "nombre_comun": ["familiar name", "common name", "name", "nombre común"],
+    "alternativas": ["alternative entries", "entradas alternativas"],
+    "etiqueta": ["label", "etiqueta"],
+    "tipo": ["type", "object type", "tipo"],
+    "ra": ["right ascension (j2000)", "right ascension", "ra (j2000)", "ra", "ascensión recta (j2000)"],
+    "dec": ["declination (j2000)", "declination", "dec (j2000)", "dec", "declinación (j2000)"],
+    "tamano": ["size", "tamaño"],
+    "notas": ["notes", "note", "notas"],
+    "giro": ["position angle (east)", "position angle", "rotation", "ángulo de rotación (este)"],
 }
 _GRADO = "°º"
 
@@ -56,7 +58,8 @@ _GRADO = "°º"
 # Tipos de Telescopius (en inglés) → los de ScopePower, para el icono y el procesado
 _TIPOS = [("planetary", "Nebulosa planetaria"), ("supernova", "Resto de supernova"), ("dark", "Nebulosa oscura"),
           ("globular", "Cúmulo globular"), ("open cluster", "Cúmulo abierto"), ("cluster", "Cúmulo abierto"),
-          ("galax", "Galaxia"), ("nebula", "Nebulosa"), ("comet", "Cometa")]
+          ("galax", "Galaxia"), ("nebula", "Nebulosa"),
+          ("hii region", "Nebulosa"), ("h ii region", "Nebulosa"), ("herbig", "Nebulosa"), ("comet", "Cometa")]
 
 # Cuerpos del sistema solar: por el tipo (palabras enteras: «Planetary Nebula» y «Cometary Globule» no lo
 # son) o, si el tipo no dice nada, por el nombre
@@ -69,7 +72,7 @@ _CUERPOS = {"sol": "sol", "sun": "sol", "luna": "luna", "moon": "luna", "mercuri
 
 def tipo_scopepower(tipo):
     t = unidecode(str(tipo or "")).lower()
-    # Cúmulo abierto con nebulosa (tipo nuevo de nov-2026): se procesa como nebulosa, igual que en
+    # «Open Cluster with Nebula» (tipo nuevo de nov-2026): se procesa como nebulosa, igual que en
     # catalogo_offline (M 42 cargaba el preset «Cúmulos»)
     if "nebulosity" in t or ("nebul" in t and ("cluster" in t or "cumulo" in t)):
         return "Nebulosa"
@@ -197,8 +200,8 @@ def _decimal(valor):
 
 
 def _tamano_arcmin(valor):
-    """'2.4º' / '13\\'' / '45"' → minutos de arco."""
-    m = re.match(rf"^([0-9.]+)\s*(['\"{_GRADO}]?)$", str(valor or "").strip().replace(",", "."))
+    """'2.4º' / '13\\'' / '45"' / '3.2º x 1º' (el lado mayor, que va primero) → minutos de arco."""
+    m = re.match(rf"^([0-9.]+)\s*(['\"{_GRADO}]?)(?:\s*x\s.*)?$", str(valor or "").strip().replace(",", "."))
     if not m:
         return None
     try:
@@ -238,7 +241,8 @@ def leer_csv(texto):
     for n, fila in enumerate(registros[1:], start=2):
         ra, dec = _sexagesimal(celda(fila, "ra")), _sexagesimal(celda(fila, "dec"))
         nombre = celda(fila, "catalogo") or celda(fila, "nombre_comun") or celda(fila, "etiqueta")
-        cuerpo = cuerpo_movil([celda(fila, "catalogo"), celda(fila, "nombre_comun"), celda(fila, "etiqueta")], celda(fila, "tipo"))
+        cuerpo = cuerpo_movil([celda(fila, "catalogo"), celda(fila, "nombre_comun"), *celda(fila, "alternativas").split(","),
+                               celda(fila, "etiqueta")], celda(fila, "tipo"))
         if cuerpo:          # sus coordenadas no se usan: da igual que falten
             ra, dec = None, None
         elif ra is None or dec is None or not 0 <= ra < 24 or not -90 <= dec <= 90:

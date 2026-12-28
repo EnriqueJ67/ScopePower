@@ -4,7 +4,7 @@
 #
 #   - El CSV exportado de una lista, con sus rarezas reales (filas copiadas de una exportación:
 #     comilla de los segundos sin escapar, º en vez de °, notas con saltos de línea, campos
-#     vacíos, saltos de línea mezclados), también con «;» como separador.
+#     vacíos, saltos de línea mezclados) y otra real con las cabeceras en español, también con «;» como separador.
 #   - Lo que no es un CSV de Telescopius da un error claro.
 #   - Las listas por la API, con una sesión falsa: clave en la cabecera, coordenadas en horas
 #     y grados, clave mala y sin red.
@@ -86,6 +86,39 @@ def probar_csv():
             comprobar(f"{nombre}: error claro", False, "no falló")
         except telescopius.ErrorTelescopius as e:
             comprobar(f"{nombre}: error claro", bool(str(e)))
+
+
+# Exportación real del 28-dic-2026 con la web en español (cabeceras traducidas, tipos en inglés)
+CSV_REAL = """Entrada de catálogo,Nombre común,Entradas alternativas,Tipo,Constelación,Ascensión recta (j2000),Declinación (j2000),Magnitud,Tamaño,Brillo superficial (mag/arcsec2),Sale por encima de 30º,Hora de tránsito,Se oculta por debajo de 30º,Altitud máxima,Ángulo de Rotación (Este),Próxima oposición,Notas,Ascensión recta (jNow),Declinación (jNow),Etiqueta
+NGC 2239,Satellite Cluster,"NGC 2244,OCL 515,OCL 515.0,C 50,CL MELOTTE 47",Herbig Haro Object,Monoceros,"6h 32' 11\"\"\","4º 54' 50\"\"\",4.80,28' x 28',20.30,21:27 hr,01:05 hr,04:43 hr,55.4364º,,Diciembre 29,,"6h 33' 37\"\"\","4º 53' 33\"\"\",Satellite Cluster
+Ceres,Ceres,"1 Ceres,(1) Ceres,1",Dwarf Planet,Gemini,"7h 27' 30\"\"\","28º 56' 19\"\"\",6.90,"0.8\"\"\",6.11,21:07 hr,02:00 hr,06:53 hr,79.4697º,,,,"7h 29' 11\"\"\","28º 52' 55\"\"\",Ceres
+Jupiter,,,Planet,Leo,"9h 55' 14\"\"\","13º 37' 34\"\"\",-2.39,"41\"\"\",5.44,00:20 hr,04:28 hr,08:35 hr,64.0501º,,,,"9h 56' 42\"\"\","13º 29' 50\"\"\",Jupiter
+Moon,,,Moon,Sextans,"10h 37' 20\"\"\","6º 08' 13\"\"\",-11.15,32',4.99,02:06 hr,05:42 hr,09:10 hr,52.6791º,,,,"10h 38' 44\"\"\","5º 59' 47\"\"\",Moon
+29P/Schwassmann-Wachmann,29P/Schwassmann-Wachmann,29P,Comet,Corvus,"12h 52' 50\"\"\","-13º 58' 32\"\"\",16.05,,,05:29 hr,07:25 hr,09:21 hr,36.3938º,,,,"12h 54' 15\"\"\","-14º 07' 19\"\"\",29P/Schwassmann-Wachmann
+C/2025 Y1 (ATLAS),C/2025 Y1 (ATLAS),K25Y010,Comet,Libra,"15h 18' 59\"\"\","-7º 53' 57\"\"\",15.53,,,07:12 hr,09:51 hr,12:33 hr,42.5262º,,,,"15h 20' 26\"\"\","-7º 59' 46\"\"\",C/2025 Y1 (ATLAS)
+M 16,Eagle Nebula,"NGC 6611,IC 4703,LBN 67",HII Region,Serpens,"18h 18' 45\"\"\","-13º 47' 31\"\"\",6.00,7',18.90,10:51 hr,12:54 hr,14:53 hr,36.7758º,90,Junio 26,,"18h 20' 17\"\"\","-13º 46' 45\"\"\",Eagle Nebula
+Sun,,,Sun,Sagittarius,"18h 28' 05\"\"\","-23º 16' 51\"\"\",-26.74,33',-10.55,08:21 hr,13:03 hr,17:45 hr,27.2992º,,,,"18h 29' 44\"\"\","-23º 15' 43\"\"\",Sun
+161P/Hartley-IRAS,161P/Hartley-IRAS,161P,Comet,Vulpecula,"19h 05' 58\"\"\","25º 09' 29\"\"\",11.62,,,08:54 hr,13:41 hr,18:23 hr,75.7278º,,,,"19h 07' 05\"\"\","25º 12' 04\"\"\",161P/Hartley-IRAS
+Pluto,Pluto,"134340 Pluto,(134340) Pluto,134340",Dwarf Planet,Capricornus,"20h 29' 07\"\"\","-23º 24' 58\"\"\",14.60,"0.1\"\"\",9.11,,15:04 hr,,27.2404º,,,,"20h 30' 42\"\"\","-23º 19' 29\"\"\",Pluto
+NGC 7380,,"OCL 244,OCL 244.0",Open Cluster with Nebula,Cepheus,"22h 47' 16\"\"\","58º 07' 30\"\"\",7.20,11' x 11',22.30,10:55 hr,17:21 hr,23:43 hr,71.2055º,,Septiembre 3,,"22h 48' 21\"\"\","58º 16' 04\"\"\",NGC 7380
+M 31,Andromeda Galaxy,"NGC 224,MCG +07-02-016",Spiral Galaxy,Andromeda,"0h 42' 44\"\"\","41º 16' 08\"\"\",3.40,3.2º x 1º,22.40,13:49 hr,19:17 hr,00:45 hr,88.0518º,35,Octubre 5,,"0h 44' 13\"\"\","41º 24' 59\"\"\",Andromeda Galaxy
+"""
+
+
+def probar_csv_real():
+    print("CSV real de la web en español:")
+    objetos, malas = telescopius.leer_csv(CSV_REAL.replace("\n", "\r\n"))
+    por = {o["nombre"]: o for o in objetos}
+    comprobar("los 12 objetos", len(objetos) == 12 and not malas, f"{len(objetos)} {malas}")
+    comprobar("nebulosas: Herbig Haro, región HII y cúmulo con nebulosa", all(por[n]["tipo"] == "Nebulosa" for n in ("NGC 2239", "M 16", "NGC 7380")),
+              {n: por[n]["tipo"] for n in ("NGC 2239", "M 16", "NGC 7380")})
+    m31 = por["M 31"]
+    comprobar("M 31: coordenadas, giro 35 y 3,2° × 1° = 192′", cerca(m31["ra_h"], 42 / 60 + 44 / 3600) and cerca(m31["dec_deg"], 41 + 16 / 60 + 8 / 3600)
+              and m31.get("giro") == 35 and cerca(m31.get("tamano_arcmin"), 192), m31)
+    comprobar("el Sol, la Luna y Júpiter se reconocen", [por[n].get("cuerpo") for n in ("Sun", "Moon", "Jupiter")] == ["sol", "luna", "jupiter"])
+    comprobar("Ceres se busca también como «1 Ceres»", "1 Ceres" in por["Ceres"]["cuerpo"], por["Ceres"])
+    comprobar("los tres cometas, por su nombre", all(por[n]["cuerpo"][0] == n for n in ("29P/Schwassmann-Wachmann", "C/2025 Y1 (ATLAS)", "161P/Hartley-IRAS")))
+    comprobar("los de cielo profundo no se mueven", not any(por[n].get("cuerpo") for n in ("NGC 2239", "M 16", "NGC 7380", "M 31")))
 
 
 class Respuesta:
@@ -270,6 +303,7 @@ def main():
     os.chdir(carpeta)
     try:
         probar_csv()
+        probar_csv_real()
         probar_api()
         probar_plan()
         probar_tipos()
