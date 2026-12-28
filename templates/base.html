@@ -101,7 +101,7 @@
         <span class="chip chip-icono" id="chip-camara" title="{{ _('Cámara') }}"><svg><use href="#i-foto"/></svg><span class="oculto-movil">{{ _("Cámara") }}</span></span>
         <!-- Solo aparece si el reloj del PC difiere del móvil más de un minuto -->
         <a class="chip chip-icono chip-warn" id="chip-hora" href="/configuracion#hora" hidden><svg><use href="#i-reloj"/></svg><span class="oculto-movil" id="chip-hora-texto"></span></a>
-        <!-- Solo aparece si el GPS de este móvil está a más de 1 km de la ubicación guardada (ubicacion_movil.js); un toque la cambia -->
+        <!-- Solo aparece si el GPS de este móvil está a más de 1 km de la ubicación guardada y no se ha podido cambiar sola (ubicacion_movil.js); un toque la cambia -->
         <a class="chip chip-icono chip-warn" id="chip-gps" href="#" onclick="usarPosicionGPS(event)" hidden><svg><use href="#i-ubicacion"/></svg><span id="chip-gps-texto"></span></a>
         <!-- Solo aparece si el disco del PC baja del umbral de aviso (Configuración > Disco) -->
         <a class="chip chip-icono chip-warn" id="chip-disco" href="/configuracion#disco" hidden><svg><use href="#i-disco"/></svg><span id="chip-disco-texto"></span></a>
@@ -225,7 +225,7 @@
 <!-- Nivel de humor de la voz del PC (botón «Humor» de la barra; humor.py) -->
 {% include '_modal_humor.html' %}
 <script src="{{ url_for('static', filename='js/humor.js') }}?v=3"></script>
-<script src="{{ url_for('static', filename='js/ubicacion_movil.js') }}?v=2"></script>
+<script src="{{ url_for('static', filename='js/ubicacion_movil.js') }}?v=3"></script>
 {% include '_asistente.html' %}
 <script src="{{ url_for('static', filename='js/asistente.js') }}?v=3"></script>
 <script src="{{ url_for('static', filename='js/guia.js') }}?v={{ VERSION }}"></script>
@@ -268,6 +268,8 @@
         chip.title = window.desfaseHoraPC > 0
             ? _("El reloj del PC va adelantado {t} respecto a este móvil. Toca para ver cómo corregirlo.", { t: texto })
             : _("El reloj del PC va atrasado {t} respecto a este móvil. Toca para ver cómo corregirlo.", { t: texto });
+        const sinc = d.sincronizar_movil;     // ubicacion_movil.js manda la hora sola si el PC puede cambiarla ahora
+        if (sinc && sinc.activado && sinc.espera_hora) chip.title += " " + _("No se ha corregido solo: {motivo}.", { motivo: sinc.espera_hora.replace(/\.$/, "") });
         chip.hidden = false;
     }
 
