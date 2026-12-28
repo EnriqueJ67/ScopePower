@@ -9,6 +9,7 @@
 #   - Con un trabajo de centrado, ninguna de las dos.
 #   - Una ubicación escrita a mano se respeta; el reloj solo se corrige una vez; sin permiso de
 #     Windows no se insiste; y con el interruptor apagado no se cambia nada.
+#   - Con dos móviles que no coinciden se queda la más precisa o la primera, sin ir y venir.
 #   - Al editar una foto del campo desde casa, conserva el lugar donde se hizo.
 #
 #   python herramientas\probar_sincronizar_movil.py
@@ -59,7 +60,7 @@ def main():
         return cliente.post("/sincronizar-movil", json=datos).get_json()
 
     def limpiar():
-        sp._sinc_movil.update(ubicacion_a_mano=False, hora_cambiada=False, error_hora="")
+        sp._sinc_movil.update(ubicacion_a_mano=False, hora_cambiada=False, error_hora="", gps=None)
         puestas.clear()
 
     def lugar():
@@ -104,6 +105,26 @@ def main():
     r = mandar(CASA, 600)
     comprobar(not r["hora"] and not r["ubicacion"] and lugar() == CAMPO, f"nada cambia: {estado()['espera_ubicacion']}")
     sp.centrado.trabajo_centrado.en_curso = False
+
+    print("Dos móviles a la vez:")
+
+    def movil(equipo, donde, precision):
+        r = cliente.post("/sincronizar-movil", json={"latitud": donde[0], "longitud": donde[1], "precision_m": precision,
+                                                     "equipo": equipo}).get_json()
+        return r["ubicacion"], bool(r["rechazo_ubicacion"])
+    limpiar()
+    comprobar(movil("tablet", CAMPO, 20) == (True, False), "la tablet da la suya")
+    comprobar(movil("otro", CASA, 1500) == (False, True) and movil("otro", CASA, 20) == (False, True) and lugar() == CAMPO,
+              "otro móvil menos preciso o igual no la cambia")
+    comprobar(movil("tablet", OTRO, 50) == (True, False), "la misma tablet sí, si se mueve")
+    comprobar(movil("otro", CASA, 10) == (True, False) and movil("tablet", OTRO, 50) == (False, True) and lugar() == CASA,
+              "otro más preciso la cambia una vez y no vuelve atrás")
+    cliente.post("/observatorio", json={"latitud": CAMPO[0], "longitud": CAMPO[1], "origen": "gps", "equipo": "tablet"})
+    comprobar(movil("otro", CASA, 1) == (False, True) and lugar() == CAMPO, "la pedida con el botón manda sobre la automática de otro")
+    sp._sinc_movil["gps"]["t"] -= sp.GPS_DE_OTRO_S + 1
+    comprobar(movil("otro", CASA, 30) == (True, False), "la de otro móvil de hace más de 12 h ya no cuenta")
+    limpiar()
+    mandar(CAMPO)
 
     print("A mano, sin permiso y apagada:")
     cliente.post("/observatorio", json={"latitud": OTRO[0], "longitud": OTRO[1], "altitud": 10, "origen": "manual"})

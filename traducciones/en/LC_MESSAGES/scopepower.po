@@ -723,8 +723,8 @@ msgid "Al Sol no se va con el plan: usa el GoTo con el filtro solar puesto"
 msgstr "The plan doesn't go to the Sun: use GoTo with the solar filter on"
 
 #: templates/configuracion.html
-msgid "Al abrir la app se manda la posición del GPS si está a más de 1 km de la guardada, y la hora si el reloj del PC se va más de un minuto. Sin Internet el GPS puede tardar unos minutos: se busca solo mientras usas la app y vale también con el apilado en marcha. La hora no se cambia con la montura ya alineada ni en mitad de un trabajo. Hace falta haber permitido la ubicación una vez con el botón de abajo. Si escribes la ubicación a mano, se respeta hasta que se reinicie ScopePower."
-msgstr "When you open the app, the GPS position is sent if it is more than 1 km from the saved one, and the time if the PC clock is more than a minute off. Without Internet the GPS can take a few minutes: it keeps searching while you use the app, and it also works with stacking running. The time is not changed once the mount is aligned or in the middle of a job. You need to have allowed location once with the button below. If you type the location by hand, it is kept until ScopePower restarts."
+msgid "Al abrir la app se manda la posición del GPS si está a más de 1 km de la guardada, y la hora si el reloj del PC se va más de un minuto. Sin Internet el GPS puede tardar unos minutos: se busca solo mientras usas la app y vale también con el apilado en marcha. La hora no se cambia con la montura ya alineada ni en mitad de un trabajo. Hace falta haber permitido la ubicación una vez con el botón de abajo. Un PC no la manda solo, porque no tiene GPS. Si escribes la ubicación a mano, se respeta hasta que se reinicie ScopePower."
+msgstr "When you open the app, the GPS position is sent if it is more than 1 km from the saved one, and the time if the PC clock is more than a minute off. Without Internet the GPS can take a few minutes: it keeps searching while you use the app, and it also works with stacking running. The time is not changed once the mount is aligned or in the middle of a job. You need to have allowed location once with the button below. A PC does not send it by itself, because it has no GPS. If you type the location by hand, it is kept until ScopePower restarts."
 
 #: templates/configuracion.html
 msgid "Al arrancar, el PC dicta estas direcciones por el altavoz cada 30 segundos hasta que te conectas (opción <code>anunciar_ip</code> en config.ini)."
@@ -2163,8 +2163,8 @@ msgid "Clave rechazada por el hosting"
 msgstr "Key rejected by the hosting"
 
 #: templates/configuracion.html
-msgid "Coger solas la ubicación y la hora de este móvil"
-msgstr "Take the location and time from this phone automatically"
+msgid "Coger solas la ubicación y la hora del móvil o la tablet"
+msgstr "Take the location and time from the phone or tablet automatically"
 
 #. js
 #: ScopePower.py templates/apilado.html templates/editar_dia.html
@@ -15318,6 +15318,10 @@ msgstr "other nebula"
 #: static/js/plan.js
 msgid "otra noche"
 msgstr "another night"
+
+#: ScopePower.py
+msgid "otro móvil ya ha dado una ubicación igual o más precisa"
+msgstr "another phone has already given an equally or more accurate location"
 
 #: bucle_captura.py
 msgid "otro trabajo usa la cámara"

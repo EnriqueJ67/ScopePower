@@ -721,7 +721,7 @@ msgid "Al Sol no se va con el plan: usa el GoTo con el filtro solar puesto"
 msgstr ""
 
 #: templates/configuracion.html
-msgid "Al abrir la app se manda la posición del GPS si está a más de 1 km de la guardada, y la hora si el reloj del PC se va más de un minuto. Sin Internet el GPS puede tardar unos minutos: se busca solo mientras usas la app y vale también con el apilado en marcha. La hora no se cambia con la montura ya alineada ni en mitad de un trabajo. Hace falta haber permitido la ubicación una vez con el botón de abajo. Si escribes la ubicación a mano, se respeta hasta que se reinicie ScopePower."
+msgid "Al abrir la app se manda la posición del GPS si está a más de 1 km de la guardada, y la hora si el reloj del PC se va más de un minuto. Sin Internet el GPS puede tardar unos minutos: se busca solo mientras usas la app y vale también con el apilado en marcha. La hora no se cambia con la montura ya alineada ni en mitad de un trabajo. Hace falta haber permitido la ubicación una vez con el botón de abajo. Un PC no la manda solo, porque no tiene GPS. Si escribes la ubicación a mano, se respeta hasta que se reinicie ScopePower."
 msgstr ""
 
 #: templates/configuracion.html
@@ -2161,7 +2161,7 @@ msgid "Clave rechazada por el hosting"
 msgstr ""
 
 #: templates/configuracion.html
-msgid "Coger solas la ubicación y la hora de este móvil"
+msgid "Coger solas la ubicación y la hora del móvil o la tablet"
 msgstr ""
 
 #. js
@@ -15315,6 +15315,10 @@ msgstr ""
 
 #: static/js/plan.js
 msgid "otra noche"
+msgstr ""
+
+#: ScopePower.py
+msgid "otro móvil ya ha dado una ubicación igual o más precisa"
 msgstr ""
 
 #: bucle_captura.py

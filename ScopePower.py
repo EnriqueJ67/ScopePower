@@ -2402,7 +2402,10 @@ def probar_humor():
 # [Observatorio] sincronizar_auto (activado de serie) el móvil las manda solo (/sincronizar-movil).
 _sinc_movil = {"ubicacion_a_mano": False,     # escrita a mano desde que arrancó la app
                "hora_cambiada": False,        # el reloj ya se ha corregido solo una vez
-               "error_hora": ""}              # Windows no deja cambiar la hora: no se insiste
+               "error_hora": "",              # Windows no deja cambiar la hora: no se insiste
+               # De qué móvil es la ubicación guardada: {"equipo", "precision", "t" (monotonic)}, o None
+               "gps": None}
+GPS_DE_OTRO_S = 12 * 3600               # pasado esto, la ubicación que mandó otro móvil ya es de otra sesión
 # La montura se ha sincronizado con el cielo desde que arrancó la app (foto, disco o «Apunta aquí»)
 _montura_sincronizada = {"si": False}
 HORA_VIGENCIA_MIN_MS = 1735689600000    # 1-ene-2025: un móvil con una fecha anterior no está en hora
@@ -2432,6 +2435,9 @@ def _guardar_observatorio(datos, hablar=True, stellarium=True):
         _sinc_movil["ubicacion_a_mano"] = not origen.startswith("gps")
     elif origen.startswith("gps"):
         _sinc_movil["ubicacion_a_mano"] = False
+    if origen == "gps":
+        # Pedida con el botón o el chip: manda sobre lo que otro móvil envíe solo (precisión inmejorable)
+        _sinc_movil["gps"] = {"equipo": str(datos.get("equipo") or ""), "precision": 0.0, "t": time.monotonic()}
     LATITUD_OBSERVATORIO, LONGITUD_OBSERVATORIO, ALTITUD_OBSERVATORIO = round(lat, 6), round(lon, 6), int(round(alt))
     valores = {"latitud_observatorio": LATITUD_OBSERVATORIO,
                "longitud_observatorio": LONGITUD_OBSERVATORIO,
@@ -2520,6 +2526,26 @@ def _espera_ubicacion_auto():
     return ""
 
 
+def _rechazo_gps_de_otro(datos):
+    """
+    Con dos móviles abiertos a la vez y lejos uno de otro (o uno con mala posición), cada uno pondría la
+    suya cada 15 s. Se queda la del primero, y otro solo la cambia sin que nadie lo pida si es más
+    precisa: así nunca van y vienen. Motivo del rechazo, o "".
+    """
+    ultima = _sinc_movil["gps"]
+    if (ultima is None or str(datos.get("equipo") or "") == ultima["equipo"]
+            or time.monotonic() - ultima["t"] > GPS_DE_OTRO_S or _precision_gps(datos) < ultima["precision"]):
+        return ""
+    return _("otro móvil ya ha dado una ubicación igual o más precisa")
+
+
+def _precision_gps(datos):
+    try:
+        return max(1.0, float(datos.get("precision_m")))
+    except (TypeError, ValueError):
+        return float("inf")
+
+
 def _espera_hora_auto():
     """
     Motivo para no cambiar ahora el reloj sin que lo pida nadie, o "". Es más estricto que con la
@@ -2568,7 +2594,7 @@ def _estado_sincronizar_movil():
 def sincronizar_movil():
     """
     Hora y posición que manda sola la app del móvil ({"hora_utc_ms"} y/o {"latitud", "longitud",
-    "altitud", "precision_m"}), o {"activado": bool} para encender o apagar la sincronización
+    "altitud", "precision_m", "equipo"}), o {"activado": bool} para encender o apagar la sincronización
     automática. Aquí se vuelve a mirar si se puede: entre que el móvil lo ve y lo manda puede haber
     empezado un trabajo. Devuelve qué se ha cambiado.
     """
@@ -2576,7 +2602,7 @@ def sincronizar_movil():
     if "activado" in datos:
         _guardar_en_config("Observatorio", {"sincronizar_auto": "true" if datos["activado"] else "false"})
         if datos["activado"]:
-            _sinc_movil.update(ubicacion_a_mano=False, hora_cambiada=False, error_hora="")
+            _sinc_movil.update(ubicacion_a_mano=False, hora_cambiada=False, error_hora="", gps=None)
         log.info("Sincronización automática con el móvil: %s", "activada" if datos["activado"] else "desactivada")
         return jsonify(dict(_estado_sincronizar_movil(), ok=True))
     salida = {"ok": True, "hora": False, "ubicacion": False}
@@ -2600,9 +2626,14 @@ def sincronizar_movil():
             _sinc_movil["error_hora"] = _("No se pudo cambiar la hora: {e}", e=e)
             log.exception("No se pudo poner el PC en hora con el móvil")
     if "latitud" in datos and not _espera_ubicacion_auto():
+        salida["rechazo_ubicacion"] = _rechazo_gps_de_otro(datos)
+    if salida.get("rechazo_ubicacion") == "":
         error, __ = _guardar_observatorio({k: datos[k] for k in ("latitud", "longitud", "altitud") if k in datos}
                                          | {"origen": "gps automático"}, stellarium=usar_stellarium())
         salida["ubicacion"] = error is None
+        if error is None:
+            _sinc_movil["gps"] = {"equipo": str(datos.get("equipo") or ""), "precision": _precision_gps(datos),
+                                  "t": time.monotonic()}
     salida.update(latitud=LATITUD_OBSERVATORIO, longitud=LONGITUD_OBSERVATORIO, altitud=ALTITUD_OBSERVATORIO)
     return jsonify(salida)
 

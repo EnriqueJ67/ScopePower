@@ -20,6 +20,9 @@
 //     hora si el reloj del PC se va más de un minuto. El PC dice en /estado-conexion si ahora puede ser
 //     (sincronizar_movil): si no, o con la sincronización automática apagada en Configuración, sale el chip
 //     en la cabecera, que la cambia de un toque, y Alineación lo recuerda. En cuanto se puede, va sola;
+//   - solo lo hacen solos los móviles y las tabletas: un PC no tiene GPS y Chrome la adivina por la red,
+//     así que con los dos abiertos cambiaría la buena. En un PC sigue estando el botón de Configuración;
+//   - con dos móviles que no coinciden, el PC se queda con la más precisa (o la primera) y no van y vienen;
 //   - una posición aproximada (hasta ±2 km) ya sirve mientras el GPS afina, si la distancia es mucho mayor;
 //   - si en 10 min no la encuentra descansa 5 y vuelve a buscar, sin que haya que cambiar de pantalla;
 //   - el botón espera hasta 3 min, y si el segundo plano ya tiene posición la usa al instante.
@@ -29,6 +32,19 @@
     // Instalada como app (manifest display: fullscreen) no hay barra de direcciones ni su icono ⓘ: el permiso
     // se cambia abriendo la misma dirección en una pestaña de Chrome (los permisos son de la dirección)
     const EN_APP = window.matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches;
+    // Android, iPhone o iPad (que se presenta como un Mac, y Android como Linux con «Sitio de escritorio»)
+    const ES_MOVIL = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+        || (navigator.maxTouchPoints > 1 && !/Windows|CrOS/i.test(navigator.userAgent));
+    // Identifica este navegador ante el PC, para distinguir a dos móviles abiertos a la vez
+    const EQUIPO = (() => {
+        const nuevo = Math.random().toString(36).slice(2, 12);
+        try {
+            const id = localStorage.getItem("scopepower_equipo") || nuevo;
+            localStorage.setItem("scopepower_equipo", id);
+            return id;
+        } catch (e) { return nuevo; }
+    })();
+    window.equipoMovil = EQUIPO;
     function pasosPermiso() {
         return (EN_APP
             ? _("Estás en la app instalada, que no tiene barra de direcciones: abre {direccion} en una pestaña de Chrome, toca el icono de la izquierda de la dirección (ⓘ o candado) → Permisos → Ubicación → Permitir, y vuelve a la app.", { direccion: location.origin })
@@ -81,6 +97,7 @@
     // Compara el GPS con la ubicación guardada en el PC (llega con /estado-conexion cada 15 s) y pinta el chip.
     // Avisa a las páginas con el evento "posicion-gps" (detail: { km, gps } o { km: null }).
     window.distanciaPosicionGPS = null;
+    let rechazo = { t: null, motivo: "" };
     function comprobarPosicionGPS() {
         const g = posicionGuardada(), obs = window.estadoEquipo && window.estadoEquipo.observatorio;
         const chip = document.getElementById("chip-gps");
@@ -97,8 +114,8 @@
                 chip.title = _("La ubicación guardada del observatorio está a {km} de donde estás (GPS de este móvil, ±{m} m). Toca para usar la del GPS.",
                     { km: textoKm(km), m: g.precision });
                 const sinc = window.estadoEquipo.sincronizar_movil;
-                if (sinc && sinc.activado && sinc.espera_ubicacion)
-                    chip.title += " " + _("No se ha cambiado sola: {motivo}.", { motivo: sinc.espera_ubicacion });
+                const motivo = sinc && sinc.activado && (sinc.espera_ubicacion || (rechazo.t === g.t && rechazo.motivo));
+                if (motivo) chip.title += " " + _("No se ha cambiado sola: {motivo}.", { motivo });
             }
         }
         document.dispatchEvent(new CustomEvent("posicion-gps", { detail: lejos ? { km, gps: g } : { km: null } }));
@@ -108,14 +125,15 @@
     // Manda al PC la hora y la posición si hace falta y el PC dice que ahora se puede. Se mira con cada
     // /estado-conexion (15 s) y al llegar una posición: si hay un trabajo en marcha, va al terminar.
     let sincronizando = false;
+    // rechazo: la posición (por su hora) que el PC no ha querido, por tener otra mejor; no se repite
     function sincronizarSolo() {
         const e = window.estadoEquipo, sinc = e && e.sincronizar_movil, chip = document.getElementById("chip-gps");
         const km = comprobarPosicionGPS();
-        if (!chip || !sinc || !sinc.activado || sincronizando || chip.dataset.guardando) return;
+        if (!ES_MOVIL || !chip || !sinc || !sinc.activado || sincronizando || chip.dataset.guardando) return;
         const datos = {}, g = posicionGuardada();
         if (window.desfaseHoraPC !== null && Math.abs(window.desfaseHoraPC) >= 60 && !sinc.espera_hora) datos.hora_utc_ms = Date.now();
-        if (km && g && !sinc.espera_ubicacion) {
-            Object.assign(datos, { latitud: +g.lat.toFixed(6), longitud: +g.lon.toFixed(6), precision_m: g.precision });
+        if (km && g && !sinc.espera_ubicacion && rechazo.t !== g.t) {
+            Object.assign(datos, { latitud: +g.lat.toFixed(6), longitud: +g.lon.toFixed(6), precision_m: g.precision, equipo: EQUIPO });
             if (g.alt !== null) datos.altitud = Math.round(g.alt);
         }
         if (!Object.keys(datos).length) return;
@@ -123,6 +141,7 @@
         fetch("/sincronizar-movil", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos) })
             .then(r => r.json())
             .then(d => {
+                if (d.rechazo_ubicacion) { rechazo = { t: g.t, motivo: d.rechazo_ubicacion }; comprobarPosicionGPS(); }
                 if (d.ubicacion) {
                     window.estadoEquipo.observatorio = { latitud: d.latitud, longitud: d.longitud, altitud: d.altitud };
                     document.dispatchEvent(new CustomEvent("observatorio-cambiado", { detail: d }));
@@ -140,7 +159,7 @@
         if (ev) ev.preventDefault();
         const g = posicionGuardada(), chip = document.getElementById("chip-gps");
         if (!g || (chip && chip.dataset.guardando)) return Promise.resolve(false);
-        const datos = { latitud: +g.lat.toFixed(6), longitud: +g.lon.toFixed(6), origen: "gps", precision_m: g.precision };
+        const datos = { latitud: +g.lat.toFixed(6), longitud: +g.lon.toFixed(6), origen: "gps", precision_m: g.precision, equipo: EQUIPO };
         if (g.alt !== null) datos.altitud = Math.round(g.alt);
         if (chip) { chip.dataset.guardando = "1"; chip.className = "chip chip-icono chip-busy"; }
         return fetch("/observatorio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos) })
@@ -181,7 +200,7 @@
     }
     // true si se queda escuchando al GPS
     async function empezarBusqueda() {
-        if (!navigator.geolocation || !window.isSecureContext || !document.getElementById("chip-gps")) return false;
+        if (!ES_MOVIL || !navigator.geolocation || !window.isSecureContext || !document.getElementById("chip-gps")) return false;
         if (posicionBuena()) return false;
         if (await permisoUbicacion() !== "granted") return false;
         let b = leerJSON(CLAVE_BUSQUEDA);
