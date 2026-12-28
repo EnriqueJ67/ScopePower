@@ -172,6 +172,9 @@
         const vigiaTam = new ResizeObserver(ajustarFila);
         vigiaTam.observe(barra);
         if (cabecera) vigiaTam.observe(cabecera);
+        // Lo que haya encima de la columna (en Apilado, «Empezar» y los avisos) crece y encoge: se vuelve a medir
+        const vigiaAlto = new ResizeObserver(() => pedirMedida());
+        Array.from(cont.parentElement.children).forEach(e => { if (e !== cont) vigiaAlto.observe(e); });
     } else window.addEventListener("resize", ajustarFila);
 
     // Alto de la columna en dos columnas (scopepower.css): lo que queda de pantalla por debajo de donde

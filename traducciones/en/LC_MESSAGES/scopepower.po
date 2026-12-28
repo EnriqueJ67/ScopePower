@@ -6261,11 +6261,6 @@ msgstr "Save each shot"
 msgid "Guardar configuración"
 msgstr "Save settings"
 
-#. js
-#: templates/apilado.html
-msgid "Guardar el apilado en la galería"
-msgstr "Save the stack to the gallery"
-
 #: templates/planetario.html
 msgid "Guardar el cielo del plan para el campo"
 msgstr "Save the plan's sky for the field"
@@ -6279,6 +6274,7 @@ msgstr "Save the mosaic to the gallery"
 msgid "Guardar el mosaico en la galería al terminar"
 msgstr "Save the mosaic to the gallery when done"
 
+#. js
 #: templates/apilado.html templates/editar_dia.html templates/editar_foto.html
 #: templates/imagen.html templates/luna_3d.html templates/visor_video.html
 msgid "Guardar en la galería"
@@ -17272,6 +17268,12 @@ msgid "¿Reiniciar ScopePower? Se desconectarán la cámara y la montura y la ap
 msgstr "Restart ScopePower? The camera and the mount will be disconnected and the app starts again in a few seconds."
 
 #. js
+#: templates/apilado.html
+#, python-brace-format
+msgid "¿Reiniciar el apilado? Se borran las fotos apiladas y el resultado. Si quieres conservarlo, guárdalo antes en la galería."
+msgstr "Restart stacking? The stacked photos and the result will be deleted. If you want to keep it, save it to the gallery first."
+
+#. js
 #: templates/apagar.html
 msgid "¿Reiniciar el equipo? Se desconectarán la cámara y la montura y Windows se reiniciará."
 msgstr "Restart the computer? The camera and the mount will be disconnected and Windows will restart."
@@ -17288,11 +17290,6 @@ msgstr "Skip this step?"
 #: templates/galeria.html
 msgid "¿Seguro que quieres eliminar esta imagen?"
 msgstr "Are you sure you want to delete this image?"
-
-#. js
-#: templates/apilado.html
-msgid "¿Seguro que quieres reiniciar el apilado?"
-msgstr "Are you sure you want to reset the stack?"
 
 #: static/js/plan.js
 #, python-brace-format

@@ -16,14 +16,17 @@
             <button id="boton-pausa-darks" class="btn btn-ghost" onclick="PausaDarks.ofrecer()" style="display: none;" title="{{ _('Pausa el apilado, hace darks a la temperatura actual del sensor y sigue') }}"><svg><use href="#i-calibracion"/></svg><span class="oculto-movil">{{ _("Darks") }}</span></button>
             <button id="boton-reenfoque" class="btn btn-ghost" onclick="Reenfoque.ofrecer()" style="display: none;" title="{{ _('Pausa el apilado, reenfoca y sigue con lo que estaba') }}"><svg><use href="#i-lupa"/></svg><span class="oculto-movil">{{ _("Foco") }}</span></button>
             <button id="boton-detener" class="btn btn-secondary" onclick="detenerApilado()" style="display: none;">{{ _("⏹ Detener") }}</button>
+            <!-- Secundario: el apilado se ve y se acumula solo; esto deja en la galería la foto procesada y su FITS -->
+            <button id="btn-guardar-galeria" class="btn btn-ghost" onclick="guardarImagenJPG()" title="{{ _('Procesa el apilado acumulado a resolución completa y lo guarda en la galería') }}"><svg><use href="#i-guardar"/></svg><span id="btn-guardar-texto">{{ _("Guardar en la galería") }}</span></button>
             <form method="POST" action="{{ url_for('reiniciar_apilado') }}" onsubmit="return confirmarReinicio()" style="display: inline;">
                 <button class="btn btn-ghost" title="{{ _('Borra las fotos apiladas y empieza de cero') }}"><svg><use href="#i-papelera"/></svg><span class="oculto-movil">{{ _("Reiniciar") }}</span></button>
             </form>
         </div>
     </div>
 
-    <!-- ─── Columna principal: imagen apilada, progreso y cifras ─────────── -->
-    <div class="columna">
+    <!-- ─── Empezar y avisos del apilado. En una columna van encima de la foto; en la tablet apaisada y en el
+         portátil, a la derecha, para que la foto se quede con todo el alto de la pantalla ─── -->
+    <div class="columna apilado-mandos">
         <!-- Panel de inicio: darks y arranque del apilado. Plegado por defecto para que
              la imagen apilada quede arriba; la cabecera ya lleva el botón de Empezar. -->
         <div id="panel-inicio" class="card card-acento panel-inicio" style="display: none;">
@@ -131,7 +134,10 @@
             </div>
             <div id="rf-error" class="estado err mt-1" style="font-weight: 600;"></div>
         </div>
+    </div>
 
+    <!-- ─── La foto apilada: lo principal de la pantalla ─── -->
+    <div class="columna apilado-foto">
         <div class="visor visor-cabe">
             <img id="preview" src="" alt="{{ _('Apilado') }}">
             <div class="visor-overlay">
@@ -147,22 +153,22 @@
                 <!-- Progreso del ciclo: anillo discreto arriba a la derecha que se completa con
                      la exposición (segundos dentro) o con las fases del procesado. La banda inferior
                      de la imagen lleva la firma (logo, autor · fecha y objeto) y no hay que
-                     taparla; el texto largo va debajo del botón de guardar (estado-captura-linea). -->
+                     taparla; el texto largo va en estado-captura-linea. -->
                 <div class="visor-anillo" id="ciclo" style="display: none;">
                     <svg viewBox="0 0 44 44"><circle class="anillo-fondo" cx="22" cy="22" r="18"/><circle id="anillo-arco" class="anillo-arco" cx="22" cy="22" r="18"/></svg>
                     <span id="anillo-texto"></span>
                 </div>
             </div>
         </div>
+    </div>
 
-        <button id="btn-guardar-galeria" data-bajo-visor class="btn btn-success btn-lg btn-block" onclick="guardarImagenJPG()" title="{{ _('Procesa el apilado acumulado a resolución completa y lo guarda en la galería') }}"><svg><use href="#i-guardar"/></svg><span id="btn-guardar-texto">{{ _("Guardar el apilado en la galería") }}</span></button>
-        <div id="estado-guardar" class="estado centro" style="margin-top: -4px;"></div>
-
-        <div class="fila entre" data-bajo-visor>
+    <!-- Qué está haciendo ahora, cómo va el guardado en la galería y los avisos -->
+    <div class="columna apilado-pie">
+        <div class="fila entre apilado-pie-fila">
             <div id="estado-captura-linea" class="estado"></div>
             <button id="boton-cancelar" class="btn btn-sm btn-danger" onclick="cancelarCaptura()" style="display: none;">{{ _("⏹ Cancelar exposición") }}</button>
         </div>
-
+        <div id="estado-guardar" class="estado centro"></div>
         <div id="mensaje-apilado" class="estado texto-3"></div>
         <div id="error-apilado" class="estado err"></div>
 
@@ -663,9 +669,35 @@
     #info-goto { min-height: 2.6em; font-size: 13px; }
     #estado-guardar:empty { display: none; }
     #info-goto:empty::before { content: "{{ _('Todavía no se ha hecho ningún GoTo.') }}"; color: var(--text-3); font-family: var(--font); }
-    /* Tablet apaisada y portátil: los renglones de estado vacíos no ocupan sitio (se lo queda la foto) */
+    .apilado-pie-fila .estado { flex: 1 1 160px; min-width: 0; }
+    /* Sin nada que enseñar, ni la tarjeta de empezar ni los renglones vacíos dejan hueco */
+    .apilado-mandos:not(:has(> :not([hidden], [style*="none"]))) { display: none; }
+    #estado-captura-linea:empty, #mensaje-apilado:empty, #error-apilado:empty, #darks-error:empty { display: none; }
+    /* Dos columnas: a la izquierda cabecera, avisos, foto y pie; los paneles, a la derecha y a todo lo alto */
+    @media (min-width: 760px) {
+        .apilado-layout { grid-template-rows: auto auto auto 1fr; }
+        .apilado-layout > :not(.paneles) { grid-column: 1; }
+        .apilado-layout > .paneles { grid-row: 1 / -1; }
+    }
+    /* Tablet apaisada y portátil: la foto manda. Ocupa todo el alto (visor_cabe.js) y lo demás va a su derecha */
     @media (min-width: 900px) and (min-height: 500px) and (orientation: landscape) {
-        #darks-error:empty, #mensaje-apilado:empty, #error-apilado:empty { display: none; }
+        main.contenido { max-width: none; padding-inline: 16px; }
+        .apilado-layout { grid-template-columns: min(var(--visor-ancho, 100%), 100% - 376px) minmax(360px, 480px);
+                          grid-template-rows: auto auto auto 1fr; gap: 10px 16px; justify-content: center; }
+        .apilado-layout > .apilado-foto { grid-column: 1; grid-row: 1 / -1; }
+        .apilado-layout > .pagina-cabecera { grid-column: 2; grid-row: 1; min-height: 0; gap: 6px; }
+        .apilado-layout > .apilado-mandos { grid-column: 2; grid-row: 2; }
+        .apilado-layout > .apilado-pie { grid-column: 2; grid-row: 3; gap: 6px; }
+        .apilado-layout > .paneles { grid-column: 2; grid-row: 4; gap: 10px; }
+        /* El título ya está en la barra de arriba; aquí quedan el estado y los botones */
+        .apilado-layout .pagina-titulo { display: none; }
+        .apilado-layout .pagina-sub { margin: 0; }
+        .apilado-layout .pagina-sub:empty { display: none; }
+        .apilado-layout .pagina-cabecera > div:first-child { flex: 1 1 120px; }
+        .apilado-layout .pagina-cabecera .btn { min-height: 38px; padding: 6px 12px; font-size: 13.5px; }
+        /* Con las opciones de darks abiertas, el panel de debajo cede su sitio */
+        .apilado-layout:has(.panel-inicio.abierto) > .paneles { max-height: max(140px, calc(100vh - var(--paneles-top, 400px) - 12px)); }
+        .pantalla-pill { left: auto; right: 16px; transform: none; }
     }
     @media (max-height: 500px) and (orientation: landscape) {
         .apilado-layout { grid-template-columns: minmax(0, 1fr) minmax(260px, 1fr); }
@@ -1228,8 +1260,8 @@
         if (vista === vistaApilado) return;
         vistaApilado = vista;
         document.querySelectorAll("#vistas-apilado .chip-vista").forEach(b => b.classList.toggle("activo", b.dataset.vista === vista));
-        // El botón grande guarda lo que se está viendo: el apilado o el mosaico
-        document.getElementById("btn-guardar-texto").textContent = vista === "mosaico" ? _("Guardar el mosaico en la galería") : _("Guardar el apilado en la galería");
+        // El botón de guardar guarda lo que se está viendo: el apilado o el mosaico
+        document.getElementById("btn-guardar-texto").textContent = vista === "mosaico" ? _("Guardar el mosaico en la galería") : _("Guardar en la galería");
         actualizarImagen();
     }
     function actualizarImagen() {
@@ -1597,7 +1629,7 @@
 
         // Sobre la foto solo va el anillo: exponiendo se completa con el tiempo expuesto (segundos
         // dentro); procesando se completa fase a fase (⚙️); esperando/pausado, anillo entero (⏳/⏸).
-        // El texto completo va debajo del botón de guardar.
+        // El texto completo va en estado-captura-linea.
         function pintarAnillo(modo, pct, texto, titulo) {
             ciclo.className = "visor-anillo " + modo;
             ciclo.title = titulo;
@@ -1729,7 +1761,7 @@
 
     function confirmarReinicio() {
         if (modoPlan) { alert(trabajoEnCurso === "mosaico" ? _("El mosaico está en marcha: detenlo antes de reiniciar el apilado.") : _("El plan de la noche está en marcha: detenlo antes de reiniciar el apilado.")); return false; }
-        return confirm(_("¿Seguro que quieres reiniciar el apilado?"));
+        return confirm(_("¿Reiniciar el apilado? Se borran las fotos apiladas y el resultado. Si quieres conservarlo, guárdalo antes en la galería."));
     }
 
     // Cada 2 s: leer el estado del servidor (bucle, cuenta atrás, errores) y
@@ -2009,6 +2041,17 @@
                 document.getElementById("estado-carga").textContent = "";
             });
     }
+
+    // La tira de evolución: en pantalla apaisada, dentro del panel «Última toma» (no le quita alto a la foto);
+    // en una columna, debajo de la foto
+    (function () {
+        const apaisada = window.matchMedia("(min-width: 900px) and (min-height: 500px) and (orientation: landscape)");
+        const bloque = document.getElementById("evolucion-bloque"), pie = document.querySelector(".apilado-pie");
+        const panel = document.querySelector('[data-panel="ultima-toma"] .panel-cuerpo');
+        function colocar() { (apaisada.matches ? panel : pie).appendChild(bloque); bloque.classList.toggle("mt-2", apaisada.matches); }
+        apaisada.addEventListener("change", colocar);
+        colocar();
+    })();
 
     // El JPG de la galería se procesa a resolución completa en el servidor
     // (20-30 s); aquí solo se sigue el progreso.
