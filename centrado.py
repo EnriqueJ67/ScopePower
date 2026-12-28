@@ -44,8 +44,14 @@ RUTA_FITS_CENTRADO = os.path.join("static", "centrado_mono.fits")
 RUTA_PREVIEW_CENTRADO = os.path.join("static", "centrado_preview.jpg")
 
 
-class CentradoCancelado(Exception):
+class CentradoCancelado(CapturaCancelada):
+    # Hereda de CapturaCancelada para que el hilo de la montura (hardware.py) la deje pasar tal cual
+    # en vez de convertirla en un ErrorHardware
     pass
+
+
+class TurnoCaducado(RuntimeError):
+    """El centrado que se pide es de un GoTo que ya no vale: hay otro posterior o se ha cancelado."""
 
 
 def leer_config():
@@ -114,6 +120,10 @@ class TrabajoCentrado:
         self.antes_de_foto = None     # callback opcional antes de cada foto (vigilante del seguimiento)
         self._lock = threading.Lock()
         self._cancelar = threading.Event()
+        # Cada GoTo pide turno (nuevo_goto). Otro GoTo o «Cancelar centrado» lo caducan, y la espera
+        # del GoTo anterior ya no puede arrancar su centrado (el 24-dic-2026 el de M31 arrancó con
+        # el telescopio de camino a M33 y lo devolvió a M31).
+        self._turno = 0
         self.imagen_version = 0    # sube con cada vista previa nueva (la web la refresca por ella)
         # Fase previa al centrado (p. ej. el asentamiento de la montura tras el GoTo) y
         # motivo por el que se omitió: así la pantalla GoTo nunca se queda muda entre
@@ -177,26 +187,74 @@ class TrabajoCentrado:
                 self.paso, self.paso_inicio = paso, time.time()
         log.info(texto)
 
-    def anunciar_previo(self, mensaje, segundos=None):
+    def nuevo_goto(self):
+        """Hay un GoTo nuevo: caduca la espera del anterior y cancela su centrado si está en marcha.
+        Devuelve el turno, que se pasa a anunciar_previo, anunciar_omitido e iniciar."""
+        with self._lock:
+            self._turno += 1
+            turno, en_curso, habia_previo = self._turno, self.en_curso, self.previo is not None
+            self.previo = None
+            self.omitido = None
+            if en_curso:
+                self._cancelar.set()
+                estado_captura.cancelar.set()
+        if en_curso or habia_previo:
+            log.info("GoTo nuevo: se anula el centrado del anterior (%s)", "en marcha" if en_curso else "en espera")
+        return turno
+
+    def turno_vigente(self, turno):
+        with self._lock:
+            return turno == self._turno
+
+    def esperar_turno(self, turno, segundos):
+        """Duerme `segundos` o hasta que caduque el turno. Devuelve si sigue vigente."""
+        fin = time.time() + segundos
+        while self.turno_vigente(turno):
+            falta = fin - time.time()
+            if falta <= 0:
+                return True
+            time.sleep(min(0.25, falta))
+        return False
+
+    def esperar_libre(self, turno, segundos):
+        """Espera a que acabe el centrado cancelado del GoTo anterior (ASTAP puede tardar un poco
+        en soltarlo). Devuelve si el turno sigue vigente."""
+        fin = time.time() + segundos
+        while self.en_curso and self._cancelar.is_set() and time.time() < fin and self.turno_vigente(turno):
+            time.sleep(0.25)
+        return self.turno_vigente(turno)
+
+    def anunciar_previo(self, mensaje, segundos=None, turno=None):
         """Lo que pasa ANTES de que arranque el centrado (esperar a la montura, asentamiento).
         `segundos`, si se sabe cuánto va a durar: la web enseña la cuenta atrás."""
         with self._lock:
+            if turno is not None and turno != self._turno:
+                return
             ahora = time.time()
             self.previo = {"mensaje": mensaje, "inicio": ahora,
                            "hasta": ahora + float(segundos) if segundos else None}
             self.omitido = None
         log.info("Centrado, fase previa: %s", mensaje)
 
-    def anunciar_omitido(self, motivo):
+    def anunciar_omitido(self, motivo, turno=None):
         """El centrado no se va a hacer (de día, cámara ocupada...): la web lo dice y deja de esperar."""
         with self._lock:
+            if turno is not None and turno != self._turno:
+                return
             self.previo = None
             self.omitido = {"mensaje": motivo, "hora": time.time()}
         log.info("Centrado omitido: %s", motivo)
 
     def cancelar(self):
-        self._cancelar.set()
-        estado_captura.cancelar.set()
+        """Cancela el centrado en marcha o, si aún no ha empezado, la espera tras el GoTo."""
+        with self._lock:
+            self._turno += 1
+            en_espera = self.previo is not None and not self.en_curso
+            if not en_espera:
+                self._cancelar.set()
+                estado_captura.cancelar.set()
+        if en_espera:
+            self.anunciar_omitido(_("Centrado cancelado por el usuario"))
 
     def _comprobar_cancelacion(self):
         if self._cancelar.is_set():
@@ -204,13 +262,16 @@ class TrabajoCentrado:
 
     # ──────────────────────────────────────────────────────────────────
     def iniciar(self, camara, montura, objetivo_ra_h, objetivo_dec, objeto="",
-                conf=None, calcular_altitud=None, altura_minima=0.0, resolver=None):
+                conf=None, calcular_altitud=None, altura_minima=0.0, resolver=None, turno=None):
         """
         Arranca el centrado en un hilo propio. `resolver(ruta_fits)` permite
-        inyectar otro resolvedor (pruebas); por defecto ASTAP.
+        inyectar otro resolvedor (pruebas); por defecto ASTAP. Con `turno` (de nuevo_goto)
+        lanza TurnoCaducado si ya hay otro GoTo o se ha cancelado.
         """
         conf = conf or leer_config()
         with self._lock:
+            if turno is not None and turno != self._turno:
+                raise TurnoCaducado(_("Centrado cancelado por el usuario"))
             if self.en_curso:
                 raise RuntimeError(_("Ya hay un centrado en curso"))
             if camara.ocupado:
@@ -250,6 +311,7 @@ class TrabajoCentrado:
                         self.antes_de_foto()
                     except Exception as e:
                         log.warning("Vigilante del seguimiento en el centrado: %s", e)
+                    self._comprobar_cancelacion()     # el vigilante puede haber esperado a la montura un buen rato
                 frame, sensor_type = camara.ejecutar(
                     lambda cam: (capturar_frame_con_pixel(cam, conf["exposicion"], conf["binning"],
                                                           descripcion=_("Centrado {vuelta}/{max}", vuelta=vuelta, max=conf['max_vueltas']),
@@ -263,6 +325,7 @@ class TrabajoCentrado:
                 # 2) Resolver
                 self._msg(_("Vuelta {vuelta}/{max}: resolviendo la imagen (plate solving con ASTAP)", vuelta=vuelta, max=conf['max_vueltas']), paso="resolver")
                 solucion = resolver(RUTA_FITS_CENTRADO)
+                self._comprobar_cancelacion()     # cancelado mientras resolvía: ni anunciar «centrado»
                 if solucion is None:
                     resultado, detalle = "error", _("No se pudo resolver la imagen en la vuelta {vuelta}", vuelta=vuelta)
                     return
@@ -388,6 +451,9 @@ class TrabajoCentrado:
                     max(-90.0, min(90.0, tel.Declination + d_dec)))
 
         def _mover(tel):
+            # Pudo cancelarse mientras esperaba su turno en el hilo de la montura (p. ej. detrás de
+            # un GoTo nuevo): ni Sync ni movimiento
+            self._comprobar_cancelacion()
             con_sync = False
             if sincronizar:
                 # real y objetivo son J2000 (plate solving / catálogo): a sistema de la montura
