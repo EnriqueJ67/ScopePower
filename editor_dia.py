@@ -236,12 +236,7 @@ def vista_previa(nombre, ajustes):
 #  Guardar, restaurar, volver a apilar
 # ─────────────────────────────────────────────────────────────────────────────
 def _meta_para_guardar(ruta_jpg, ajustes):
-    meta = firma.meta_de_archivo(ruta_jpg)
-    for k, v in firma.datos_observatorio().items():
-        if k == "activa":
-            continue
-        if v not in ("", 0, 0.0) or k not in meta:
-            meta[k] = v
+    meta = firma.completar_observatorio(firma.meta_de_archivo(ruta_jpg))     # el lugar, el de cuando se hizo
     a = revelado_dia.normalizar(ajustes)
     meta["ajustes_dia"] = {k: v for k, v in a.items() if k != "firma"}
     meta["firmada"] = bool(a["firma"])

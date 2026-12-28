@@ -49,6 +49,20 @@ def datos_observatorio(cfg=None):
     return {"autor": str(obs.get("autor", "")).strip(), "latitud": lat, "longitud": lon, "activa": activa}
 
 
+def completar_observatorio(meta):
+    """
+    Pone en los datos de una foto ya guardada el autor de config.ini y, solo si la foto no lo trae, el
+    lugar. El lugar es el de cuando se hizo: la ubicación de config.ini va cambiando con el GPS del
+    móvil y, al editar en casa una foto del campo, la firma no debe decir que se hizo en casa.
+    """
+    obs = datos_observatorio()
+    if obs["autor"] or "autor" not in meta:
+        meta["autor"] = obs["autor"]
+    if not texto_lugar(meta.get("latitud"), meta.get("longitud")):
+        meta["latitud"], meta["longitud"] = obs["latitud"], obs["longitud"]
+    return meta
+
+
 # ───────────────────────── Textos ─────────────────────────
 def texto_lugar(lat, lon):
     """39.95, -1.11 -> '40° N, 1° W' (grados enteros, como el Seestar)."""

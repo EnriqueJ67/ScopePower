@@ -638,6 +638,8 @@ window.I18N_CATALOGO = {
 "No hay flat maestro.":"No master flat.",
 "No hay objetos pendientes en el plan de la noche ni ninguno seleccionado en el mapa":"There are no pending objects in tonight's plan and none selected on the map",
 "No se encuentra ningún micrófono.":"No microphone found.",
+"No se ha cambiado sola: {motivo}.":"It was not changed automatically: {motivo}.",
+"No se ha corregido solo: {motivo}.":"It was not corrected automatically: {motivo}.",
 "No se ha entendido nada; prueba otra vez.":"Nothing was understood; try again.",
 "No se ha oído nada. Vuelve a pulsar y habla enseguida.":"Nothing was heard. Tap again and speak right away.",
 "No se pudieron cargar las anotaciones.":"The annotations could not be loaded.",

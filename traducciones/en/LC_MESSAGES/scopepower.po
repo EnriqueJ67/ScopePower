@@ -16,7 +16,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.11.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ScopePower.py
 msgid " (forzado con SideOfPier)"
@@ -721,6 +721,10 @@ msgstr "Invalid settings"
 #: ScopePower.py
 msgid "Al Sol no se va con el plan: usa el GoTo con el filtro solar puesto"
 msgstr "The plan doesn't go to the Sun: use GoTo with the solar filter on"
+
+#: templates/configuracion.html
+msgid "Al abrir la app se manda la posición del GPS si está a más de 1 km de la guardada, y la hora si el reloj del PC se va más de un minuto. Sin Internet el GPS puede tardar unos minutos: se busca solo mientras usas la app y vale también con el apilado en marcha. La hora no se cambia con la montura ya alineada ni en mitad de un trabajo. Hace falta haber permitido la ubicación una vez con el botón de abajo. Si escribes la ubicación a mano, se respeta hasta que se reinicie ScopePower."
+msgstr "When you open the app, the GPS position is sent if it is more than 1 km from the saved one, and the time if the PC clock is more than a minute off. Without Internet the GPS can take a few minutes: it keeps searching while you use the app, and it also works with stacking running. The time is not changed once the mount is aligned or in the middle of a job. You need to have allowed location once with the button below. If you type the location by hand, it is kept until ScopePower restarts."
 
 #: templates/configuracion.html
 msgid "Al arrancar, el PC dicta estas direcciones por el altavoz cada 30 segundos hasta que te conectas (opción <code>anunciar_ip</code> en config.ini)."
@@ -2149,6 +2153,10 @@ msgstr "Endpoint key (only for your own hosting with manual sign-up)"
 msgid "Clave rechazada por el hosting"
 msgstr "Key rejected by the hosting"
 
+#: templates/configuracion.html
+msgid "Coger solas la ubicación y la hora de este móvil"
+msgstr "Take the location and time from this phone automatically"
+
 #. js
 #: ScopePower.py templates/apilado.html templates/editar_dia.html
 #: templates/editar_foto.html templates/timelapse.html
@@ -3388,6 +3396,7 @@ msgid "El FITS no es un apilado RGB de ScopePower"
 msgstr "The FITS file is not a ScopePower RGB stack"
 
 #: importar_fits.py
+#, python-brace-format
 msgid "El FITS no es una imagen en color ni en blanco y negro ({forma})"
 msgstr "The FITS file is neither a colour nor a black and white image ({forma})"
 
@@ -4423,10 +4432,12 @@ msgid "En vivo: {nombre}"
 msgstr "Live: {nombre}"
 
 #: reenfoque.py
+#, python-brace-format
 msgid "En {estrella}. Enfoca con la máscara Bahtinov en Cámara ({e}), quítala y pulsa «Enfocado: volver»"
 msgstr "At {estrella}. Focus with the Bahtinov mask in Camera ({e}), remove it and press “Focused: go back”"
 
 #: reenfoque.py
+#, python-brace-format
 msgid "En {estrella}. Pon la máscara Bahtinov, enfoca en Cámara con el vivo, quita la máscara y pulsa «Enfocado: volver»"
 msgstr "At {estrella}. Put on the Bahtinov mask, focus in Camera with live view, remove the mask and press “Focused: go back”"
 
@@ -5199,6 +5210,7 @@ msgstr "Stars from"
 
 #. js
 #: templates/apilado.html
+#, python-brace-format
 msgid "Estrellas de {ahora} px; la mejor de este objeto, {mejor} px."
 msgstr "Stars at {ahora} px; best for this target, {mejor} px."
 
@@ -7339,6 +7351,7 @@ msgid "Las estrellas de esta foto aún no están separadas"
 msgstr "The stars of this photo are not separated yet"
 
 #: ScopePower.py
+#, python-brace-format
 msgid "Las estrellas han engordado un {p} % ({antes} → {ahora} px): parece que se ha ido el foco"
 msgstr "Stars have grown {p} % ({antes} → {ahora} px): focus seems to have drifted"
 
@@ -8592,7 +8605,6 @@ msgid "No se encuentra toupcam.dll ni ninguna DLL de su familia: instala el driv
 msgstr "Can't find toupcam.dll or any DLL from its family: install the brand's driver or N.I.N.A., or set the path in config.ini, [CamaraSDK] dll_touptek"
 
 #: importar_fits.py
-#, python-brace-format
 msgid "No se encuentra un nombre libre en la galería"
 msgstr "No free name found in the gallery"
 
@@ -8605,9 +8617,20 @@ msgstr "“{nombre}” isn't in the catalogs"
 msgid "No se graba el vídeo: el disco está casi lleno"
 msgstr "Video is not being recorded: the disk is almost full"
 
+#: static/js/ubicacion_movil.js
+#, python-brace-format
+msgid "No se ha cambiado sola: {motivo}."
+msgstr "It was not changed automatically: {motivo}."
+
 #: guia.py
 msgid "No se ha centrado"
 msgstr "It has not been centered"
+
+#. js
+#: templates/base.html
+#, python-brace-format
+msgid "No se ha corregido solo: {motivo}."
+msgstr "It was not corrected automatically: {motivo}."
 
 #. js
 #: templates/goto.html
@@ -9047,6 +9070,7 @@ msgid "No se pudo programar el reinicio: {e}"
 msgstr "Couldn't schedule the restart: {e}"
 
 #: reenfoque.py
+#, python-brace-format
 msgid "No se pudo reenfocar ({e}); sigue el apilado"
 msgstr "Could not refocus ({e}); stacking continues"
 
@@ -9655,6 +9679,7 @@ msgstr "Move the pad to the other corner"
 
 #. js
 #: templates/imagen.html
+#, python-brace-format
 msgid "Paso de la curva {paso} · holgura {h} (calibrado {fecha})"
 msgstr "Curve step {paso} · backlash {h} (calibrated {fecha})"
 
@@ -11853,6 +11878,7 @@ msgid "SÍ, el filtro está puesto · Ir al Sol"
 msgstr "YES, the filter is on · Go to the Sun"
 
 #: editor_fotos.py
+#, python-brace-format
 msgid "TIFF de 16 bits listo ({ancho}×{alto}, {mb} MB)"
 msgstr "16-bit TIFF ready ({ancho}×{alto}, {mb} MB)"
 
@@ -11862,6 +11888,7 @@ msgid "Tamaño"
 msgstr "Size"
 
 #: importar_fits.py
+#, python-brace-format
 msgid "Tamaño de imagen no admitido: {ancho} × {alto} px"
 msgstr "Image size not supported: {ancho} × {alto} px"
 
@@ -11951,6 +11978,7 @@ msgid "Telescopio en movimiento hacia {objeto}..."
 msgstr "Telescope moving to {objeto}..."
 
 #: reenfoque.py
+#, python-brace-format
 msgid "Telescopio en {estrella}. Pon la máscara y enfoca"
 msgstr "Telescope at {estrella}. Put on the mask and focus"
 
@@ -12898,12 +12926,10 @@ msgid "Volver al giro que midió el último plate solving"
 msgstr "Go back to the rotation measured by the last plate solve"
 
 #: reenfoque.py
-#, python-brace-format
 msgid "Volviendo al objeto"
 msgstr "Going back to the target"
 
 #: reenfoque.py
-#, python-brace-format
 msgid "Volviendo al objeto y recentrando"
 msgstr "Going back to the target and recentring"
 
@@ -13478,14 +13504,17 @@ msgid "calibración del color"
 msgstr "color calibration"
 
 #: autoenfoque.py
+#, python-brace-format
 msgid "calibrado: {paso} pasos entre puntos de la curva y holgura de {h} pasos; foco en {p}"
 msgstr "calibrated: {paso} steps between curve points and {h} steps of backlash; focus at {p}"
 
 #: autoenfoque.py
+#, python-brace-format
 msgid "calibrando: holgura con {d} pasos"
 msgstr "calibrating: backlash with {d} steps"
 
 #: autoenfoque.py
+#, python-brace-format
 msgid "calibrando: me alejo del foco hacia {lado}"
 msgstr "calibrating: moving away from focus, {lado}"
 
@@ -13892,11 +13921,16 @@ msgstr "the sharpest 50 %"
 msgid "el Sol"
 msgstr "the Sun"
 
+#: ScopePower.py
+msgid "el apilado está en marcha"
+msgstr "stacking is running"
+
 #: mosaico.py
 msgid "el apilado no lleva WCS"
 msgstr "the stack has no WCS"
 
 #: reenfoque.py
+#, python-brace-format
 msgid "el autoenfoque ha fallado: {e}"
 msgstr "autofocus failed: {e}"
 
@@ -13961,6 +13995,10 @@ msgstr "the focuser is not absolute: ScopePower only drives focusers that know t
 msgid "el enfocador no llegó a {p} en {s} s"
 msgstr "the focuser did not reach {p} in {s} s"
 
+#: ScopePower.py
+msgid "el equipo está ocupado"
+msgstr "the equipment is busy"
+
 #: enfoque.py
 msgid "el limbo no se ve bien (¿disco cortado por el borde, nubes, saturado?)"
 msgstr "the limb is not clearly visible (disk cut off by the edge, clouds, saturated?)"
@@ -14019,6 +14057,10 @@ msgstr "the polynomial (field full of nebula)"
 #, python-brace-format, python-format
 msgid "el radio difiere de la efeméride un {m} % de media"
 msgstr "the radius differs from the ephemeris by {m} % on average"
+
+#: ScopePower.py
+msgid "el reloj ya se ha corregido una vez desde que arrancó la app"
+msgstr "the clock has already been corrected once since the app started"
 
 #. js
 #: camara_zwo.py
@@ -14473,6 +14515,15 @@ msgid_plural "hay un guardado parcial de {n} fotos"
 msgstr[0] "there is a partial save of {n} shot"
 msgstr[1] "there is a partial save of {n} shots"
 
+#: ScopePower.py
+msgid "hay un mosaico en marcha"
+msgstr "a mosaic is running"
+
+#: ScopePower.py
+#, python-brace-format
+msgid "hay un trabajo de {nombre} en marcha"
+msgstr "a {nombre} job is running"
+
 #. js
 #: camara_zwo.py
 msgid "hay una exposición en curso"
@@ -14652,6 +14703,10 @@ msgstr "the mount didn't move: it's still {g}° from the target"
 msgid "la montura no terminó {que} en {s} s"
 msgstr "the mount didn't finish {que} within {s} s"
 
+#: ScopePower.py
+msgid "la montura ya está alineada o ha hecho un GoTo, y un salto del reloj lo desplazaría"
+msgstr "the mount is already aligned or has done a GoTo, and a clock jump would throw it off"
+
 #. js
 #: templates/luna_3d.html
 #, python-brace-format, python-format
@@ -14666,6 +14721,10 @@ msgstr "the grid"
 #: mosaico.py
 msgid "la tesela cae fuera del plano del mosaico"
 msgstr "the tile falls outside the mosaic plane"
+
+#: ScopePower.py
+msgid "la ubicación se ha escrito a mano"
+msgstr "the location was typed by hand"
 
 #. js
 #: camara_zwo.py
@@ -15524,8 +15583,16 @@ msgid "saturada: baja la exposición o la ganancia"
 msgstr "saturated: lower the exposure or the gain"
 
 #: ScopePower.py
+msgid "se está conectando el equipo"
+msgstr "the equipment is connecting"
+
+#: ScopePower.py
 msgid "se está grabando un vídeo"
 msgstr "a video is being recorded"
+
+#: ScopePower.py
+msgid "se está guiando por el disco"
+msgstr "it is guiding on the disc"
 
 #. js
 #: templates/apilado.html
@@ -17269,7 +17336,6 @@ msgstr "Restart ScopePower? The camera and the mount will be disconnected and th
 
 #. js
 #: templates/apilado.html
-#, python-brace-format
 msgid "¿Reiniciar el apilado? Se borran las fotos apiladas y el resultado. Si quieres conservarlo, guárdalo antes en la galería."
 msgstr "Restart stacking? The stacked photos and the result will be deleted. If you want to keep it, save it to the gallery first."
 
