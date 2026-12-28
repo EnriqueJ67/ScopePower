@@ -145,6 +145,11 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python herramientas/probar_goto_seguidos.py
 
+      - name: Prueba de la ubicación y la hora que manda solo el móvil (cuándo se cambian y cuándo no)
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python herramientas/probar_sincronizar_movil.py
+
       - name: Prueba del Número de Wolf (efemérides de Meeus, Sol sintético y galería de mentira)
         env:
           PYTHONIOENCODING: utf-8

@@ -2274,6 +2274,8 @@ def estado_conexion():
         # Ubicación guardada: el móvil la compara con su GPS y, si está lejos, ofrece cambiarla con un chip
         "observatorio": {"latitud": LATITUD_OBSERVATORIO, "longitud": LONGITUD_OBSERVATORIO,
                          "altitud": ALTITUD_OBSERVATORIO},
+        # Si el móvil puede mandar ya su hora y su posición sin que nadie lo pida, y si no, por qué
+        "sincronizar_movil": _estado_sincronizar_movil(),
     })
 
 
@@ -2382,7 +2384,17 @@ def probar_humor():
 
 # ───────────────────────── Ubicación del observatorio ─────────────────────────
 # Latitud, longitud y altitud viven en config.ini ([Observatorio]) y en las constantes
-# de este módulo. Se pueden cambiar desde Configuración, a mano o con el GPS del móvil.
+# de este módulo. Se pueden cambiar desde Configuración, a mano o con el GPS del móvil; con
+# [Observatorio] sincronizar_auto (activado de serie) el móvil las manda solo (/sincronizar-movil).
+_sinc_movil = {"ubicacion_a_mano": False,     # escrita a mano desde que arrancó la app
+               "hora_cambiada": False,        # el reloj ya se ha corregido solo una vez
+               "error_hora": ""}              # Windows no deja cambiar la hora: no se insiste
+# La montura se ha sincronizado con el cielo desde que arrancó la app (foto, disco o «Apunta aquí»)
+_montura_sincronizada = {"si": False}
+HORA_VIGENCIA_MIN_MS = 1735689600000    # 1-ene-2025: un móvil con una fecha anterior no está en hora
+DESFASE_HORA_AUTO_S = 60                # el mismo límite que el aviso del reloj de la cabecera
+
+
 def _guardar_observatorio(datos, hablar=True, stellarium=True):
     """
     Valida y guarda latitud, longitud, altitud (y autor/firma si vienen). Lo usan
@@ -2399,6 +2411,13 @@ def _guardar_observatorio(datos, hablar=True, stellarium=True):
         return _("Latitud y longitud deben ser números"), None
     if not (-90 <= lat <= 90) or not (-180 <= lon <= 180) or not (-500 <= alt <= 9000):
         return _("Valores fuera de rango"), None
+    origen = str(datos.get("origen", "manual"))
+    if (round(lat, 4), round(lon, 4)) != (round(LATITUD_OBSERVATORIO, 4), round(LONGITUD_OBSERVATORIO, 4)):
+        # Escrita a mano (p. ej. para planear otro sitio): el GPS no la cambia solo hasta que se
+        # reinicie la app o se vuelva a usar la del móvil
+        _sinc_movil["ubicacion_a_mano"] = not origen.startswith("gps")
+    elif origen.startswith("gps"):
+        _sinc_movil["ubicacion_a_mano"] = False
     LATITUD_OBSERVATORIO, LONGITUD_OBSERVATORIO, ALTITUD_OBSERVATORIO = round(lat, 6), round(lon, 6), int(round(alt))
     valores = {"latitud_observatorio": LATITUD_OBSERVATORIO,
                "longitud_observatorio": LONGITUD_OBSERVATORIO,
@@ -2408,7 +2427,7 @@ def _guardar_observatorio(datos, hablar=True, stellarium=True):
     _guardar_en_config("Observatorio", valores)
     if "firma" in datos:
         _guardar_en_config("Apilado", {"firma": "true" if datos["firma"] else "false"})
-    log.info("Ubicación del observatorio cambiada: %.5f, %.5f, %d m (%s)", lat, lon, ALTITUD_OBSERVATORIO, datos.get("origen", "manual"))
+    log.info("Ubicación del observatorio cambiada: %.5f, %.5f, %d m (%s)", lat, lon, ALTITUD_OBSERVATORIO, origen)
     if hablar:
         voz.decir(_("Ubicación del observatorio actualizada"))
     if not stellarium:
@@ -2427,6 +2446,7 @@ def observatorio():
     obs = firma.datos_observatorio()
     return jsonify({"ok": True, "latitud": LATITUD_OBSERVATORIO, "longitud": LONGITUD_OBSERVATORIO,
                     "altitud": ALTITUD_OBSERVATORIO, "autor": obs["autor"], "firma": obs["activa"],
+                    "sincronizar_auto": _sincronizar_auto(),
                     "hora_utc_ms": int(time.time() * 1000),
                     "hora_local": datetime.now().strftime("%H:%M:%S"),
                     "zona_horaria": time.strftime("%Z"), "stellarium": stellarium})
@@ -2462,6 +2482,117 @@ def _stellarium_poner_ubicacion(lat, lon, alt):
         return False
 
 
+def _sincronizar_auto():
+    cfg = config_ini.leer()
+    return cfg.get("Observatorio", "sincronizar_auto", fallback="true").strip().lower() == "true"
+
+
+def _espera_ubicacion_auto():
+    """
+    Motivo para no cambiar ahora la ubicación sin que lo pida nadie, o "". Con el apilado en marcha sí
+    se cambia: las fotos se alinean por las estrellas, el GoTo va en AR/Dec (la montura tiene su propia
+    ubicación) y así la firma sale bien aunque el GPS tarde. No se cambia a mitad de un trabajo que
+    compara posiciones respecto al horizonte.
+    """
+    if _sinc_movil["ubicacion_a_mano"]:
+        return _("la ubicación se ha escrito a mano")
+    trabajo = _trabajos_en_curso()
+    if trabajo:
+        return _("hay un trabajo de {nombre} en marcha", nombre=trabajo)
+    if mosaico.trabajo_mosaico.en_curso:
+        return _("hay un mosaico en marcha")
+    if disco.guiado.activo:
+        return _("se está guiando por el disco")
+    return ""
+
+
+def _espera_hora_auto():
+    """
+    Motivo para no cambiar ahora el reloj sin que lo pida nadie, o "". Es más estricto que con la
+    ubicación: las esperas y los nombres de las fotos usan el reloj, y SynScan Pro corre en este PC y
+    calcula con él dónde está cada estrella (un minuto son 15′), así que con la montura ya alineada
+    un salto desplazaría el GoTo.
+    """
+    if _sinc_movil["error_hora"]:
+        return _sinc_movil["error_hora"]
+    if _sinc_movil["hora_cambiada"]:
+        return _("el reloj ya se ha corregido una vez desde que arrancó la app")
+    if _conexion_auto["en_curso"]:
+        return _("se está conectando el equipo")
+    if bucle.activo or plan_sesion.trabajo_plan.en_curso:
+        return _("el apilado está en marcha")
+    trabajo = _trabajos_en_curso()
+    if not trabajo:
+        for nombre, t in ((N_("foto de día"), foto_dia.trabajo_foto_dia), (N_("timelapse"), foto_dia.trabajo_timelapse)):
+            if t.en_curso:
+                trabajo = _(nombre)
+    if trabajo:
+        return _("hay un trabajo de {nombre} en marcha", nombre=trabajo)
+    if mosaico.trabajo_mosaico.en_curso:
+        return _("hay un mosaico en marcha")
+    if disco.guiado.activo:
+        return _("se está guiando por el disco")
+    if GUARDADO["en_curso"] or _pad["activo"] or _apagado["accion"]:
+        return _("el equipo está ocupado")
+    # Lo apuntado con fecha futura es de antes de que el reloj se atrasara: no dice nada de esta noche
+    hechos = guia.hechos()
+    if (ULTIMO_GOTO or _montura_sincronizada["si"] or alineacion.trabajo_alineacion.terminado
+            or puesta_estacion.trabajo_puesta_estacion.terminado
+            or any(hechos.get(k, float("inf")) <= time.time() for k in ("alineacion", "puesta_estacion"))):
+        return _("la montura ya está alineada o ha hecho un GoTo, y un salto del reloj lo desplazaría")
+    return ""
+
+
+def _estado_sincronizar_movil():
+    """Lo que necesita el móvil para decidir si manda su hora y su posición (ubicacion_movil.js)."""
+    if not _sincronizar_auto():
+        return {"activado": False, "espera_hora": "", "espera_ubicacion": ""}
+    return {"activado": True, "espera_hora": _espera_hora_auto(), "espera_ubicacion": _espera_ubicacion_auto()}
+
+
+@app.route('/sincronizar-movil', methods=['POST'])
+def sincronizar_movil():
+    """
+    Hora y posición que manda sola la app del móvil ({"hora_utc_ms"} y/o {"latitud", "longitud",
+    "altitud", "precision_m"}), o {"activado": bool} para encender o apagar la sincronización
+    automática. Aquí se vuelve a mirar si se puede: entre que el móvil lo ve y lo manda puede haber
+    empezado un trabajo. Devuelve qué se ha cambiado.
+    """
+    datos = request.get_json(silent=True) or {}
+    if "activado" in datos:
+        _guardar_en_config("Observatorio", {"sincronizar_auto": "true" if datos["activado"] else "false"})
+        if datos["activado"]:
+            _sinc_movil.update(ubicacion_a_mano=False, hora_cambiada=False, error_hora="")
+        log.info("Sincronización automática con el móvil: %s", "activada" if datos["activado"] else "desactivada")
+        return jsonify(dict(_estado_sincronizar_movil(), ok=True))
+    salida = {"ok": True, "hora": False, "ubicacion": False}
+    if not _sincronizar_auto():
+        return jsonify(salida)
+    if "hora_utc_ms" in datos and not _espera_hora_auto():
+        import hora_sistema
+        try:
+            hora_ms = float(datos["hora_utc_ms"])
+            if hora_ms >= HORA_VIGENCIA_MIN_MS and abs(hora_sistema.desfase_s(hora_ms)) >= DESFASE_HORA_AUTO_S:
+                hora_sistema.poner_en_hora(hora_ms)
+                _sinc_movil["hora_cambiada"] = salida["hora"] = True
+                session.modified = True     # la galleta lleva la hora: con el reloj cambiado, la vieja no valdría
+                voz.decir(_("Reloj del ordenador puesto en hora"))
+        except (TypeError, ValueError):
+            pass
+        except hora_sistema.SinPermisoHora as e:
+            _sinc_movil["error_hora"] = str(e)
+            log.warning("El reloj no se puede poner en hora solo: %s", e)
+        except Exception as e:
+            _sinc_movil["error_hora"] = _("No se pudo cambiar la hora: {e}", e=e)
+            log.exception("No se pudo poner el PC en hora con el móvil")
+    if "latitud" in datos and not _espera_ubicacion_auto():
+        error, __ = _guardar_observatorio({k: datos[k] for k in ("latitud", "longitud", "altitud") if k in datos}
+                                         | {"origen": "gps automático"}, stellarium=usar_stellarium())
+        salida["ubicacion"] = error is None
+    salida.update(latitud=LATITUD_OBSERVATORIO, longitud=LONGITUD_OBSERVATORIO, altitud=ALTITUD_OBSERVATORIO)
+    return jsonify(salida)
+
+
 @app.route('/hora', methods=['POST'])
 def poner_pc_en_hora():
     """Pone el reloj del PC con la hora del móvil (milisegundos UTC, como Date.now())."""
@@ -2478,6 +2609,8 @@ def poner_pc_en_hora():
     except Exception as e:
         log.exception("No se pudo poner el PC en hora")
         return jsonify({"ok": False, "error": _("No se pudo cambiar la hora: {e}", e=e)}), 500
+    _sinc_movil["error_hora"] = ""
+    session.modified = True     # la galleta lleva la hora: con el reloj cambiado, la vieja no valdría
     voz.decir(_("Reloj del ordenador puesto en hora"))
     return jsonify({"ok": True, "corregido_s": round(-antes, 1), "hora_utc_ms": int(time.time() * 1000),
                     "hora_local": datetime.now().strftime("%H:%M:%S"), "zona_horaria": time.strftime("%Z")})
@@ -3268,6 +3401,7 @@ def sincronizar_con_ultima_foto():
         montura.ejecutar(lambda tel: tel.SyncToCoordinates(ra_s, dec_s), timeout=20)
     except ErrorHardware as e:
         return {"ok": False, "mensaje": _("Error al sincronizar: {e}", e=e)}
+    _montura_sincronizada["si"] = True
     ra_str, dec_str = formatear_ra_dec(ra_h, dec_deg)
     voz.decir(ngettext("Telescopio sincronizado. Se equivocaba {n} minuto de arco",
                        "Telescopio sincronizado. Se equivocaba {n} minutos de arco", round(error)))
@@ -3352,6 +3486,7 @@ def apuntar_a_punto_de_la_foto(fx, fy):
 
     def _mover(tel):
         tel.SyncToCoordinates(ra_sync, dec_sync)
+        _montura_sincronizada["si"] = True
         tel.Tracking = True
         if getattr(tel, "CanSlewAsync", False):
             tel.SlewToCoordinatesAsync(ra_dest, dec_dest)
@@ -3693,6 +3828,7 @@ def sincronizar_con_disco(centrar=False):
         if _es_synscan(_dispositivos()["driver_telescopio"]):
             limpiar_sincronizaciones(tel)
         tel.SyncToCoordinates(ra_s, dec_s)
+        _montura_sincronizada["si"] = True
         time.sleep(0.5)
         return tel.RightAscension, tel.Declination
 
@@ -7537,7 +7673,7 @@ def galeria_compartir(nombre):
     imagen = cv2.imread(ruta_jpg)
     if imagen is None:
         return _("No se pudo leer la imagen"), 500
-    meta.update(firma.datos_observatorio())
+    firma.completar_observatorio(meta)
     firmada = firma.firmar(imagen, meta)
     ok, jpg = cv2.imencode(".jpg", firmada, [cv2.IMWRITE_JPEG_QUALITY, 92])
     if not ok:

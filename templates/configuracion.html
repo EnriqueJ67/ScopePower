@@ -180,6 +180,10 @@
             <p class="card-sub">
                 {{ _("Con estos datos se calcula qué objetos están altos, los puntos de la alineación y la posición de cometas y asteroides. La montura tiene su propia ubicación, configurada en su driver, app o mando.") }}
             </p>
+            <label class="switch mb-2"><input type="checkbox" id="obs-auto" onchange="cambiarSincronizarAuto()"> {{ _("Coger solas la ubicación y la hora de este móvil") }}</label>
+            <p class="card-sub">
+                {{ _("Al abrir la app se manda la posición del GPS si está a más de 1 km de la guardada, y la hora si el reloj del PC se va más de un minuto. Sin Internet el GPS puede tardar unos minutos: se busca solo mientras usas la app y vale también con el apilado en marcha. La hora no se cambia con la montura ya alineada ni en mitad de un trabajo. Hace falta haber permitido la ubicación una vez con el botón de abajo. Si escribes la ubicación a mano, se respeta hasta que se reinicie ScopePower.") }}
+            </p>
             <div class="dos-campos">
                 <div class="form-group">
                     <label>{{ _("Latitud (grados, + norte)") }}</label>
@@ -862,6 +866,7 @@
         document.getElementById("obs-alt").value = d.altitud;
         if (d.autor !== undefined) document.getElementById("obs-autor").value = d.autor;
         if (d.firma !== undefined) document.getElementById("obs-firma").checked = d.firma;
+        if (d.sincronizar_auto !== undefined) document.getElementById("obs-auto").checked = d.sincronizar_auto;
         pintarHora(d);
     }
     function pintarHora(d) {
@@ -889,6 +894,13 @@
                 if (window.refrescarEstadoEquipo) refrescarEstadoEquipo();   // quita el aviso de la cabecera
             })
             .catch(err => { est.className = "estado err mt-1"; est.textContent = "❌ " + err; });
+    }
+    function cambiarSincronizarAuto() {
+        const casilla = document.getElementById("obs-auto"), est = document.getElementById("estado-obs");
+        fetch("/sincronizar-movil", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ activado: casilla.checked }) })
+            .then(r => r.json())
+            .then(() => { if (window.refrescarEstadoEquipo) refrescarEstadoEquipo(); })
+            .catch(err => { casilla.checked = !casilla.checked; est.className = "estado err mt-1"; est.textContent = "❌ " + err; });
     }
     function cargarObservatorio() {
         fetch("/observatorio").then(r => r.json()).then(pintarObservatorio).catch(err => document.getElementById("estado-obs").textContent = "❌ " + err);

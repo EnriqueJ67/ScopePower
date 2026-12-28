@@ -563,14 +563,7 @@ def estado_separacion(nombre=None):
 
 
 def _meta_firma(ruta_jpg, ruta_fits, objeto, n, exposicion):
-    meta = firma.meta_de_archivo(ruta_jpg)
-    # Autor y lugar: los del config actual, pero sin borrar los que la foto ya
-    # tenía si el config no los trae (p. ej. editando en otro PC)
-    for k, v in firma.datos_observatorio().items():
-        if k == "activa":
-            continue
-        if v not in ("", 0, 0.0) or k not in meta:
-            meta[k] = v
+    meta = firma.completar_observatorio(firma.meta_de_archivo(ruta_jpg))     # el lugar, el de cuando se hizo
     if objeto != meta.get("objeto") or not meta.get("tipo"):
         # Objeto cambiado a mano (o foto antigua sin tipo): el tipo de la galería se
         # vuelve a deducir del nombre nuevo; si no se reconoce, se conserva el que había
