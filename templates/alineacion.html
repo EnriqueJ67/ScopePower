@@ -7,12 +7,14 @@
 <div class="pagina-cabecera">
     <div>
         <h1 class="pagina-titulo">{{ _("Alineación automática") }}</h1>
-        <p class="pagina-sub">
+        <p class="pagina-sub larga">
             {{ _("Borra el modelo de apuntado anterior de la app SynScan y recorre varias posiciones del cielo resolviendo cada una por plate solving y sincronizando la montura. Al terminar, los GoTo de toda la noche salen mucho más centrados. Unos 20 segundos por punto.") }}
         </p>
     </div>
 </div>
 
+<!-- En pantalla ancha, los puntos y la puesta en estación van al lado, para que quepa todo sin bajar la página -->
+<div class="alineacion-layout">
 <div id="panel-alineacion" class="card card-centrada">
     <div id="alineacion-config">
         <div class="fila entre mb-2">
@@ -47,9 +49,12 @@
         <svg class="ico"><use href="#i-info"/></svg>
         <span id="alineacion-desnivel-texto"></span>
     </div>
+</div>
 
-    <div class="tabla-wrap mt-2">
-        <table id="alineacion-tabla" class="tabla" style="display: none;">
+<div class="alineacion-lado">
+<div id="alineacion-puntos-card" class="card card-centrada" hidden>
+    <div class="tabla-wrap">
+        <table id="alineacion-tabla" class="tabla">
             <thead><tr><th>#</th><th>{{ _("Posición") }}</th><th style="text-align:center">{{ _("Estado") }}</th><th style="text-align:center">{{ _("Error previo") }}</th></tr></thead>
             <tbody id="alineacion-filas"></tbody>
         </table>
@@ -57,13 +62,28 @@
 </div>
 
 <!-- Puesta en estación: solo aparece cuando la montura se declara ecuatorial (modo_montura del estado del equipo) -->
-<div id="pe-card" class="card card-centrada mt-3" hidden>
+<div id="pe-card" class="card card-centrada" hidden>
     <div class="seccion-titulo">{{ _("Montura ecuatorial") }}</div>
     <p class="modal-texto">{{ _("Puesta en estación: tres fotos miden cuánto se desvía el eje polar y la app te guía tornillo a tornillo hasta dejarlo en el polo.") }}</p>
     <button type="button" class="btn btn-primary btn-lg btn-block" onclick="abrirPuestaEstacion()"><svg><use href="#i-brujula"/></svg>{{ _("Asistente de puesta en estación") }}</button>
 </div>
+</div>
+</div>
 {% include '_puesta_estacion.html' %}
 <script src="{{ url_for('static', filename='js/puesta_estacion.js') }}?v=1"></script>
+
+<style>
+    .alineacion-lado { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+    .alineacion-lado > .card { width: 100%; margin-top: 0; }
+    @media (min-width: 700px) and (orientation: landscape) {
+        .alineacion-layout:has(.alineacion-lado > .card:not([hidden])) { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+        .alineacion-layout:has(.alineacion-lado > .card:not([hidden])) .card { max-width: none; width: 100%; }
+        .alineacion-lado { margin-top: 0; }
+        .alineacion-lado .tabla td { padding: 6px 8px; }
+        .alineacion-lado .muchos { padding-block: 8px; }
+        .alineacion-lado .muchos td { padding: 2px 8px; font-size: 13px; }
+    }
+</style>
 
 <script>
     let sondeo = null;
@@ -83,10 +103,11 @@
             const pct = e.total_pasos ? 100 * (e.paso - 1) / e.total_pasos : 0;
             document.getElementById("alineacion-barra").style.width = pct + "%";
         }
-        const tabla = document.getElementById("alineacion-tabla");
+        const tarjeta = document.getElementById("alineacion-puntos-card");
         const filas = document.getElementById("alineacion-filas");
         if (e.puntos && e.puntos.length) {
-            tabla.style.display = "table";
+            tarjeta.hidden = false;
+            tarjeta.classList.toggle("muchos", e.puntos.length > 10);
             filas.innerHTML = e.puntos.map(p =>
                 `<tr><td>${p.n}</td><td>${p.nombre}</td><td style="text-align:center">${ICONO[p.estado] || ""} ` + _(NOMBRE_ESTADO[p.estado] || p.estado) + `</td>` +
                 `<td style="text-align:center">${p.error_arcmin !== null && p.error_arcmin !== undefined ? fmtNum(p.error_arcmin, 1) + "'" : ""}</td></tr>`).join("");

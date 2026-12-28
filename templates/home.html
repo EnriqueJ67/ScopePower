@@ -112,6 +112,44 @@
         .hero-estado .fila { justify-content: flex-start; }
         .hero-version { justify-content: flex-start; }
     }
+    /* Tablet apaisada y portátil: el menú entero a la vista (dos baldosas grandes y diez en dos filas) */
+    @media (min-width: 900px) and (min-height: 500px) and (orientation: landscape) {
+        .hero { padding: 12px 16px; }
+        .hero-logo img { max-width: 170px; }
+        .hero-version { margin-top: 4px; }
+        .guia-franja { min-height: clamp(84px, 100vh - 640px, 172px); margin-top: 12px; padding-block: 12px; }
+        .tiles { grid-template-columns: repeat(10, 1fr); margin-top: 12px; }
+        .tiles .tile { grid-column: span 2; min-height: 116px; padding: 12px; gap: 8px; }
+        .tiles .tile-grande { grid-column: span 5; min-height: 0; }
+    }
+    /* Poco alto (el navegador con sus barras): baldosas más bajas */
+    @media (min-width: 900px) and (min-height: 500px) and (max-height: 720px) and (orientation: landscape) {
+        .tiles .tile { min-height: 0; padding: 10px 12px; }
+        .tiles .tile-grande { padding: 10px 14px; }
+        .tiles .tile:not(.tile-grande) .tile-ico { width: 32px; height: 32px; }
+        .tiles .tile-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+    }
+    /* Móvil en vertical: el logo ya está en la cabecera y las baldosas van en renglón, icono y nombre */
+    @media (max-width: 699px) and (orientation: portrait) {
+        .hero { grid-template-columns: 1fr auto; padding: 10px 12px; gap: 10px; }
+        .hero-logo { display: none; }
+        .hero-estado { text-align: left; }
+        .hero-estado .fila, .hero-version { justify-content: flex-start; }
+        .hero-estado .fila { gap: 6px; flex-wrap: nowrap; }
+        .hero .chip-lg { font-size: 12.5px; padding: 4px 8px; }
+        .hero-version { margin-top: 2px; }
+        .hero .btn { min-width: 0; padding: 8px 12px; font-size: 14px; }
+        .guia-franja { min-height: 0; margin-top: 8px; padding: 10px 12px; }
+        .guia-franja-titulo { font-size: 17px; }
+        .guia-franja-desc { font-size: 13px; }
+        .tiles { gap: 7px; margin: 8px 0 -14px; }
+        .tiles .tile { min-height: 54px; padding: 6px 10px; gap: 10px; flex-direction: row; align-items: center; }
+        .tiles .tile-ico { width: 36px; height: 36px; border-radius: 10px; }
+        .tiles .tile-titulo { font-size: 14.5px; }
+        .tiles .tile-grande .tile-titulo { font-size: 16.5px; }
+        .tiles .tile:not(.tile-grande) .tile-desc { display: none; }
+        .tiles .tile-grande .tile-desc { font-size: 12.5px; }
+    }
     /* Móvil apaisado: sin logo, que se vea el menú */
     @media (max-height: 500px) and (orientation: landscape) {
         .hero-logo { display: none; }

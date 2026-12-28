@@ -15,7 +15,7 @@
     </div>
 
     <div class="foto-imagen">
-        <div class="visor">
+        <div class="visor visor-cabe">
             <img id="foto" src="{{ url_for('imagen_capturada') }}?{{ range(1, 100000) | random }}" alt="{{ _('Última foto') }}">
             <!-- Luna anotada (panel «Sol, Luna y paisaje», con la Luna elegida): mares, cráteres y montes encima de la foto -->
             <svg id="luna-capa" class="lightbox-anotaciones capa-camara" aria-hidden="true" style="display: none;"></svg>
@@ -38,7 +38,7 @@
         </div>
         <!-- Progreso de la exposición DEBAJO de la foto, en un hueco de alto fijo que siempre está: si
              apareciera sobre la foto (o empujara algo) en el continuo, la foto o el pad se moverían bajo el dedo -->
-        <div class="visor-estado" id="barra-bloque">
+        <div class="visor-estado" id="barra-bloque" data-bajo-visor>
             <div id="estado-foto-pie"></div>
             <div class="progress"><div id="barra" class="progress-bar ok"></div></div>
         </div>
@@ -52,7 +52,7 @@
                 <span id="captura-sub" class="panel-sub"></span>
             </div>
             <div class="panel-cuerpo">
-            <div class="acciones-grid">
+            <div class="acciones-grid captura-botones">
                 <button id="btn-foto" class="btn btn-primary btn-lg" onclick="hacerFoto()"><svg><use href="#i-foto"/></svg>{{ _("Hacer foto") }}</button>
                 <button id="btn-cancelar" class="btn btn-secondary" onclick="cancelar()" style="display: none;"><svg><use href="#i-stop"/></svg>{{ _("Cancelar") }}</button>
                 <button id="btn-continuo-parar" class="btn btn-danger btn-lg" onclick="pararContinuo()" hidden><svg><use href="#i-stop"/></svg>{{ _("Parar") }}</button>
@@ -86,7 +86,7 @@
                     <button type="button" class="btn btn-sm btn-ghost" onclick="cambiarGananciaPrueba(50)" title="{{ _('50 más') }}">+50</button>
                 </span>
             </div>
-            <div id="ganancia-ayuda" class="texto-3" style="font-size: 12.5px;"></div>
+            <div id="ganancia-ayuda" class="ayuda" data-ayuda-de="ganancia-prueba"></div>
             <!-- Exposición solo para las fotos de esta pantalla (encuadrar en segundos, no en la
                  exposición larga de la sesión). Tampoco se guarda; si hay dark de esa exposición se resta. -->
             <div class="fila mt-2" id="fila-exposicion" style="justify-content: space-between;">
@@ -98,7 +98,7 @@
                     <span class="texto-3" style="font-size: 13px;">s</span>
                 </span>
             </div>
-            <div id="exposicion-ayuda" class="texto-3" style="font-size: 12.5px;"></div>
+            <div id="exposicion-ayuda" class="ayuda" data-ayuda-de="exposicion-prueba"></div>
             <!-- Modo enfoque (enfoque.py): solo el canal verde, con la estrella más brillante ampliada; con la máscara de Bahtinov, la cruceta virtual y el desvío -->
             <div class="fila mt-2" id="fila-enfoque" style="justify-content: space-between;">
                 <label class="switch" style="margin: 0;"><input type="checkbox" id="modo-enfoque" onchange="cambiarModoEnfoque()"> {{ _("Enfoque: solo verde (Bahtinov · limbo del Sol y la Luna)") }}</label>
@@ -444,6 +444,22 @@
     .puntero span { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 2px rgba(0,0,0,0.9); }
     .puntero-capa.arrastrando .puntero { border-color: #fff; }
     .puntero-capa.arrastrando .puntero::before, .puntero-capa.arrastrando .puntero::after, .puntero-capa.arrastrando .puntero span { background: #fff; }
+    /* Tablet apaisada y portátil: «Apunta aquí» y «Guardar en la galería» en el mismo renglón */
+    @media (min-width: 900px) and (min-height: 500px) and (orientation: landscape) {
+        .captura-botones { grid-template-columns: 1fr 1fr; }
+        .captura-botones > * { grid-column: 1 / -1; }
+        .captura-botones > #btn-puntero, .captura-botones > #btn-galeria { grid-column: auto; font-size: 13px; padding-inline: 6px; gap: 6px; }
+        #fila-exposicion, #fila-ganancia { flex-wrap: nowrap; gap: 6px; }
+        :is(#fila-exposicion, #fila-ganancia) label { font-size: 13px !important; }
+        :is(#fila-exposicion, #fila-ganancia) .btn { padding-inline: 8px; }
+        :is(#fila-exposicion, #fila-ganancia) input { width: 62px !important; }
+    }
+    @media (min-width: 900px) and (min-height: 500px) and (max-height: 720px) and (orientation: landscape) {
+        .captura-botones { gap: 6px; }
+        .captura-botones .btn { min-height: 38px; padding-block: 6px; }
+        [data-panel="captura"] .panel-cuerpo > .mt-2 { margin-top: 6px; }
+        [data-panel="captura"] .panel-header { padding: 8px 16px 6px; }
+    }
     @media (min-width: 760px) { .foto-imagen { position: sticky; top: calc(var(--header-h) + 10px); } }
     @media (max-height: 500px) and (orientation: landscape) {
         .foto-layout { grid-template-columns: minmax(0, 1fr) minmax(260px, 1fr); }
@@ -452,6 +468,7 @@
 </style>
 
 <script src="{{ url_for('static', filename='js/paneles.js') }}?v={{ VERSION }}"></script>
+<script src="{{ url_for('static', filename='js/visor_cabe.js') }}?v={{ VERSION }}"></script>
 <script src="{{ url_for('static', filename='js/luna_anotada.js') }}?v=4"></script>
 <script src="{{ url_for('static', filename='js/darks.js') }}?v={{ VERSION }}"></script>
 <script>

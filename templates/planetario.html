@@ -195,7 +195,10 @@
     .sugerencias small { color: var(--text-3); margin-left: 6px; }
 
     .atlas-marco { position: relative; margin-top: 10px; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); background: #030812; }
-    .atlas { width: 100%; height: calc(100vh - var(--header-h) - var(--nav-h) - 150px); height: calc(100dvh - var(--header-h) - var(--nav-h) - 150px); min-height: 340px; touch-action: none; }
+    /* La página mide lo que la pantalla y el cielo se queda con lo que dejan libre la barra y los créditos */
+    main.contenido { display: flex; flex-direction: column; min-height: calc(100vh - var(--header-h) - var(--hueco-barra)); min-height: calc(100dvh - var(--header-h) - env(safe-area-inset-top) - var(--hueco-barra)); padding-bottom: 10px; }
+    .atlas-marco { flex: 1 0 340px; }
+    .atlas { position: absolute; inset: 0; touch-action: none; }
     .estado-atlas { position: absolute; top: 8px; left: 8px; right: 8px; z-index: 5; font-size: 13px; padding: 6px 10px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bg) 78%, transparent); color: var(--text-2); pointer-events: none; }
     .estado-atlas b { color: var(--text); }
 
