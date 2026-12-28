@@ -5971,11 +5971,6 @@ msgstr ""
 msgid "Guardar configuración"
 msgstr ""
 
-#. js
-#: templates/apilado.html
-msgid "Guardar el apilado en la galería"
-msgstr ""
-
 #: templates/planetario.html
 msgid "Guardar el cielo del plan para el campo"
 msgstr ""
@@ -5989,6 +5984,7 @@ msgstr ""
 msgid "Guardar el mosaico en la galería al terminar"
 msgstr ""
 
+#. js
 #: templates/apilado.html templates/editar_dia.html templates/editar_foto.html
 #: templates/imagen.html templates/luna_3d.html templates/visor_video.html
 msgid "Guardar en la galería"
@@ -16293,6 +16289,11 @@ msgid "¿Reiniciar ScopePower? Se desconectarán la cámara y la montura y la ap
 msgstr ""
 
 #. js
+#: templates/apilado.html
+msgid "¿Reiniciar el apilado? Se borran las fotos apiladas y el resultado. Si quieres conservarlo, guárdalo antes en la galería."
+msgstr ""
+
+#. js
 #: templates/apagar.html
 msgid "¿Reiniciar el equipo? Se desconectarán la cámara y la montura y Windows se reiniciará."
 msgstr ""
@@ -16308,11 +16309,6 @@ msgstr ""
 #. js
 #: templates/galeria.html
 msgid "¿Seguro que quieres eliminar esta imagen?"
-msgstr ""
-
-#. js
-#: templates/apilado.html
-msgid "¿Seguro que quieres reiniciar el apilado?"
 msgstr ""
 
 #: static/js/plan.js

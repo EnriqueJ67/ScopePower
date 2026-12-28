@@ -34,7 +34,8 @@
                                    + (parseFloat(getComputedStyle(columna.parentElement).rowGap) || 0);
         }
         const alto = Math.max(MINIMO, window.innerHeight - arriba - debajo - 14);
-        visor.style.setProperty("--visor-ancho", Math.floor(alto * w / h) + "px");
+        // En la rejilla, no en la caja: la hereda la foto y la usa Apilado para el ancho de su columna
+        columna.parentElement.style.setProperty("--visor-ancho", Math.floor(alto * w / h) + "px");
     }
     function pedir() { if (!pedido) { pedido = true; requestAnimationFrame(medir); } }
 
