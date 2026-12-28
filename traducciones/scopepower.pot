@@ -676,7 +676,7 @@ msgstr ""
 msgid "Ajustes no válidos"
 msgstr ""
 
-#: ScopePower.py
+#: ScopePower.py plan_sesion.py
 msgid "Al Sol no se va con el plan: usa el GoTo con el filtro solar puesto"
 msgstr ""
 
@@ -12715,6 +12715,10 @@ msgstr ""
 msgid "ajuste no válido"
 msgstr ""
 
+#: telescopius.py
+msgid "al Sol no se va con el plan"
+msgstr ""
+
 #. js
 #: ScopePower.py
 msgid "alineación"
@@ -14293,6 +14297,10 @@ msgstr ""
 msgid "nivel {pct} %"
 msgstr ""
 
+#: static/js/plan.js
+msgid "no añadidos: {lista}"
+msgstr ""
+
 #. js
 #: templates/planetario.html
 msgid "no cabe en el campo ({ancho}° × {alto}°): mosaico {filas}×{columnas}"
@@ -14785,6 +14793,14 @@ msgstr ""
 
 #: autoenfoque.py
 msgid "se ha perdido la cruz de la Bahtinov en {p}: ¿muy desenfocado o una nube?"
+msgstr ""
+
+#: telescopius.py
+msgid "se mueve y no sé calcular dónde estará"
+msgstr ""
+
+#: plan_sesion.py
+msgid "se mueve y no sé calcular dónde está ahora"
 msgstr ""
 
 #: plan_sesion.py
@@ -15743,6 +15759,12 @@ msgstr ""
 #: templates/apilado.html
 msgid "{n} por rastros o luces"
 msgstr ""
+
+#: static/js/plan.js
+msgid "{n} que se mueve: su posición se calcula al apuntar"
+msgid_plural "{n} que se mueven: su posición se calcula al apuntar"
+msgstr[0] ""
+msgstr[1] ""
 
 #: static/js/plan.js
 msgid "{n} queda para otra noche"

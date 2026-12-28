@@ -146,6 +146,20 @@ def main():
         if not bien:
             fallos.append(f"/buscar-objetos {q}")
 
+    print("Lista de Telescopius con la Luna, el Sol y un cúmulo con nebulosa (telescopius.py):")
+    csv_tl = ("Catalogue Entry,Type,Right Ascension (j2000),Declination (j2000)\n"
+              "Moon,Moon,01h 00' 00\",10º 00' 00\"\nSun,Star,18h 00' 00\",-23º 00' 00\"\n"
+              "NGC 2244,Open Cluster with Nebulosity,06h 31' 55\",04º 56' 30\"\n")
+    d = cliente.post("/plan/importar", json={"telescopius_csv": csv_tl}).get_json() or {}
+    en_plan = {o["nombre"]: o for o in sp.plan_sesion.leer()["objetos"]}
+    bien = (d.get("moviles") == 1 and [o["nombre"] for o in d.get("omitidos") or []] == ["Sun"] and set(en_plan) == {"Luna", "NGC 2244"}
+            and en_plan["Luna"]["dinamico"] == "moon" and en_plan["NGC 2244"]["tipo"] == "Nebulosa")
+    print(f"  {'✅' if bien else '❌'} la Luna con efemérides, el Sol fuera y NGC 2244 como nebulosa")
+    if not bien:
+        print(f"     {d} {en_plan}")
+        fallos.append("/plan/importar de Telescopius")
+    sp.plan_sesion.vaciar()
+
     print("Conectar desde el móvil (Configuración): direcciones, QR y aviso del cortafuegos:")
     red = pedir("/red/estado").get_json() or {}
     bien = (isinstance(red.get("avisos_cortafuegos"), list) and "punto_acceso" in red

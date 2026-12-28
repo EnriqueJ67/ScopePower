@@ -542,6 +542,8 @@
     function textoImportados(d) {
         var t = _("✅ Importados {n}", { n: d.anadidos }) + (d.duplicados ? " · " + _("{n} ya estaban", { n: d.duplicados }) : "");
         if (d.con_giro) t += " · " + _("{n} con su giro de encuadre", { n: d.con_giro });
+        if (d.moviles) t += " · " + ngettext("{n} que se mueve: su posición se calcula al apuntar", "{n} que se mueven: su posición se calcula al apuntar", d.moviles);
+        if (d.omitidos && d.omitidos.length) t += " · ⚠️ " + _("no añadidos: {lista}", { lista: d.omitidos.map(function (o) { return o.nombre + " (" + o.motivo + ")"; }).join(", ") });
         if (d.no_encontrados && d.no_encontrados.length) t += " · " + _("no encontrados: {lista}", { lista: d.no_encontrados.join(", ") });
         return t;
     }

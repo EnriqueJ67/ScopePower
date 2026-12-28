@@ -718,7 +718,7 @@ msgstr "Plan settings"
 msgid "Ajustes no válidos"
 msgstr "Invalid settings"
 
-#: ScopePower.py
+#: ScopePower.py plan_sesion.py
 msgid "Al Sol no se va con el plan: usa el GoTo con el filtro solar puesto"
 msgstr "The plan doesn't go to the Sun: use GoTo with the solar filter on"
 
@@ -3388,6 +3388,7 @@ msgid "El FITS no es un apilado RGB de ScopePower"
 msgstr "The FITS file is not a ScopePower RGB stack"
 
 #: importar_fits.py
+#, python-brace-format
 msgid "El FITS no es una imagen en color ni en blanco y negro ({forma})"
 msgstr "The FITS file is neither a colour nor a black and white image ({forma})"
 
@@ -4423,10 +4424,12 @@ msgid "En vivo: {nombre}"
 msgstr "Live: {nombre}"
 
 #: reenfoque.py
+#, python-brace-format
 msgid "En {estrella}. Enfoca con la máscara Bahtinov en Cámara ({e}), quítala y pulsa «Enfocado: volver»"
 msgstr "At {estrella}. Focus with the Bahtinov mask in Camera ({e}), remove it and press “Focused: go back”"
 
 #: reenfoque.py
+#, python-brace-format
 msgid "En {estrella}. Pon la máscara Bahtinov, enfoca en Cámara con el vivo, quita la máscara y pulsa «Enfocado: volver»"
 msgstr "At {estrella}. Put on the Bahtinov mask, focus in Camera with live view, remove the mask and press “Focused: go back”"
 
@@ -5199,6 +5202,7 @@ msgstr "Stars from"
 
 #. js
 #: templates/apilado.html
+#, python-brace-format
 msgid "Estrellas de {ahora} px; la mejor de este objeto, {mejor} px."
 msgstr "Stars at {ahora} px; best for this target, {mejor} px."
 
@@ -7339,6 +7343,7 @@ msgid "Las estrellas de esta foto aún no están separadas"
 msgstr "The stars of this photo are not separated yet"
 
 #: ScopePower.py
+#, python-brace-format
 msgid "Las estrellas han engordado un {p} % ({antes} → {ahora} px): parece que se ha ido el foco"
 msgstr "Stars have grown {p} % ({antes} → {ahora} px): focus seems to have drifted"
 
@@ -8592,7 +8597,6 @@ msgid "No se encuentra toupcam.dll ni ninguna DLL de su familia: instala el driv
 msgstr "Can't find toupcam.dll or any DLL from its family: install the brand's driver or N.I.N.A., or set the path in config.ini, [CamaraSDK] dll_touptek"
 
 #: importar_fits.py
-#, python-brace-format
 msgid "No se encuentra un nombre libre en la galería"
 msgstr "No free name found in the gallery"
 
@@ -9047,6 +9051,7 @@ msgid "No se pudo programar el reinicio: {e}"
 msgstr "Couldn't schedule the restart: {e}"
 
 #: reenfoque.py
+#, python-brace-format
 msgid "No se pudo reenfocar ({e}); sigue el apilado"
 msgstr "Could not refocus ({e}); stacking continues"
 
@@ -9655,6 +9660,7 @@ msgstr "Move the pad to the other corner"
 
 #. js
 #: templates/imagen.html
+#, python-brace-format
 msgid "Paso de la curva {paso} · holgura {h} (calibrado {fecha})"
 msgstr "Curve step {paso} · backlash {h} (calibrated {fecha})"
 
@@ -11853,6 +11859,7 @@ msgid "SÍ, el filtro está puesto · Ir al Sol"
 msgstr "YES, the filter is on · Go to the Sun"
 
 #: editor_fotos.py
+#, python-brace-format
 msgid "TIFF de 16 bits listo ({ancho}×{alto}, {mb} MB)"
 msgstr "16-bit TIFF ready ({ancho}×{alto}, {mb} MB)"
 
@@ -11862,6 +11869,7 @@ msgid "Tamaño"
 msgstr "Size"
 
 #: importar_fits.py
+#, python-brace-format
 msgid "Tamaño de imagen no admitido: {ancho} × {alto} px"
 msgstr "Image size not supported: {ancho} × {alto} px"
 
@@ -11951,6 +11959,7 @@ msgid "Telescopio en movimiento hacia {objeto}..."
 msgstr "Telescope moving to {objeto}..."
 
 #: reenfoque.py
+#, python-brace-format
 msgid "Telescopio en {estrella}. Pon la máscara y enfoca"
 msgstr "Telescope at {estrella}. Put on the mask and focus"
 
@@ -12898,12 +12907,10 @@ msgid "Volver al giro que midió el último plate solving"
 msgstr "Go back to the rotation measured by the last plate solve"
 
 #: reenfoque.py
-#, python-brace-format
 msgid "Volviendo al objeto"
 msgstr "Going back to the target"
 
 #: reenfoque.py
-#, python-brace-format
 msgid "Volviendo al objeto y recentrando"
 msgstr "Going back to the target and recentring"
 
@@ -13333,6 +13340,10 @@ msgstr "no connection to the DSS right now"
 msgid "ajuste no válido"
 msgstr "invalid setting"
 
+#: telescopius.py
+msgid "al Sol no se va con el plan"
+msgstr "the plan never goes to the Sun"
+
 #. js
 #: ScopePower.py
 msgid "alineación"
@@ -13478,14 +13489,17 @@ msgid "calibración del color"
 msgstr "color calibration"
 
 #: autoenfoque.py
+#, python-brace-format
 msgid "calibrado: {paso} pasos entre puntos de la curva y holgura de {h} pasos; foco en {p}"
 msgstr "calibrated: {paso} steps between curve points and {h} steps of backlash; focus at {p}"
 
 #: autoenfoque.py
+#, python-brace-format
 msgid "calibrando: holgura con {d} pasos"
 msgstr "calibrating: backlash with {d} steps"
 
 #: autoenfoque.py
+#, python-brace-format
 msgid "calibrando: me alejo del foco hacia {lado}"
 msgstr "calibrating: moving away from focus, {lado}"
 
@@ -13897,6 +13911,7 @@ msgid "el apilado no lleva WCS"
 msgstr "the stack has no WCS"
 
 #: reenfoque.py
+#, python-brace-format
 msgid "el autoenfoque ha fallado: {e}"
 msgstr "autofocus failed: {e}"
 
@@ -15013,6 +15028,11 @@ msgstr "no known objects in the field"
 msgid "nivel {pct} %"
 msgstr "level {pct} %"
 
+#: static/js/plan.js
+#, python-brace-format
+msgid "no añadidos: {lista}"
+msgstr "not added: {lista}"
+
 #. js
 #: templates/planetario.html
 #, python-brace-format
@@ -15537,6 +15557,14 @@ msgstr "it has moved {px} px in {min} min"
 #, python-brace-format
 msgid "se ha perdido la cruz de la Bahtinov en {p}: ¿muy desenfocado o una nube?"
 msgstr "lost the Bahtinov cross at {p}: badly out of focus or a cloud?"
+
+#: telescopius.py
+msgid "se mueve y no sé calcular dónde estará"
+msgstr "it moves and I can't work out where it will be"
+
+#: plan_sesion.py
+msgid "se mueve y no sé calcular dónde está ahora"
+msgstr "it moves and I can't work out where it is now"
 
 #: plan_sesion.py
 #, python-brace-format
@@ -16637,6 +16665,13 @@ msgstr "{n} for trails or lights"
 
 #: static/js/plan.js
 #, python-brace-format
+msgid "{n} que se mueve: su posición se calcula al apuntar"
+msgid_plural "{n} que se mueven: su posición se calcula al apuntar"
+msgstr[0] "{n} that moves: its position is worked out when pointing"
+msgstr[1] "{n} that move: their position is worked out when pointing"
+
+#: static/js/plan.js
+#, python-brace-format
 msgid "{n} queda para otra noche"
 msgid_plural "{n} quedan para otra noche"
 msgstr[0] "{n} left for another night"
@@ -17269,7 +17304,6 @@ msgstr "Restart ScopePower? The camera and the mount will be disconnected and th
 
 #. js
 #: templates/apilado.html
-#, python-brace-format
 msgid "¿Reiniciar el apilado? Se borran las fotos apiladas y el resultado. Si quieres conservarlo, guárdalo antes en la galería."
 msgstr "Restart stacking? The stacked photos and the result will be deleted. If you want to keep it, save it to the gallery first."
 
