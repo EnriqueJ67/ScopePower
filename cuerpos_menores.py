@@ -259,7 +259,7 @@ def coordenadas(nombre, lat, lon, alt_m=0.0, cuando=None):
     no está en las listas. `cuando` es datetime UTC (por defecto ahora).
     """
     import ephem
-    from math import degrees
+    from math import degrees, isfinite
     entrada = buscar(nombre)
     if entrada is None:
         return None
@@ -268,6 +268,9 @@ def coordenadas(nombre, lat, lon, alt_m=0.0, cuando=None):
     cuerpo.compute(obs)
     ra_h = float(cuerpo.a_ra) * 12.0 / ephem.pi
     dec = degrees(float(cuerpo.a_dec))
+    if not (isfinite(ra_h) and isfinite(dec)):
+        log.warning("Sin posición para %s con los elementos guardados: %s", entrada["nombre"], entrada["linea"])
+        return None
     info = {"nombre": entrada["nombre"], "tipo": entrada["tipo"], "mag": round(float(cuerpo.mag), 1),
             "distancia_ua": round(float(cuerpo.earth_distance), 3), "alt": round(degrees(float(cuerpo.alt)), 1)}
     return ra_h, dec, info
@@ -279,7 +282,7 @@ def brillantes(lat, lon, alt_m=0.0, cuando=None, mag_max=12.0, maximo=25):
     la página "Esta noche". Cada uno con ra_h, dec_deg, mag, tipo y nombre.
     """
     import ephem
-    from math import degrees
+    from math import degrees, isfinite
     cuerpos = cargar()
     if not cuerpos:
         return []
@@ -293,6 +296,9 @@ def brillantes(lat, lon, alt_m=0.0, cuando=None, mag_max=12.0, maximo=25):
         except Exception:
             continue
         if mag > mag_max or mag != mag:
+            continue
+        if not (isfinite(float(cuerpo.a_ra)) and isfinite(float(cuerpo.a_dec))):
+            log.warning("Sin posición para %s con los elementos guardados: %s", entrada["nombre"], entrada["linea"])
             continue
         salida.append({
             "id": entrada["nombre"], "nombre": entrada["nombre"], "nombre_alt": "",
