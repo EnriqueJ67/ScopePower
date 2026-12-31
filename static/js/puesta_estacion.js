@@ -37,8 +37,8 @@
         $("pe-puntos").innerHTML = PASOS.map((__, j) => '<span class="' + (j < E.paso ? "hecho" : j === E.paso ? "actual" : "") + '"></span>').join("");
         $("pe-contador").textContent = (E.paso + 1) + " / " + PASOS.length;
         pintarBotones();
-        const caja = document.querySelector("#pe-modal .modal-caja");
-        if (caja) caja.scrollTop = 0;
+        const visible = document.querySelector("#pe-modal .asis-paso:not([hidden])");
+        if (visible) visible.scrollTop = 0;
     }
 
     function pintarBotones() {

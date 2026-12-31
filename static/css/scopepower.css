@@ -781,6 +781,17 @@ a.yendo:not(nav.barra a) { animation: pulso 0.9s ease-in-out infinite; }
 .pe-semaforo.verde { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
 .pe-estado { font-size: 12.5px; color: var(--text-3); margin: 0 0 6px; }
 .pe-foto img { cursor: default; max-width: 300px; margin: 0 auto; }
+/* La cabecera, el aviso final y los botones quedan siempre a la vista; si algo no cabe, se desplaza el paso */
+#pe-modal .modal-caja { display: flex; flex-direction: column; overflow: hidden; }
+#pe-modal .modal-caja > * { flex: none; }
+#pe-modal .asis-paso { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+/* Tablet apaisada y portátil: la foto del ajuste va al lado de las instrucciones, no debajo */
+@media (min-width: 900px) and (min-height: 500px) and (orientation: landscape) {
+    #pe-modal .modal-caja { max-width: 960px; }
+    .pe-ajuste-cols { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; gap: 0 18px; align-items: start; }
+    .pe-ajuste-cols .pe-foto { grid-column: 2; grid-row: 1 / 3; margin-top: 10px; max-width: 440px; }
+    .pe-ajuste-cols .pe-foto img { width: auto; max-width: 100%; max-height: calc(92vh - 260px); }
+}
 .asis-acciones .btn[hidden] { display: none; }
 /* El modal de ayuda de la ubicación (http) se abre desde el asistente y tiene que quedar encima */
 #modal-voz { z-index: 2100; }

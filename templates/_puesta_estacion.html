@@ -54,15 +54,19 @@
         <!-- 3. Ajuste: fotos en bucle mientras el usuario toca los tornillos -->
         <section class="asis-paso" data-paso="ajuste" hidden>
             <div class="modal-titulo"><svg class="ico"><use href="#i-ajustes"/></svg>{{ _("Ajusta los tornillos") }}</div>
-            <div class="pe-instrucciones">
-                <div class="pe-instr" id="pe-instr-alt"><div class="pe-flecha" id="pe-flecha-alt">↑</div><div class="pe-valor" id="pe-valor-alt">—</div><div class="pe-texto" id="pe-texto-alt">{{ _("Altura") }}</div></div>
-                <div class="pe-instr" id="pe-instr-az"><div class="pe-flecha" id="pe-flecha-az">→</div><div class="pe-valor" id="pe-valor-az">—</div><div class="pe-texto" id="pe-texto-az">{{ _("Acimut") }}</div></div>
+            <div class="pe-ajuste-cols">
+                <div>
+                    <div class="pe-instrucciones">
+                        <div class="pe-instr" id="pe-instr-alt"><div class="pe-flecha" id="pe-flecha-alt">↑</div><div class="pe-valor" id="pe-valor-alt">—</div><div class="pe-texto" id="pe-texto-alt">{{ _("Altura") }}</div></div>
+                        <div class="pe-instr" id="pe-instr-az"><div class="pe-flecha" id="pe-flecha-az">→</div><div class="pe-valor" id="pe-valor-az">—</div><div class="pe-texto" id="pe-texto-az">{{ _("Acimut") }}</div></div>
+                    </div>
+                    <div class="pe-total" id="pe-total"><span class="pe-semaforo" id="pe-semaforo"></span><span id="pe-total-texto">{{ _("Esperando la primera foto del ajuste...") }}</span></div>
+                    <p class="pe-estado" id="pe-estado-ajuste"></p>
+                    <div id="pe-avisos"></div>
+                </div>
+                <div class="centrado-foto pe-foto"><img id="pe-foto" src="" alt="" hidden></div>
+                <p class="pe-estado pe-nota">{{ _("Las flechas valen mirando hacia el polo desde detrás de la montura. Si el ajuste se alarga más de un cuarto de hora o has movido mucho la montura, «Repetir la medición» vuelve a medir el eje.") }}</p>
             </div>
-            <div class="pe-total" id="pe-total"><span class="pe-semaforo" id="pe-semaforo"></span><span id="pe-total-texto">{{ _("Esperando la primera foto del ajuste...") }}</span></div>
-            <p class="pe-estado" id="pe-estado-ajuste"></p>
-            <div id="pe-avisos"></div>
-            <div class="centrado-foto pe-foto"><img id="pe-foto" src="" alt="" hidden></div>
-            <p class="pe-estado">{{ _("Las flechas valen mirando hacia el polo desde detrás de la montura. Si el ajuste se alarga más de un cuarto de hora o has movido mucho la montura, «Repetir la medición» vuelve a medir el eje.") }}</p>
         </section>
 
         <div id="pe-aviso" class="aviso aviso-err mt-2" hidden></div>
