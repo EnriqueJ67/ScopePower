@@ -70,7 +70,8 @@ def prueba_decision():
         with open(ruta, "w", encoding="utf-8") as f:
             f.write("[Meridiano]\nactivado = cosa\nminutos_tras_meridiano = 500\nrecentrar = false\n")
         c = meridiano.leer_config(ruta)
-        comprobar(c == {"activado": "auto", "minutos_tras_meridiano": 60.0, "recentrar": False},
+        comprobar(c == {"activado": "auto", "minutos_tras_meridiano": 60.0, "recentrar": False,
+                       "si_falla_recentrado": "pausar"},
                   "config.ini: valores raros se llevan a algo seguro")
         comprobar(meridiano.leer_config(os.path.join(d, "no_existe.ini"))["minutos_tras_meridiano"] == 5.0,
                   "sin [Meridiano]: margen de 5 min")
@@ -194,29 +195,30 @@ def prueba_bucle():
 
 # ─────────────────────────────────────────────────────────────────────────────
 def prueba_recentrado_pendiente():
-    print("Recentrado pendiente si falla tras el volteo (31-dic-2026: un pino tapaba M 78)")
+    print("Recentrado pendiente si no resuelve tras el volteo (31-dic-2026: un pino tapaba M 78)")
     reloj = [1000.0]
     p = meridiano.RecentradoPendiente(reloj=lambda: reloj[0])
-    comprobar(not p.pendiente() and not p.toca(), "sin fallo no hay nada pendiente")
-    p.foto_resuelta()
-    comprobar(not p.toca(), "una foto resuelta sin recentrado pendiente no lanza nada")
-    comprobar(p.marcar("M 78", "M 78", 7), "un recentrado fallido queda pendiente")
-    comprobar(p.pendiente() and not p.toca(), "...pero no se repite hasta que se resuelva una foto")
-    reloj[0] += 120
-    p.foto_resuelta()
-    comprobar(p.toca() and p.objetivo == "M 78" and p.turno == 7, "en cuanto el apilador resuelve una foto, toca recentrar")
-    reloj[0] += 60
-    comprobar(p.marcar("M 78", "M 78", 7) and not p.toca(), "si vuelve a fallar, espera a otra foto resuelta")
-    reloj[0] += 60
-    p.foto_resuelta()
-    comprobar(p.toca(), "segunda foto resuelta: tercer intento")
-    comprobar(not p.marcar("M 78", "M 78", 7) and not p.pendiente(),
-              f"tras {meridiano.RecentradoPendiente.INTENTOS_MAX} fallos se deja como está")
+    comprobar(not p.pendiente() and p.segundos_para_reintentar() is None, "sin fallo no hay nada pendiente")
     p.marcar("M 78", "M 78", 7)
+    comprobar(p.pendiente() and p.segundos_para_reintentar() == p.REINTENTO_S,
+              "si no resuelve queda pendiente y el reintento espera")
+    reloj[0] += p.REINTENTO_S / 2
+    comprobar(0 < p.segundos_para_reintentar() < p.REINTENTO_S, "a medio camino aún no toca")
+    reloj[0] += p.REINTENTO_S / 2
+    comprobar(p.segundos_para_reintentar() == 0 and p.objetivo == "M 78" and p.turno == 7, "pasado el plazo, toca reintentar")
+    for _n in range(20):
+        p.marcar("M 78", "M 78", 7)
+        reloj[0] += p.REINTENTO_S
+    comprobar(p.pendiente() and p.intentos == 21, "sin límite de intentos mientras no resuelva")
     p.limpiar()
-    reloj[0] += 60
-    p.foto_resuelta()
-    comprobar(not p.pendiente() and not p.toca(), "un recentrado que sale bien (o un volteo nuevo) lo olvida")
+    comprobar(not p.pendiente() and p.intentos == 0, "un recentrado que sale (o un GoTo o volteo nuevo) lo olvida")
+    c = meridiano.leer_config(os.path.join("no", "existe.ini"))
+    comprobar(c["si_falla_recentrado"] == "pausar", "por defecto, si falla por otra causa, se pausa")
+    with tempfile.TemporaryDirectory() as d:
+        ruta = os.path.join(d, "config.ini")
+        with open(ruta, "w", encoding="utf-8") as f:
+            f.write("[Meridiano]\nsi_falla_recentrado = Seguir\n")
+        comprobar(meridiano.leer_config(ruta)["si_falla_recentrado"] == "seguir", "o se sigue apilando si se elige")
 
     # En el bucle: «recentrado» no cuenta como volteo, y se vuelve a mirar antes de exponer
     guion = ["nada", "recentrado", "nada"]

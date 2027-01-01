@@ -971,11 +971,15 @@ def _objetivo_volteo(actual):
     return actual, ""
 
 
-def _recentrar_tras_volteo(objetivo, nombre, turno):
+def _recentrar_tras_volteo(objetivo, nombre, turno, conf):
     """
-    Recentra con plate solving en `objetivo` (SkyCoord ICRS) tras un volteo. Si falla por no
-    resolver (nubes, un árbol), queda pendiente y se repite cuando el apilador resuelva una foto
-    (meridiano.RecentradoPendiente). Devuelve el texto para el mensaje del bucle.
+    Recentra con plate solving en `objetivo` (SkyCoord ICRS) tras un volteo. Devuelve el dict
+    para el bucle (meridiano.py) con `accion`:
+      None     centrado (o lo más cerca que llega la montura): se sigue apilando
+      esperar  no resolvió (nubes, un árbol): queda pendiente y el apilado espera; se reintenta
+               cada RecentradoPendiente.REINTENTO_S, sin límite, hasta que salga
+      error    falló por otra causa: con [Meridiano] si_falla_recentrado = pausar el bucle se pausa
+    y `texto` para el mensaje.
     """
     pendiente_r = meridiano.recentrado
     try:
@@ -984,21 +988,28 @@ def _recentrar_tras_volteo(objetivo, nombre, turno):
             calcular_altitud=calcular_altitud, altura_minima=float(ALTURA_MINIMA), turno=turno)
         hilo.join(timeout=900)
     except RuntimeError as e:
-        return _("sin recentrar: {e}", e=e)
+        pendiente_r.limpiar()
+        return {"accion": None, "texto": _("sin recentrar: {e}", e=e)}
     res = centrado.trabajo_centrado.estado()
     resultado = res.get("resultado") or ""
-    texto = _("recentrado: {r}", r=resultado or res.get("mensaje") or "?")
+    texto = _("recentrado: {r}", r=res.get("detalle") or resultado or "?")
+    if resultado == "error" and res.get("sin_resolver") and centrado.trabajo_centrado.turno_vigente(turno):
+        pendiente_r.marcar(objetivo, nombre, turno)
+        log.warning("Meridiano: el recentrado tras el volteo no resuelve (intento %d); el apilado espera y se "
+                    "reintenta en %.0f s", pendiente_r.intentos, pendiente_r.REINTENTO_S)
+        if pendiente_r.intentos == 1:
+            voz.decir(_("No se puede recentrar tras el volteo: no se ven estrellas. El apilado espera y se reintenta cada dos minutos"))
+        return {"accion": "esperar", "texto": texto}
+    pendiente_r.limpiar()
     if resultado == "error":
-        log.warning("Meridiano: el recentrado tras el volteo no salió bien (%s)", res.get("error_final"))
-        if pendiente_r.marcar(objetivo, nombre, turno):
-            texto += " · " + _("se repetirá cuando se resuelva una foto")
-    else:
-        pendiente_r.limpiar()
-        if resultado in ("centrado", "fuera_tolerancia", "sin_mejora"):
-            # La montura se ha movido: el dither y la deriva parten del encuadre nuevo
-            estado_dither.reiniciar()
-            deriva.estado.reiniciar("recentrado tras el volteo")
-    return texto
+        log.warning("Meridiano: el recentrado tras el volteo ha fallado (%s)", res.get("error_final") or res.get("detalle"))
+        if conf["si_falla_recentrado"] == "pausar":
+            return {"accion": "error", "texto": _("no se pudo recentrar tras el volteo: {e}", e=res.get("detalle") or "?")}
+    elif resultado in ("centrado", "fuera_tolerancia", "sin_mejora"):
+        # La montura se ha movido: el dither y la deriva parten del encuadre nuevo
+        estado_dither.reiniciar()
+        deriva.estado.reiniciar("recentrado tras el volteo")
+    return {"accion": None, "texto": texto}
 
 
 def vigilar_meridiano():
@@ -1024,13 +1035,22 @@ def vigilar_meridiano():
     if pendiente_r.pendiente():
         if (not centrado.trabajo_centrado.turno_vigente(pendiente_r.turno)
                 or float(pendiente_r.objetivo.separation(actual).deg) >= SEPARACION_MISMO_OBJETO_DEG):
-            log.info("Meridiano: la montura ya no está en el objeto del volteo; se olvida el recentrado pendiente")
+            log.info("Meridiano: la montura ya no está en el objeto del volteo; se deja de esperar al recentrado")
             pendiente_r.limpiar()
-        elif pendiente_r.toca():
-            log.info("Meridiano: el apilador ha resuelto una foto; se repite el recentrado tras el volteo")
-            voz.decir(_("Vuelven las estrellas: se recentra tras el volteo de meridiano"))
-            mensaje = _recentrar_tras_volteo(pendiente_r.objetivo, pendiente_r.nombre, pendiente_r.turno)
-            return {"accion": "recentrado", "mensaje": _("Recentrado tras el volteo: {m}", m=mensaje)}
+        else:
+            faltan = pendiente_r.segundos_para_reintentar()
+            if faltan > 0:
+                return {"accion": "esperar",
+                        "mensaje": _("recentrando tras el volteo: no se resuelve (intento {n}); se reintenta en {s} s",
+                                     n=pendiente_r.intentos, s=round(faltan))}
+            log.info("Meridiano: se reintenta el recentrado tras el volteo (intento %d)", pendiente_r.intentos + 1)
+            r = _recentrar_tras_volteo(pendiente_r.objetivo, pendiente_r.nombre, pendiente_r.turno, conf)
+            if r["accion"] == "esperar":
+                return {"accion": "esperar", "mensaje": _("recentrando tras el volteo: {t}", t=r["texto"])}
+            if r["accion"] == "error":
+                return {"accion": "error", "mensaje": r["texto"]}
+            voz.decir(_("Recentrado tras el volteo de meridiano; sigue el apilado"))
+            return {"accion": "recentrado", "mensaje": _("Recentrado tras el volteo: {m}", m=r["texto"])}
     ha = meridiano.angulo_horario_h(ra_m, time.time(), LONGITUD_OBSERVATORIO)
     if ha < -0.1:
         _volteo_meridiano["hecho_en"] = None     # antes del meridiano: el volteo apuntado es de otra noche
@@ -1065,8 +1085,15 @@ def vigilar_meridiano():
     mensaje = _("Volteo de meridiano hecho{forzado}", forzado=_(" (forzado con SideOfPier)") if r["forzado"] else "")
     meridiano.recentrado.limpiar()
     if conf["recentrar"]:
-        mensaje += " · " + _recentrar_tras_volteo(objetivo, nombre, turno)
-    voz.decir(_("Volteo de meridiano hecho; sigue el apilado"))
+        rc = _recentrar_tras_volteo(objetivo, nombre, turno, conf)
+        mensaje += " · " + rc["texto"]
+        if rc["accion"] == "error":
+            log.info("Meridiano: %s", mensaje)
+            return {"accion": "error", "mensaje": rc["texto"]}
+        if rc["accion"] == "esperar":
+            mensaje += " · " + _("el apilado espera hasta poder recentrar")
+    if not meridiano.recentrado.pendiente():
+        voz.decir(_("Volteo de meridiano hecho; sigue el apilado"))
     log.info("Meridiano: %s", mensaje)
     return {"accion": "volteado", "mensaje": mensaje}
 

@@ -9146,6 +9146,10 @@ msgstr "The video cannot be read: {e}"
 msgid "No se puede marcar: {clave}"
 msgstr "Cannot be marked: {clave}"
 
+#: ScopePower.py
+msgid "No se puede recentrar tras el volteo: no se ven estrellas. El apilado espera y se reintenta cada dos minutos"
+msgstr "Cannot re-center after the flip: no stars visible. Stacking waits and retries every two minutes"
+
 #: disco.py
 msgid "No se reconoce el borde del disco."
 msgstr "The disk's edge is not recognized."
@@ -10452,6 +10456,10 @@ msgstr "Object boost"
 #: templates/editar_dia.html templates/timelapse.html
 msgid "Realce del relieve por escalas (cráteres, mares, manchas), solo dentro del disco. Mucho detalle saca también el ruido."
 msgstr "Multi-scale relief enhancement (craters, maria, sunspots), only inside the disc. A lot of detail brings out the noise too."
+
+#: ScopePower.py
+msgid "Recentrado tras el volteo de meridiano; sigue el apilado"
+msgstr "Re-centered after the meridian flip; stacking continues"
 
 #: ScopePower.py
 #, python-brace-format
@@ -13024,10 +13032,6 @@ msgid "Vuelve al recorte central de siempre"
 msgstr "Goes back to the usual central crop"
 
 #: ScopePower.py
-msgid "Vuelven las estrellas: se recentra tras el volteo de meridiano"
-msgstr "Stars are back: re-centering after the meridian flip"
-
-#: ScopePower.py
 msgid "Vuelven los descartes por calidad"
 msgstr "Quality rejection is back on"
 
@@ -13942,6 +13946,10 @@ msgstr "the sharpest 50 %"
 #: static/js/filtro_solar.js templates/imagen.html
 msgid "el Sol"
 msgstr "the Sun"
+
+#: ScopePower.py
+msgid "el apilado espera hasta poder recentrar"
+msgstr "stacking waits until it can re-center"
 
 #: ScopePower.py
 msgid "el apilado está en marcha"
@@ -15171,6 +15179,11 @@ msgstr "could not be calculated: {e}"
 msgid "no se pudo consultar"
 msgstr "couldn't check"
 
+#: ScopePower.py
+#, python-brace-format
+msgid "no se pudo recentrar tras el volteo: {e}"
+msgstr "could not re-center after the flip: {e}"
+
 #: reenfoque.py
 #, python-brace-format
 msgid "no se pudo volver al objeto: {e}"
@@ -15525,6 +15538,16 @@ msgstr "trail removed from the frame"
 msgid "recentrado: {r}"
 msgstr "re-centering: {r}"
 
+#: ScopePower.py
+#, python-brace-format
+msgid "recentrando tras el volteo: no se resuelve (intento {n}); se reintenta en {s} s"
+msgstr "re-centering after the flip: not solving (attempt {n}); retrying in {s} s"
+
+#: ScopePower.py
+#, python-brace-format
+msgid "recentrando tras el volteo: {t}"
+msgstr "re-centering after the flip: {t}"
+
 #. js
 #: templates/apilado.html
 msgid "redondas"
@@ -15652,10 +15675,6 @@ msgstr "sets at {hora}: only {fp} of {n} fit"
 #: plan_sesion.py
 msgid "se puso"
 msgstr "it set"
-
-#: ScopePower.py
-msgid "se repetirá cuando se resuelva una foto"
-msgstr "will retry when a frame is solved"
 
 #. js
 #: ScopePower.py
