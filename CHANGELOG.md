@@ -3,6 +3,58 @@
 Formato: una entrada por versión, con lo nuevo, lo cambiado y lo arreglado. Las fechas son del
 día de la release. El número de versión vive en `version.py`.
 
+## 1.14.0 · 2027-01-01
+
+El apilado aguanta solo toda la noche: voltea en el meridiano, corrige la deriva del encuadre y, al acabar, guarda la
+foto y detiene la montura. Las pantallas principales caben enteras en la tablet.
+
+**Sin probar todavía con equipo real**, solo con montura y cámara simuladas: el final automático de la noche y la ida a
+la posición de inicio, la espera para recentrar tras el volteo y el enfocador motorizado. La primera noche, quédate cerca
+mientras acaba. El final automático no cubre que se cuelgue o se apague el PC: deja puestos los límites de la montura o
+de su driver. El volteo de meridiano y la corrección de la deriva ya se han usado en el campo.
+
+- Nuevo: volteo de meridiano automático en monturas alemanas durante el apilado. Espera si la foto acabaría
+  después, gira la montura, recentra y sigue; si no puede girar, deja el apilado en pausa. Si tras el volteo no se ven
+  estrellas para recentrar (nubes, un árbol), espera sin hacer fotos y lo reintenta cada 2 minutos; si se centra pero
+  no llega a la tolerancia, sigue y avisa. `[Meridiano]` en `config.ini`.
+- Nuevo: corrección de la deriva del campo. Mide con cada foto alineada cuánto se va el encuadre y lo devuelve a
+  su sitio entre fotos. Interruptor en Apilado > Opciones; `[Deriva]` en `config.ini`.
+- Nuevo: enfocador motorizado por ASCOM, con autoenfoque (curva en V o Bahtinov) sobre estrellas, Sol o Luna y
+  calibración automática del paso y la holgura. `[Enfocador]` en `config.ini`.
+- Nuevo: aviso cuando las estrellas engordan porque se ha ido el foco, y botón «Foco» en Apilado para reenfocar
+  sin cortar el apilado, el plan ni el mosaico: con el enfocador, en el sitio; sin él, va a una estrella brillante,
+  enfocas con la Bahtinov y vuelve. `[Reenfoque]` en `config.ini`.
+- Nuevo: la ubicación y la hora se ponen solas desde el móvil al abrir la app. La hora no se toca con la montura ya
+  alineada ni con un trabajo en marcha. Con la app abierta en varios equipos manda el móvil o la tablet, no el PC.
+  Interruptor en Configuración.
+- Nuevo: el apilado acaba la noche solo. Cuando el objeto baja de la altura mínima (25° de fábrica), amanece, terminan
+  el plan o el mosaico, o algo falla y nadie lo atiende en 10 minutos, para las fotos, detiene la montura, guarda en la
+  galería y deja un resumen en Inicio y Apilado. Un plan con un fallo pasa al objeto siguiente. Viene activado; se
+  cambia en Configuración o en Apilado > Opciones, `[FinNoche]` en `config.ini`.
+- Nuevo: a elegir, al acabar la noche la montura va a su posición de inicio. No queda aparcada: se sigue con un GoTo,
+  también desde un plan o un mosaico. Para apagarla después, usa antes «Aparcar la montura».
+- Nuevo: «Importar FITS» en la galería, para apilados de Siril, DeepSkyStacker u otros programas.
+- Nuevo: «Descargar TIFF de 16 bits» en el editor de la galería, sin firma, para retocar en otro programa.
+- Cambiado: las pantallas principales caben enteras en la tablet apaisada y en el móvil sin bajar la página, y en
+  Apilado la foto en tiempo real ocupa todo el alto.
+- Cambiado: al editar una foto se conserva el lugar donde se hizo, en vez de poner la ubicación actual.
+- Cambiado: las listas de Telescopius valen también en español. Los planetas, la Luna, los cometas y los asteroides
+  se apuntan donde están en ese momento, y el Sol no entra en ningún plan.
+- Cambiado: en la puesta en estación, los botones quedan siempre a la vista y, en la tablet apaisada, la foto va al lado
+  de las instrucciones.
+- Arreglado: «Esta noche» salía vacía si la lista de cometas descargada traía uno sin órbita.
+- Arreglado: la foto de la puesta en estación podía verse negra al leerse a medio escribir.
+- Arreglado: con varios GoTo seguidos, el centrado del anterior ya no devuelve el telescopio. Tampoco si el GoTo
+  llega durante el volteo de meridiano o mientras centra el plan, ni al aparcar.
+- Arreglado: el volteo y el reenfoque vuelven al encuadre de las fotos, también si se afinó con «Apunta aquí» o con
+  el pad.
+- Arreglado: si el telescopio no puede volver de la estrella de enfoque, el apilado queda en pausa en vez de apilar
+  la estrella; y si el autoenfoque falla a medias, el enfocador vuelve a donde estaba.
+- Arreglado: manchas negras, blancas y naranjas en nebulosas que rodean una estrella brillante (M 42).
+- Arreglado: el dithering sobre una nebulosa brillante ya no se toma por luz parásita.
+- Arreglado: los cúmulos con nebulosa (M 42) usan el procesado de nebulosas y no el de cúmulos.
+- Arreglado: `copiar_a_campo.bat` no pisa las listas de cometas y asteroides más nuevas del equipo de campo.
+
 ## 1.13.0 · 2026-12-12
 
 El planetario dice si un objeto cabe en el campo y enseña el cielo real, y el plan de la noche admite
