@@ -15279,6 +15279,10 @@ msgstr ""
 msgid "no se apila por el núcleo"
 msgstr ""
 
+#: esta_noche.py
+msgid "no se ha podido calcular la altura de ningún objeto: revisa la ubicación y la hora en Configuración"
+msgstr ""
+
 #. js
 #: templates/galeria.html templates/visor_video.html
 msgid "no se pudo"

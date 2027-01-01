@@ -185,9 +185,22 @@ def calcular(lat, lon, alt_m=0.0, altura_minima=20.0, ahora=None, catalogo=None)
         alt_ahora = np.append(alt_ahora, cm.transform_to(marco_ahora).alt.deg)
         objetos.extend(menores)
 
+    # Un objeto sin posición (NaN) no puede dejar sin lista a los demás: el navegador rechaza el JSON
+    # entero. Se quita y queda en el log; si no hay ninguna altura válida, falla el cálculo, no un objeto
+    validos = np.isfinite(alturas).all(axis=1) & np.isfinite(alt_ahora)
+    if not validos.all():
+        malos = [o for o, v in zip(objetos, validos) if not v]
+        log.warning("Esta noche: %d de %d objetos sin altura válida (lugar %.5f, %.5f, %s m; %s UTC): %s", len(malos), len(objetos),
+                    lat, lon, alt_m, ahora.to_datetime().strftime("%Y-%m-%d %H:%M:%S"),
+                    ", ".join(f"{o['id']} (AR {o['ra_h']} h, Dec {o['dec_deg']}°)" for o in malos[:10]))
+        if not validos.any():
+            raise ValueError(_("no se ha podido calcular la altura de ningún objeto: revisa la ubicación y la hora en Configuración"))
+
     horas_noche = (fin - inicio).to(u.hour).value
     resultado = []
     for i, o in enumerate(objetos):
+        if not validos[i]:
+            continue
         curva = alturas[i]
         i_max = int(np.argmax(curva))
         alt_max = float(curva[i_max])

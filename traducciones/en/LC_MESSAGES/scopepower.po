@@ -15281,6 +15281,10 @@ msgstr "not solved"
 msgid "no se apila por el núcleo"
 msgstr "not stacked on the nucleus"
 
+#: esta_noche.py
+msgid "no se ha podido calcular la altura de ningún objeto: revisa la ubicación y la hora en Configuración"
+msgstr "the altitude of no object could be calculated: check the location and time in Settings"
+
 #. js
 #: templates/galeria.html templates/visor_video.html
 msgid "no se pudo"

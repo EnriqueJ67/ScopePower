@@ -349,6 +349,7 @@ class TrabajoPuestaEstacion:
         self._montura = None
         self.antes_de_foto = None       # gancho: el vigilante del seguimiento (lo pone ScopePower.py)
         self.imagen_version = 0
+        self.imagen_jpg = None          # la miniatura ya terminada; la web la lee de aquí, no del disco
         self._reiniciar()
 
     def _reiniciar(self):
@@ -724,8 +725,14 @@ class TrabajoPuestaEstacion:
                 mini = np.clip((d - lo) / max(hi - lo, 1e-6), 0, 1)
                 mini = (np.sqrt(mini) * 255).astype(np.uint8)
             os.makedirs(os.path.dirname(RUTA_PREVIEW), exist_ok=True)
-            cv2.imwrite(RUTA_PREVIEW, mini, [cv2.IMWRITE_JPEG_QUALITY, 82])
+            correcto, buf = cv2.imencode(".jpg", mini, [cv2.IMWRITE_JPEG_QUALITY, 82])
+            if not correcto:
+                raise ValueError("OpenCV no ha podido codificar el JPG")
+            jpg = buf.tobytes()
+            with open(RUTA_PREVIEW, "wb") as f:   # copia en disco, para revisar la sesión después
+                f.write(jpg)
             with self._lock:
+                self.imagen_jpg = jpg
                 self.imagen_version += 1
                 self.imagen = {"version": self.imagen_version, "hora": time.strftime("%H:%M:%S")}
         except Exception as e:
