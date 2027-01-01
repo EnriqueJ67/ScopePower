@@ -55,6 +55,7 @@ window.I18N_CATALOGO = {
 "Abrir Apilado":"Open Stacking",
 "Abrir a tamaño completo":"Open full size",
 "Abrir el mosaico":"Open the mosaic",
+"Acabando la noche: guardando la foto y deteniendo la montura...":"Ending the night: saving the photo and stopping the mount...",
 "Acercar (también con la rueda del ratón o pellizcando)":"Zoom in (also with the mouse wheel or by pinching)",
 "Achatamiento vertical {a} %.":"Vertical flattening {a} %.",
 "Achatamiento vertical {a} %; la refracción con el Sol a {h}° de altura da {p} %. Por eso el radio es el semieje mayor.":"Vertical flattening {a} %; refraction with the Sun {h}° high gives {p} %. That is why the radius is the semi-major axis.",

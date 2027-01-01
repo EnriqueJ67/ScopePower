@@ -111,6 +111,7 @@ import recorridos
 import montura_ejes
 import seguimiento
 import aparcado
+import fin_noche
 import vigilante_seguimiento
 import plan_sesion
 import mosaico
@@ -1713,10 +1714,17 @@ def _aparcar_ecuatorial(tel):
     Sin Park, solo se para el seguimiento: llevarla a casa a mano. Hilo de la montura.
     """
     if not getattr(tel, "CanPark", False):
+        if getattr(tel, "CanFindHome", False):
+            _aparcado["fase"] = _("Llevando la montura ecuatorial a su posición de inicio...")
+            tel.FindHome()
+            _esperar_quieta(tel, 180, _("el movimiento"))
         try:
             tel.Tracking = False
         except Exception:
             pass
+        if getattr(tel, "AtHome", False):
+            return {"ok": True, "ecuatorial": True, "park": False, "en_cero": True, "sin_udp": True, "desfase": None,
+                    "avisos": [], "alt": float(tel.Altitude), "az": float(tel.Azimuth)}
         return {"ok": True, "ecuatorial": True, "park": False, "en_cero": False, "sin_udp": True, "desfase": None,
                 "avisos": [_("el driver de la montura no sabe aparcar: el seguimiento está parado, "
                              "pero lleva el tubo a la posición de inicio a mano antes de apagar")],
@@ -1814,6 +1822,170 @@ def _trabajo_aparcar():
         voz.decir(_("No se ha podido aparcar la montura"))
         r = {"ok": False, "mensaje": str(e)}
     _aparcado.update(en_curso=False, fase="", resultado=r)
+
+
+# ─── Acabar la noche solo (fin_noche.py): foto guardada y montura detenida ─────────────
+
+def _deps_fin_noche():
+    """Las piezas de ScopePower que necesita el vigilante del fin de la noche."""
+    from types import SimpleNamespace
+
+    def situacion():
+        plan, mosa, b = plan_sesion.trabajo_plan, mosaico.trabajo_mosaico, bucle.estado()
+        return {"bucle": b["activo"], "pausado": b["pausado"], "motivo_pausa": b["motivo_pausa"], "mensaje": b["mensaje"],
+                "errores": bucle.detenido_por_errores,
+                "plan": plan.en_curso, "plan_pausado": plan.pausado, "plan_fase": plan.fase,
+                "plan_resultado": plan.resultado, "plan_mensaje": plan.mensaje,
+                "mosaico": mosa.en_curso, "mosaico_pausado": mosa.pausado, "mosaico_resultado": mosa.resultado,
+                "mosaico_mensaje": mosa.mensaje,
+                "atendido": pausa_darks.activo or pausa_enfoque.activo, "ocupado": bool(_trabajos_en_curso()),
+                "sin_espacio": bool(_sin_espacio_en_disco()), "turno": centrado.trabajo_centrado.turno_actual(),
+                "archivo": GUARDADO["archivo"]}
+
+    def leer_montura():
+        if not montura.esta_conectado():
+            return None
+        try:
+            ra_m, dec_m, moviendose, siguiendo, lado = montura.ejecutar(
+                lambda tel: (tel.RightAscension, tel.Declination, bool(tel.Slewing), bool(tel.Tracking), meridiano.leer_lado(tel)),
+                timeout=10, conectar=False)
+        except Exception as e:
+            log.warning("Fin de la noche: no se pudo leer la montura (%s)", e)
+            return None
+        if moviendose:
+            return None
+        ra, dec = coordenadas.desde_montura(ra_m, dec_m)
+        tras_volteo = None
+        conf = meridiano.leer_config()
+        if meridiano.aplica(conf, _montura_info["modo"]):
+            ha = meridiano.angulo_horario_h(ra_m, time.time(), LONGITUD_OBSERVATORIO)
+            hecho = _volteo_meridiano["hecho_en"]
+            volteado = hecho is not None and fin_noche.separacion_deg((hecho.ra.hour, hecho.dec.deg), (ra, dec)) < SEPARACION_MISMO_OBJETO_DEG
+            if 0 < ha <= 6.0 and (lado != meridiano.LADO_ESTE if lado is not None else not volteado):
+                tras_volteo = -meridiano.minutos_para_voltear(ha, conf)
+        return {"ra": float(ra), "dec": float(dec), "alt": float(calcular_altitud(ra, dec)), "siguiendo": siguiendo,
+                "tras_volteo_min": tras_volteo}
+
+    def esperar(condicion, segundos):
+        fin = time.time() + segundos
+        while not condicion() and time.time() < fin:
+            time.sleep(0.5)
+
+    def detener_todo(motivo):
+        plan, mosa = plan_sesion.trabajo_plan, mosaico.trabajo_mosaico
+        plan.detener(motivo)
+        mosa.detener(motivo)
+        bucle.detener(motivo)
+        pausar_apilado()
+        centrado.trabajo_centrado.cancelar()         # también el centrado en marcha o el que espera tras un GoTo
+        if estado_captura.como_dict()["en_curso"]:
+            estado_captura.cancelar.set()
+        bucle.esperar_fin(90)
+        # El plan y el mosaico guardan lo que llevan; el reenfoque y los darks a medias se dan por terminados
+        esperar(lambda: not plan.en_curso and not mosa.en_curso, 1800)
+        esperar(lambda: not pausa_enfoque.activo and not _trabajos_en_curso(), 200)
+
+    def parar_montura(reconectar=False):
+        if reconectar:
+            montura.reconectar(timeout=60)
+        _pad_parar("fin de la noche")
+
+        def _parar(tel):
+            # Aparcada o ya quieta no se toca: con AtPark muchos drivers rechazan hasta Tracking = False
+            try:
+                if bool(tel.AtPark) and not bool(tel.Slewing):
+                    return True
+            except Exception:
+                pass
+            try:
+                if tel.Slewing:
+                    tel.AbortSlew()
+            except Exception:
+                pass
+            tel.Tracking = False
+            time.sleep(0.5)
+            return not bool(tel.Tracking) and not bool(tel.Slewing)
+        return montura.ejecutar(_parar, timeout=30)
+
+    def home():
+        """El mismo movimiento que «Aparcar la montura». Si falla, el vigilante vuelve a pararla."""
+        if _aparcado["en_curso"]:
+            raise RuntimeError(_("Ya se está aparcando la montura"))
+        _aparcado.update(en_curso=True, fase=_("Parando el seguimiento..."), resultado=None)
+        try:
+            r = montura.ejecutar(_aparcar, timeout=APARCAR_TIMEOUT_S)
+        except Exception as e:
+            r = {"ok": False, "mensaje": str(e)}
+            raise
+        finally:
+            _aparcado.update(en_curso=False, fase="", resultado=r)
+        return r
+
+    def guardar(archivo_antes, con_mosaico):
+        esperar(lambda: not apilado.obtener_estado_apilado().get("procesando"), 120)
+        esperar_guardado(900)
+        mosa = mosaico.trabajo_mosaico
+        total = int(apilado.obtener_estado_apilado().get("total") or 0)
+        if (con_mosaico and mosa.resultado in ("detenido", "error") and not mosa.archivo_galeria
+                and any(t.get("estado") == "hecha" for t in mosa.teselas)):
+            g = guardar_mosaico_en_galeria()
+            que = mosa.nombre
+        elif total:
+            g = guardar_apilado_en_galeria()
+            que = ngettext("{objeto}, {n} foto", "{objeto}, {n} fotos", total, objeto=apilado.nombre_objeto_goto())
+        elif GUARDADO["archivo"] and GUARDADO["archivo"] != archivo_antes:
+            g, que = dict(GUARDADO), ""          # ya lo guardó el plan o el mosaico
+        else:
+            return {"ok": False, "texto": _("No había ninguna foto apilada que guardar")}
+        if g.get("en_curso"):
+            g = esperar_guardado(900)
+            if con_mosaico and g.get("ok") and not total and que:
+                mosa.anotar_galeria(g.get("archivo"))
+        archivo = g.get("archivo") or ""
+        ruta = os.path.join("static", "fotos", archivo)
+        if not g.get("ok") or g.get("en_curso") or not archivo or not os.path.exists(ruta) or not os.path.getsize(ruta):
+            return {"ok": False, "texto": _("La foto no se ha guardado bien: {e}", e=g.get("error") or g.get("mensaje") or "?")}
+        return {"ok": True, "texto": (_("Guardado en la galería: {que} ({archivo})", que=que, archivo=archivo) if que else
+                                      _("Lo último guardado en la galería: {archivo}", archivo=archivo))}
+
+    def sol():
+        alt, az = montura.ejecutar(lambda tel: (float(tel.Altitude), float(tel.Azimuth)), timeout=10, conectar=False)
+        return fin_noche.paso_del_sol(alt, az, LATITUD_OBSERVATORIO, LONGITUD_OBSERVATORIO)
+
+    return SimpleNamespace(
+        situacion=situacion, leer_montura=leer_montura, detener_todo=detener_todo, parar_montura=parar_montura,
+        home=home, guardar=guardar, sol=sol, es_de_dia=lambda: es_de_dia(), altura_general=lambda: float(ALTURA_MINIMA),
+        montura_conectada=montura.esta_conectado,
+        seguir_plan=lambda motivo: plan_sesion.trabajo_plan.seguir_con_otro(motivo), decir=voz.decir)
+
+
+vigilante_fin_noche = fin_noche.Vigilante(_deps_fin_noche())
+
+
+@app.route('/fin-noche', methods=['GET', 'POST'])
+def fin_noche_ajustes():
+    """GET: ajustes y resumen de la última noche. POST: cambiar activado, altura_minima o montura."""
+    if request.method == 'POST':
+        d = request.get_json(silent=True) or {}
+        valores = {}
+        if "activado" in d:
+            valores["activado"] = "true" if d["activado"] else "false"
+        if "altura_minima" in d:
+            try:
+                valores["altura_minima"] = f"{max(0.0, min(80.0, float(d['altura_minima']))):g}"
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "error": _("La altura tiene que ser un número")}), 400
+        if d.get("montura") in ("detener", "home"):
+            valores["montura"] = d["montura"]
+        if valores:
+            _guardar_en_config("FinNoche", valores)
+    return jsonify(dict(vigilante_fin_noche.estado(), ok=True))
+
+
+@app.route('/fin-noche/visto', methods=['POST'])
+def fin_noche_visto():
+    vigilante_fin_noche.visto()
+    return jsonify({"ok": True})
 
 
 @app.route('/montura/aparcar', methods=['POST'])
@@ -5508,6 +5680,7 @@ def estado_apilado():
     estado["ultima_toma"] = dict(ULTIMA_CAPTURA)
     estado["plan"] = plan_sesion.trabajo_plan.estado()
     estado["mosaico"] = mosaico.trabajo_mosaico.estado()
+    estado["fin_noche"] = vigilante_fin_noche.estado()
     import procesado
     estado["preset_automatico"] = dict(procesado.PRESET_AUTOMATICO)
     return jsonify(estado)
@@ -10062,6 +10235,8 @@ if __name__ == '__main__':
         publicar.iniciar()
     except Exception:
         log.exception("No se pudo iniciar la galería pública")
+    # Acabar la noche solo: foto guardada y montura detenida (fin_noche.py)
+    vigilante_fin_noche.iniciar()
     # Punto de acceso de Windows para la tablet (siempre 192.168.137.1): [Red] punto_acceso
     punto_acceso.iniciar(config)
     # Si la app se cerró con el plan de la noche a medias, devolver a config.ini sus valores

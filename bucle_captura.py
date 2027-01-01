@@ -90,6 +90,7 @@ class BucleCaptura:
         self.ultima_captura = ""
         self.inicio = None
         self.esperando = ""     # motivo por el que el bucle está esperando
+        self.detenido_por_errores = False   # se paró solo, no el usuario (fin_noche.py)
         self.parado_en_pausa = False   # el hilo está quieto en la pausa: no expone ni va a exponer (pausa_darks.py)
 
     # ── Control ───────────────────────────────────────────────────────
@@ -140,6 +141,7 @@ class BucleCaptura:
         if motivo is None:
             motivo = _("Detenido por el usuario")
         with self._lock:
+            self.detenido_por_errores = False
             if not self.activo:
                 return
             self.activo = False
@@ -322,6 +324,7 @@ class BucleCaptura:
                     self.ultimo_error = resultado.get("mensaje", _("Error"))
                     if self.errores_seguidos >= ERRORES_SEGUIDOS_MAX:
                         self.activo = False
+                        self.detenido_por_errores = True
                         self.ultimo_mensaje = _("Bucle detenido tras {n} errores seguidos: {error}",
                                                 n=self.errores_seguidos, error=self.ultimo_error)
                         self._parar.set()
