@@ -46,7 +46,8 @@ class BucleCaptura:
                             descripción de la corrección o None. Opcional.
         meridiano()       : volteo de meridiano de una alemana (meridiano.py), antes de
                             cada foto. Devuelve {"accion": "nada" | "esperar" |
-                            "volteado" | "error", "mensaje": str, "aviso": str}; con
+                            "volteado" | "recentrado" | "error", "mensaje": str,
+                            "aviso": str}; con
                             "error" el bucle se pausa (seguir podría llevar el tubo
                             contra el trípode). Opcional.
         foco()            : antes de cada foto mira si se ha ido el foco (reenfoque.py). True si
@@ -89,6 +90,7 @@ class BucleCaptura:
         self.ultima_captura = ""
         self.inicio = None
         self.esperando = ""     # motivo por el que el bucle está esperando
+        self.detenido_por_errores = False   # se paró solo, no el usuario (fin_noche.py)
         self.parado_en_pausa = False   # el hilo está quieto en la pausa: no expone ni va a exponer (pausa_darks.py)
 
     # ── Control ───────────────────────────────────────────────────────
@@ -139,6 +141,7 @@ class BucleCaptura:
         if motivo is None:
             motivo = _("Detenido por el usuario")
         with self._lock:
+            self.detenido_por_errores = False
             if not self.activo:
                 return
             self.activo = False
@@ -207,6 +210,13 @@ class BucleCaptura:
             with self._lock:
                 self.esperando = r.get("mensaje") or _("volteo de meridiano")
             self._parar.wait(10.0)
+            return True
+        if accion == "recentrado":
+            # Recentrado repetido tras un volteo cuyo recentrado falló (meridiano.RecentradoPendiente)
+            with self._lock:
+                self.ultimo_mensaje = r.get("mensaje", "")
+                self.desde_ultimo_dither = 0
+                self.esperando = ""
             return True
         if accion == "volteado":
             with self._lock:
@@ -314,6 +324,7 @@ class BucleCaptura:
                     self.ultimo_error = resultado.get("mensaje", _("Error"))
                     if self.errores_seguidos >= ERRORES_SEGUIDOS_MAX:
                         self.activo = False
+                        self.detenido_por_errores = True
                         self.ultimo_mensaje = _("Bucle detenido tras {n} errores seguidos: {error}",
                                                 n=self.errores_seguidos, error=self.ultimo_error)
                         self._parar.set()

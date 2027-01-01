@@ -1,0 +1,10 @@
+<!-- Cómo acabó la noche si acabó sola (fin_noche.py): en Inicio y en Apilado, hasta pulsar «Entendido» -->
+<div id="fin-noche" class="aviso mt-2" hidden>
+    <svg class="ico"><use href="#i-noche"/></svg>
+    <div style="flex: 1; min-width: 0;">
+        <strong id="fin-noche-titulo"></strong>
+        <div id="fin-noche-lineas" style="overflow-wrap: anywhere;"></div>
+    </div>
+    <button type="button" class="btn btn-sm btn-ghost" onclick="FinNoche.visto()">{{ _("Entendido") }}</button>
+</div>
+{% include "_fin_noche_js.html" %}
