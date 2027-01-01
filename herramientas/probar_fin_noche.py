@@ -242,7 +242,7 @@ def decisiones():
 
 def con_la_app():
     from probar_servidor import preparar_copia
-    from probar_goto_seguidos import MonturaFalsa, M31, esperar
+    from probar_goto_seguidos import MonturaFalsa, M31, cerca, esperar
     copia = preparar_copia()
     os.chdir(copia)
     sys.path.insert(0, copia)
@@ -256,6 +256,7 @@ def con_la_app():
         Altitude, Azimuth = 40.0, 0.0
 
         _siguiendo = True
+        aparcados = 0
 
         @property
         def Tracking(self):
@@ -267,12 +268,19 @@ def con_la_app():
                 raise RuntimeError("la montura está aparcada")     # como los drivers de verdad
             self._siguiendo = valor
 
+        def SlewToCoordinatesAsync(self, ra, dec):
+            if self.AtPark:
+                raise RuntimeError("la montura está aparcada")
+            MonturaFalsa.SlewToCoordinatesAsync(self, ra, dec)
+
         def Park(self):
+            self.aparcados += 1
             self.Tracking = False
             self.AtPark = True
 
         def Unpark(self):
             self.AtPark = False
+            self.Tracking = True        # hay drivers que reanudan el seguimiento al desaparcar
 
     print("La app con una montura falsa")
     tel = Alemana()
@@ -330,12 +338,20 @@ def con_la_app():
     comprobar(d["resumen"]["motivo"] == r.get("motivo"), "el resumen llega a la web")
     comprobar('id="fin-noche"' in cliente.get("/").get_data(as_text=True)
               and 'id="fin-montura"' in cliente.get("/apilado").get_data(as_text=True), "Inicio y Apilado lo pintan")
+    comprobar('id="fin-montura"' in cliente.get("/configuracion").get_data(as_text=True), "y Configuración tiene el ajuste")
     d = cliente.post("/fin-noche", json={"montura": "home", "altura_minima": 30}).get_json()
     comprobar(d["montura"] == "home" and d["altura_minima"] == 30, "ajustes guardados")
     cliente.post("/fin-noche/visto")
     time.sleep(1.1)
     __, r = noche()
-    comprobar(tel.AtPark and not tel.Tracking and r.get("montura") == "home" and r.get("bien"), f"con home queda aparcada: {r}")
+    comprobar(tel.aparcados == 1 and not tel.AtPark and not tel.Tracking and r.get("montura") == "home" and r.get("bien"),
+              f"con home llega, queda detenida y sin aparcar: {r}")
+    sp.mover_montura_y_esperar(*M31)
+    comprobar(cerca(tel.destinos[-1], M31) and tel.Tracking, "y el GoTo siguiente funciona y reactiva el seguimiento")
+    tel.Park()
+    sp.mover_montura_y_esperar(*M31)
+    comprobar(not tel.AtPark and tel.Tracking, "el GoTo de un plan desaparca una montura aparcada a mano")
+    tel.destinos.clear()
 
     print("La montura que no obedece al principio")
     cliente.post("/fin-noche", json={"montura": "detener"})

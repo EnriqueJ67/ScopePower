@@ -526,11 +526,11 @@ msgid "Abrir la galería pública en el hosting"
 msgstr ""
 
 #. js
-#: templates/_fin_noche.html
+#: templates/_fin_noche_js.html
 msgid "Acabando la noche: guardando la foto y deteniendo la montura..."
 msgstr ""
 
-#: templates/apilado.html
+#: templates/_fin_noche_ajustes.html
 msgid "Acabar la noche solo"
 msgstr ""
 
@@ -733,7 +733,11 @@ msgstr ""
 msgid "Al abrir la app se manda la posición del GPS si está a más de 1 km de la guardada, y la hora si el reloj del PC se va más de un minuto. Sin Internet el GPS puede tardar unos minutos: se busca solo mientras usas la app y vale también con el apilado en marcha. La hora no se cambia con la montura ya alineada ni en mitad de un trabajo. Hace falta haber permitido la ubicación una vez con el botón de abajo. Un PC no la manda solo, porque no tiene GPS. Si escribes la ubicación a mano, se respeta hasta que se reinicie ScopePower."
 msgstr ""
 
-#: templates/apilado.html
+#: templates/configuracion.html
+msgid "Al acabar la noche"
+msgstr ""
+
+#: templates/_fin_noche_ajustes.html
 msgid "Al acabar, la montura"
 msgstr ""
 
@@ -2758,7 +2762,7 @@ msgstr ""
 msgid "Cualquier montura con driver ASCOM instalado en el PC."
 msgstr ""
 
-#: templates/apilado.html
+#: templates/_fin_noche_ajustes.html
 msgid "Cuando el objeto baje de"
 msgstr ""
 
@@ -9716,8 +9720,8 @@ msgstr ""
 msgid "Para reenfocar solo hacen falta el enfocador motorizado y la cámara por SDK"
 msgstr ""
 
-#: templates/apilado.html
-msgid "Para, guarda la foto en la galería y detiene la montura. También al amanecer, al terminar el plan o si algo falla y nadie lo atiende en 10 minutos. Si va a la posición de inicio se moverá sola: déjale el camino libre."
+#: templates/_fin_noche_ajustes.html
+msgid "Para, guarda la foto en la galería y detiene la montura. También al amanecer, al terminar el plan o si algo falla y nadie lo atiende en 10 minutos. Si va a la posición de inicio se moverá sola: déjale el camino libre. No queda aparcada: para continuar basta un GoTo."
 msgstr ""
 
 #: static/js/seguimiento.js templates/seguimiento.html
@@ -11255,6 +11259,10 @@ msgstr ""
 
 #: templates/visor_video.html
 msgid "Se guarda a resolución completa como una foto de día más, firmada y con su crudo: en la galería se puede editar como cualquier otra."
+msgstr ""
+
+#: templates/configuracion.html
+msgid "Se guarda al momento y es el mismo ajuste que en Apilado > Opciones."
 msgstr ""
 
 #: static/js/asistente.js
@@ -15752,7 +15760,7 @@ msgstr ""
 msgid "saturada: baja la exposición o la ganancia"
 msgstr ""
 
-#: templates/apilado.html
+#: templates/_fin_noche_ajustes.html
 msgid "se detiene donde está"
 msgstr ""
 
@@ -16099,7 +16107,7 @@ msgstr ""
 msgid "unos {minutos} minutos de arco"
 msgstr ""
 
-#: templates/apilado.html
+#: templates/_fin_noche_ajustes.html
 msgid "va a su posición de inicio"
 msgstr ""
 

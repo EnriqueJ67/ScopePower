@@ -1,0 +1,14 @@
+<!-- Ajustes de «Acabar la noche solo» ([FinNoche]): los mismos en Apilado > Opciones y en Configuración -->
+<label class="switch"><input type="checkbox" id="fin-activo" onchange="FinNoche.cambiar({ activado: this.checked })"> {{ _("Acabar la noche solo") }}</label>
+<div class="fila mt-1">
+    <span class="texto-2" style="font-size: 14px;">{{ _("Cuando el objeto baje de") }}</span>
+    <span class="fila" style="flex-wrap: nowrap; gap: 6px;"><input type="number" id="fin-altura" class="corto" min="0" max="80" step="1" style="width: 64px;" onchange="FinNoche.cambiar({ altura_minima: this.value || 25 })"> °</span>
+</div>
+<div class="fila mt-1">
+    <span class="texto-2" style="font-size: 14px;">{{ _("Al acabar, la montura") }}</span>
+    <select id="fin-montura" onchange="FinNoche.cambiar({ montura: this.value })" style="width: auto;">
+        <option value="detener">{{ _("se detiene donde está") }}</option>
+        <option value="home">{{ _("va a su posición de inicio") }}</option>
+    </select>
+</div>
+<small class="ayuda">{{ _("Para, guarda la foto en la galería y detiene la montura. También al amanecer, al terminar el plan o si algo falla y nadie lo atiende en 10 minutos. Si va a la posición de inicio se moverá sola: déjale el camino libre. No queda aparcada: para continuar basta un GoTo.") }}</small>

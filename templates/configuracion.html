@@ -99,6 +99,15 @@
         <button type="button" class="btn btn-primary" onclick="actualizarMPC()">{{ _("🔄 Actualizar elementos orbitales") }}</button>
     </div>
 
+        <!-- ─── Acabar la noche solo (fin_noche.py) ────────────────────── -->
+        <div class="card" id="ajustes-fin-noche">
+            <div class="card-header"><h3 class="card-title"><svg class="ico"><use href="#i-noche"/></svg>{{ _("Al acabar la noche") }}</h3></div>
+            {% include "_fin_noche_ajustes.html" %}
+            <small class="ayuda">{{ _("Se guarda al momento y es el mismo ajuste que en Apilado > Opciones.") }}</small>
+            {% include "_fin_noche_js.html" %}
+            <script>fetch("/fin-noche", { cache: "no-store" }).then(r => r.json()).then(FinNoche.pintar).catch(() => {});</script>
+        </div>
+
         <!-- ─── Espacio en el disco del PC ─────────────────────────────── -->
         <div class="card" id="disco">
             <div class="card-header"><h3 class="card-title"><svg class="ico"><use href="#i-disco"/></svg>{{ _("Disco del PC") }}</h3></div>

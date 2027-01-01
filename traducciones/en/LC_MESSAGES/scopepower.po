@@ -528,11 +528,11 @@ msgid "Abrir la galería pública en el hosting"
 msgstr "Open the public gallery on the hosting"
 
 #. js
-#: templates/_fin_noche.html
+#: templates/_fin_noche_js.html
 msgid "Acabando la noche: guardando la foto y deteniendo la montura..."
 msgstr "Ending the night: saving the photo and stopping the mount..."
 
-#: templates/apilado.html
+#: templates/_fin_noche_ajustes.html
 msgid "Acabar la noche solo"
 msgstr "End the night unattended"
 
@@ -735,7 +735,11 @@ msgstr "The plan doesn't go to the Sun: use GoTo with the solar filter on"
 msgid "Al abrir la app se manda la posición del GPS si está a más de 1 km de la guardada, y la hora si el reloj del PC se va más de un minuto. Sin Internet el GPS puede tardar unos minutos: se busca solo mientras usas la app y vale también con el apilado en marcha. La hora no se cambia con la montura ya alineada ni en mitad de un trabajo. Hace falta haber permitido la ubicación una vez con el botón de abajo. Un PC no la manda solo, porque no tiene GPS. Si escribes la ubicación a mano, se respeta hasta que se reinicie ScopePower."
 msgstr "When you open the app, the GPS position is sent if it is more than 1 km from the saved one, and the time if the PC clock is more than a minute off. Without Internet the GPS can take a few minutes: it keeps searching while you use the app, and it also works with stacking running. The time is not changed once the mount is aligned or in the middle of a job. You need to have allowed location once with the button below. A PC does not send it by itself, because it has no GPS. If you type the location by hand, it is kept until ScopePower restarts."
 
-#: templates/apilado.html
+#: templates/configuracion.html
+msgid "Al acabar la noche"
+msgstr "At the end of the night"
+
+#: templates/_fin_noche_ajustes.html
 msgid "Al acabar, la montura"
 msgstr "When done, the mount"
 
@@ -2760,7 +2764,7 @@ msgstr "Craters and maria; use very short exposures."
 msgid "Cualquier montura con driver ASCOM instalado en el PC."
 msgstr "Any mount with an ASCOM driver installed on the PC."
 
-#: templates/apilado.html
+#: templates/_fin_noche_ajustes.html
 msgid "Cuando el objeto baje de"
 msgstr "When the object drops below"
 
@@ -9718,9 +9722,9 @@ msgstr "To stretch them on their own, separate them in the Stars tab."
 msgid "Para reenfocar solo hacen falta el enfocador motorizado y la cámara por SDK"
 msgstr "Refocusing on its own needs the motorized focuser and the camera via SDK"
 
-#: templates/apilado.html
-msgid "Para, guarda la foto en la galería y detiene la montura. También al amanecer, al terminar el plan o si algo falla y nadie lo atiende en 10 minutos. Si va a la posición de inicio se moverá sola: déjale el camino libre."
-msgstr "Stops, saves the photo to the gallery and stops the mount. Also at dawn, when the plan ends, or if something fails and nobody attends to it within 10 minutes. If it goes to its home position it will move on its own: keep its path clear."
+#: templates/_fin_noche_ajustes.html
+msgid "Para, guarda la foto en la galería y detiene la montura. También al amanecer, al terminar el plan o si algo falla y nadie lo atiende en 10 minutos. Si va a la posición de inicio se moverá sola: déjale el camino libre. No queda aparcada: para continuar basta un GoTo."
+msgstr "Stops, saves the photo to the gallery and stops the mount. Also at dawn, when the plan ends, or if something fails and nobody attends to it within 10 minutes. If it goes to its home position it will move on its own: keep its path clear. It is not left parked: a GoTo is all you need to continue."
 
 #: static/js/seguimiento.js templates/seguimiento.html
 msgid "Parado"
@@ -11258,6 +11262,10 @@ msgstr "Turning towards the west so as not to cross the meridian"
 #: templates/visor_video.html
 msgid "Se guarda a resolución completa como una foto de día más, firmada y con su crudo: en la galería se puede editar como cualquier otra."
 msgstr "It is saved at full resolution as another daytime photo, signed and with its raw data: in the gallery it can be edited like any other."
+
+#: templates/configuracion.html
+msgid "Se guarda al momento y es el mismo ajuste que en Apilado > Opciones."
+msgstr "Saved immediately; it is the same setting as in Stacking > Options."
 
 #: static/js/asistente.js
 msgid "Se ha abierto el selector de ASCOM en la pantalla del PC: elige el driver, pulsa <b>Properties</b> para configurarlo y cierra con <b>OK</b>."
@@ -15754,7 +15762,7 @@ msgstr "skipped by hand"
 msgid "saturada: baja la exposición o la ganancia"
 msgstr "saturated: lower the exposure or the gain"
 
-#: templates/apilado.html
+#: templates/_fin_noche_ajustes.html
 msgid "se detiene donde está"
 msgstr "stops where it is"
 
@@ -16101,7 +16109,7 @@ msgstr "about {grados} degrees across"
 msgid "unos {minutos} minutos de arco"
 msgstr "about {minutos} arcminutes"
 
-#: templates/apilado.html
+#: templates/_fin_noche_ajustes.html
 msgid "va a su posición de inicio"
 msgstr "goes to its home position"
 

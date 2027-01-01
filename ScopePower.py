@@ -1908,18 +1908,27 @@ def _deps_fin_noche():
         return montura.ejecutar(_parar, timeout=30)
 
     def home():
-        """El mismo movimiento que «Aparcar la montura». Si falla, el vigilante vuelve a pararla."""
+        """
+        El mismo movimiento que «Aparcar la montura», pero la montura no queda aparcada: se desaparca
+        al llegar y sigue detenida, para poder continuar con un GoTo (también el de un plan) sin
+        hacer nada antes. Si falla, el vigilante vuelve a pararla.
+        """
+        def _ir(tel):
+            r = _aparcar(tel)
+            _desaparcar_si_hace_falta(tel)
+            try:
+                if tel.Tracking:            # algunos drivers reanudan el seguimiento al desaparcar
+                    tel.Tracking = False
+            except Exception as e:
+                log.warning("Fin de la noche: al parar el seguimiento en la posición de inicio: %s", e)
+            return r
         if _aparcado["en_curso"]:
             raise RuntimeError(_("Ya se está aparcando la montura"))
         _aparcado.update(en_curso=True, fase=_("Parando el seguimiento..."), resultado=None)
         try:
-            r = montura.ejecutar(_aparcar, timeout=APARCAR_TIMEOUT_S)
-        except Exception as e:
-            r = {"ok": False, "mensaje": str(e)}
-            raise
+            return montura.ejecutar(_ir, timeout=APARCAR_TIMEOUT_S)
         finally:
-            _aparcado.update(en_curso=False, fase="", resultado=r)
-        return r
+            _aparcado.update(en_curso=False, fase="", resultado=None)
 
     def guardar(archivo_antes, con_mosaico):
         esperar(lambda: not apilado.obtener_estado_apilado().get("procesando"), 120)
@@ -4739,6 +4748,7 @@ def mover_montura_y_esperar(ra, dec, cancelar=None):
     ra, dec = float(ra), float(dec)
 
     def _mover(tel):
+        _desaparcar_si_hace_falta(tel)      # el plan, el mosaico y el recorrido también, no solo /goto
         tel.Tracking = True
         ra_m, dec_m = coordenadas.a_montura(ra, dec)
         if getattr(tel, "CanSlewAsync", False):
