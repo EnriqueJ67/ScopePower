@@ -4725,6 +4725,10 @@ def puesta_estacion_repetir():
 @app.route('/puesta-estacion/imagen')
 def puesta_estacion_imagen():
     """JPG de la última foto del asistente (puesta_estacion.py lo genera en cada foto)."""
+    # De la memoria: el archivo se reescribe en cada foto (cada pocos segundos) y leído a medias sale negro
+    jpg = puesta_estacion.trabajo_puesta_estacion.imagen_jpg
+    if jpg:
+        return Response(jpg, mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
     ruta = ruta_absoluta(puesta_estacion.RUTA_PREVIEW)
     if not os.path.exists(ruta):
         return send_file("static/esperando.png", mimetype="image/png")

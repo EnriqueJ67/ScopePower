@@ -7,7 +7,7 @@
     "use strict";
     const $ = id => document.getElementById(id);
     const PASOS = ["preparacion", "medicion", "ajuste"];
-    const E = { paso: 0, sondeo: null, version: 0, abierto: false, enCurso: false, fase: "", norte: true, terminado: false };
+    const E = { paso: 0, sondeo: null, version: 0, abierto: false, enCurso: false, fase: "", norte: true, terminado: false, pidiendoFoto: false, urlFoto: null };
 
     function modal() { return $("pe-modal"); }
 
@@ -37,8 +37,8 @@
         $("pe-puntos").innerHTML = PASOS.map((__, j) => '<span class="' + (j < E.paso ? "hecho" : j === E.paso ? "actual" : "") + '"></span>').join("");
         $("pe-contador").textContent = (E.paso + 1) + " / " + PASOS.length;
         pintarBotones();
-        const caja = document.querySelector("#pe-modal .modal-caja");
-        if (caja) caja.scrollTop = 0;
+        const visible = document.querySelector("#pe-modal .asis-paso:not([hidden])");
+        if (visible) visible.scrollTop = 0;
     }
 
     function pintarBotones() {
@@ -233,12 +233,25 @@
         if (e.ajuste && e.ajuste.fallos_seguidos) estado += " · " + _("{n} sin resolver", { n: e.ajuste.fallos_seguidos });
         $("pe-estado-ajuste").textContent = estado;
         pintarAvisos(e, "pe-avisos");
-        if (e.imagen && e.imagen.version !== E.version) {
-            E.version = e.imagen.version;
-            const img = $("pe-foto");
-            img.src = "/puesta-estacion/imagen?v=" + E.version;
+        if (e.imagen && e.imagen.version !== E.version) pedirFoto(e.imagen.version);
+    }
+
+    // La foto se cambia cuando ha llegado entera: con el wifi flojo, una a medias se ve como un cuadro negro.
+    // Si falla, se queda la anterior y el siguiente sondeo lo vuelve a intentar.
+    function pedirFoto(version) {
+        if (E.pidiendoFoto) return;
+        E.pidiendoFoto = true;
+        fetch("/puesta-estacion/imagen?v=" + version, { cache: "no-store" }).then(r => {
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            return r.blob();
+        }).then(blob => {
+            const img = $("pe-foto"), anterior = E.urlFoto;
+            E.urlFoto = URL.createObjectURL(blob);
+            img.src = E.urlFoto;
             img.hidden = false;
-        }
+            if (anterior) URL.revokeObjectURL(anterior);
+            E.version = version;
+        }).catch(() => {}).then(() => { E.pidiendoFoto = false; });
     }
 
     function instruccion(eje, valor, texto, flecha, nombreEje) {
