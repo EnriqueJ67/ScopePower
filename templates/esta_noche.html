@@ -69,6 +69,7 @@
 
     function cargar() {
         fetch("/esta-noche/objetos").then(r => r.json()).then(d => {
+            if (d.error) throw d.error;
             datos = d;
             const nObjetos = ngettext("{n} objeto", "{n} objetos", d.objetos.length);
             document.getElementById("resumen").textContent =

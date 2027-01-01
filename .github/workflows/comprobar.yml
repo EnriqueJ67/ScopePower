@@ -155,6 +155,11 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python herramientas/probar_sincronizar_movil.py
 
+      - name: Prueba de «Esta noche» con objetos sin posición (la lista no se queda vacía)
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python herramientas/probar_esta_noche.py
+
       - name: Prueba del Número de Wolf (efemérides de Meeus, Sol sintético y galería de mentira)
         env:
           PYTHONIOENCODING: utf-8
