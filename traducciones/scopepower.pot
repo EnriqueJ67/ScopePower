@@ -12431,6 +12431,10 @@ msgstr ""
 msgid "Transparencia de las fotos"
 msgstr ""
 
+#: ScopePower.py
+msgid "Tras el volteo el objeto no ha quedado del todo centrado; sigue el apilado"
+msgstr ""
+
 #: static/js/plan.js
 #, python-brace-format
 msgid "Trayendo {lista}…"

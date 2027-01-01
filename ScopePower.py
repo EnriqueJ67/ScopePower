@@ -1009,6 +1009,12 @@ def _recentrar_tras_volteo(objetivo, nombre, turno, conf):
         # La montura se ha movido: el dither y la deriva parten del encuadre nuevo
         estado_dither.reiniciar()
         deriva.estado.reiniciar("recentrado tras el volteo")
+        if resultado != "centrado":
+            # Resuelve pero la montura no afina (holgura, se acaban las vueltas): repetir no suele
+            # servir y no se pierde la noche por unos minutos de arco. Se sigue apilando y se avisa.
+            log.warning("Meridiano: tras el volteo el objeto no queda dentro de la tolerancia (%s); se sigue apilando",
+                        res.get("detalle"))
+            voz.decir(_("Tras el volteo el objeto no ha quedado del todo centrado; sigue el apilado"))
     return {"accion": None, "texto": texto}
 
 

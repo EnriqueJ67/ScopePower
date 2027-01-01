@@ -12433,6 +12433,10 @@ msgstr "Bring a Telescopius list with its framings into the plan"
 msgid "Transparencia de las fotos"
 msgstr "Photo transparency"
 
+#: ScopePower.py
+msgid "Tras el volteo el objeto no ha quedado del todo centrado; sigue el apilado"
+msgstr "After the flip the target is not fully centered; stacking continues"
+
 #: static/js/plan.js
 #, python-brace-format
 msgid "Trayendo {lista}…"
