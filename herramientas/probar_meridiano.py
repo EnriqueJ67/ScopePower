@@ -193,6 +193,46 @@ def prueba_bucle():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+def prueba_recentrado_pendiente():
+    print("Recentrado pendiente si falla tras el volteo (31-dic-2026: un pino tapaba M 78)")
+    reloj = [1000.0]
+    p = meridiano.RecentradoPendiente(reloj=lambda: reloj[0])
+    comprobar(not p.pendiente() and not p.toca(), "sin fallo no hay nada pendiente")
+    p.foto_resuelta()
+    comprobar(not p.toca(), "una foto resuelta sin recentrado pendiente no lanza nada")
+    comprobar(p.marcar("M 78", "M 78", 7), "un recentrado fallido queda pendiente")
+    comprobar(p.pendiente() and not p.toca(), "...pero no se repite hasta que se resuelva una foto")
+    reloj[0] += 120
+    p.foto_resuelta()
+    comprobar(p.toca() and p.objetivo == "M 78" and p.turno == 7, "en cuanto el apilador resuelve una foto, toca recentrar")
+    reloj[0] += 60
+    comprobar(p.marcar("M 78", "M 78", 7) and not p.toca(), "si vuelve a fallar, espera a otra foto resuelta")
+    reloj[0] += 60
+    p.foto_resuelta()
+    comprobar(p.toca(), "segunda foto resuelta: tercer intento")
+    comprobar(not p.marcar("M 78", "M 78", 7) and not p.pendiente(),
+              f"tras {meridiano.RecentradoPendiente.INTENTOS_MAX} fallos se deja como está")
+    p.marcar("M 78", "M 78", 7)
+    p.limpiar()
+    reloj[0] += 60
+    p.foto_resuelta()
+    comprobar(not p.pendiente() and not p.toca(), "un recentrado que sale bien (o un volteo nuevo) lo olvida")
+
+    # En el bucle: «recentrado» no cuenta como volteo, y se vuelve a mirar antes de exponer
+    guion = ["nada", "recentrado", "nada"]
+    llamadas = []
+
+    def fn():
+        n = len(llamadas)
+        llamadas.append(n)
+        accion = guion[n] if n < len(guion) else "nada"
+        return {"accion": accion, "mensaje": "Recentrado tras el volteo: recentrado: centrado"}
+    bucle, capturas = _bucle_con(fn, fotos=3)
+    e = bucle.estado()
+    comprobar(len(capturas) >= 3 and e["volteos"] == 0, "el bucle recentra sin exponer y sigue apilando")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 def prueba_signos():
     print("Signos de MoveAxis por lado del pilar")
 
@@ -246,6 +286,7 @@ if __name__ == "__main__":
     prueba_decision()
     prueba_volteo()
     prueba_bucle()
+    prueba_recentrado_pendiente()
     prueba_signos()
     prueba_alineado_180()
     print()

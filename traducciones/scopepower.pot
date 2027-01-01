@@ -10451,6 +10451,11 @@ msgstr ""
 msgid "Realce del relieve por escalas (cráteres, mares, manchas), solo dentro del disco. Mucho detalle saca también el ruido."
 msgstr ""
 
+#: ScopePower.py
+#, python-brace-format
+msgid "Recentrado tras el volteo: {m}"
+msgstr ""
+
 #. js
 #: templates/imagen.html
 msgid "Recibiendo la foto"
@@ -13014,6 +13019,10 @@ msgstr ""
 
 #: templates/editar_foto.html
 msgid "Vuelve al recorte central de siempre"
+msgstr ""
+
+#: ScopePower.py
+msgid "Vuelven las estrellas: se recentra tras el volteo de meridiano"
 msgstr ""
 
 #: ScopePower.py
@@ -15640,6 +15649,10 @@ msgstr ""
 
 #: plan_sesion.py
 msgid "se puso"
+msgstr ""
+
+#: ScopePower.py
+msgid "se repetirá cuando se resuelva una foto"
 msgstr ""
 
 #. js

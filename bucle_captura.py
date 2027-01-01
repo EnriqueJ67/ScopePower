@@ -46,7 +46,8 @@ class BucleCaptura:
                             descripción de la corrección o None. Opcional.
         meridiano()       : volteo de meridiano de una alemana (meridiano.py), antes de
                             cada foto. Devuelve {"accion": "nada" | "esperar" |
-                            "volteado" | "error", "mensaje": str, "aviso": str}; con
+                            "volteado" | "recentrado" | "error", "mensaje": str,
+                            "aviso": str}; con
                             "error" el bucle se pausa (seguir podría llevar el tubo
                             contra el trípode). Opcional.
         foco()            : antes de cada foto mira si se ha ido el foco (reenfoque.py). True si
@@ -207,6 +208,13 @@ class BucleCaptura:
             with self._lock:
                 self.esperando = r.get("mensaje") or _("volteo de meridiano")
             self._parar.wait(10.0)
+            return True
+        if accion == "recentrado":
+            # Recentrado repetido tras un volteo cuyo recentrado falló (meridiano.RecentradoPendiente)
+            with self._lock:
+                self.ultimo_mensaje = r.get("mensaje", "")
+                self.desde_ultimo_dither = 0
+                self.esperando = ""
             return True
         if accion == "volteado":
             with self._lock:

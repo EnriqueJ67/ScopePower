@@ -28,6 +28,7 @@ import cosmetica
 import cometa
 import alargamiento
 import deriva
+import meridiano
 import reenfoque
 import cv2
 
@@ -1592,6 +1593,9 @@ class ApiladorEnTiempoReal:
                         self.ultima_detalle["desplazamiento"] = [round(dx, 1), round(dy, 1)]
                     if len(self.desplazamientos) > 200:
                         self.desplazamientos.pop(0)
+
+            # Foto resuelta: si tras un volteo de meridiano no se pudo recentrar, ya se puede (meridiano.py)
+            meridiano.recentrado.foto_resuelta()
 
             # Deriva del campo: dónde cae en el cielo el centro de esta foto (deriva.py). Solo
             # las fotos del bucle llevan en la cabecera lo que se movió la montura a propósito

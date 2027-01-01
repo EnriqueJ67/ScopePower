@@ -26,6 +26,7 @@
 
 import time
 import logging
+import threading
 import configparser
 
 from astropy.time import Time
@@ -180,3 +181,67 @@ def voltear(tel, ra_h, dec_deg, dormir=time.sleep):
             raise ErrorVolteo(_("La montura sigue en el mismo lado del pilar tras el volteo"))
     log.info("Volteo de meridiano hecho: lado %s → %s%s", antes, despues, " (forzado)" if forzado else "")
     return {"antes": antes, "despues": despues, "forzado": forzado}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  Recentrado pendiente tras el volteo
+# ─────────────────────────────────────────────────────────────────────────────
+class RecentradoPendiente:
+    """
+    Si el recentrado tras el volteo falla (31-dic-2026, M 78: un pino tapaba el objeto y ASTAP
+    no resolvió), el apilado sigue donde dejó el GoTo, que puede quedar a unos minutos de arco
+    del objeto, y el encuadre ya no se corregía en toda la noche. Ahora queda pendiente: en
+    cuanto el apilador resuelve una foto (foto_resuelta, desde apilado.py) el cielo vuelve a
+    estar despejado y, antes de la foto siguiente, se recentra otra vez. Como mucho
+    INTENTOS_MAX intentos por volteo; un GoTo nuevo o mover la montura a otro sitio lo anula.
+    """
+
+    INTENTOS_MAX = 3
+
+    def __init__(self, reloj=time.time):
+        self._lock = threading.Lock()
+        self._reloj = reloj
+        self.limpiar()
+
+    def limpiar(self):
+        with self._lock:
+            self.objetivo = None       # SkyCoord ICRS del objeto a recentrar
+            self.nombre = ""
+            self.turno = None          # turno del centrado (centrado.py): un GoTo nuevo lo caduca
+            self.desde = None          # cuándo falló el último intento
+            self.intentos = 0          # intentos fallidos
+            self.resuelta_t = None     # cuándo resolvió el apilador la última foto
+
+    def marcar(self, objetivo, nombre, turno):
+        """Anota un recentrado fallido. Devuelve True si queda pendiente y False si se agotaron
+        los intentos (y se olvida)."""
+        with self._lock:
+            self.objetivo, self.nombre, self.turno = objetivo, nombre, turno
+            self.intentos += 1
+            self.desde = self._reloj()
+            self.resuelta_t = None
+            if self.intentos < self.INTENTOS_MAX:
+                return True
+        log.warning("Meridiano: el recentrado tras el volteo ha fallado %d veces; se deja como está",
+                    self.INTENTOS_MAX)
+        self.limpiar()
+        return False
+
+    def foto_resuelta(self):
+        """El apilador ha resuelto una foto con ASTAP: hay estrellas otra vez."""
+        with self._lock:
+            if self.objetivo is not None:
+                self.resuelta_t = self._reloj()
+
+    def pendiente(self):
+        with self._lock:
+            return self.objetivo is not None
+
+    def toca(self):
+        """True si hay un recentrado pendiente y se ha resuelto una foto después del fallo."""
+        with self._lock:
+            return (self.objetivo is not None and self.resuelta_t is not None
+                    and self.resuelta_t >= self.desde)
+
+
+recentrado = RecentradoPendiente()
