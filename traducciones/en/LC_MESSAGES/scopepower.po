@@ -14076,6 +14076,10 @@ msgstr "the most used; fields of 0.6° or more"
 msgid "el mínimo está en un extremo: alargo la curva"
 msgstr "the minimum is at one end: extending the curve"
 
+#: ScopePower.py
+msgid "el objeto ha bajado de la altura mínima sin poder recentrar tras el volteo"
+msgstr "the target dropped below the minimum altitude before it could be re-centered after the flip"
+
 #. js
 #: templates/imagen.html
 msgid "el paisaje"

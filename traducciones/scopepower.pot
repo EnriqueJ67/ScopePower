@@ -14074,6 +14074,10 @@ msgstr ""
 msgid "el mínimo está en un extremo: alargo la curva"
 msgstr ""
 
+#: ScopePower.py
+msgid "el objeto ha bajado de la altura mínima sin poder recentrar tras el volteo"
+msgstr ""
+
 #. js
 #: templates/imagen.html
 msgid "el paisaje"

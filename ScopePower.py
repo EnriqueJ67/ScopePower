@@ -1043,6 +1043,12 @@ def vigilar_meridiano():
                 or float(pendiente_r.objetivo.separation(actual).deg) >= SEPARACION_MISMO_OBJETO_DEG):
             log.info("Meridiano: la montura ya no está en el objeto del volteo; se deja de esperar al recentrado")
             pendiente_r.limpiar()
+        elif calcular_altitud(pendiente_r.objetivo.ra.hour, pendiente_r.objetivo.dec.deg) < float(ALTURA_MINIMA):
+            # Esperando a que se despeje, el objeto ha bajado de la altura mínima: ya no se va a
+            # poder recentrar (y tapado por un árbol el centrado no lo vería, porque no resuelve)
+            pendiente_r.limpiar()
+            log.warning("Meridiano: el objeto ha bajado de la altura mínima esperando al recentrado tras el volteo")
+            return {"accion": "error", "mensaje": _("el objeto ha bajado de la altura mínima sin poder recentrar tras el volteo")}
         else:
             faltan = pendiente_r.segundos_para_reintentar()
             if faltan > 0:
