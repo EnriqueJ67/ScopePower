@@ -6,6 +6,7 @@
 #   - Un cometa sin AR/Dec se quita de la lista y los demás salen, con JSON válido.
 #   - Sin ninguna altura válida se da un error que se entiende, no una lista vacía.
 #   - Un cuerpo del MPC sin posición no llega a la lista ni al GoTo.
+#   - La línea vacía que traía de verdad el fichero del MPC del 28-dic-2026 se ignora al cargar.
 #
 #   python herramientas\probar_esta_noche.py
 #
@@ -14,6 +15,7 @@
 import json
 import os
 import sys
+import tempfile
 import types
 
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -78,6 +80,23 @@ def main():
         comprobar(cuerpos_menores.coordenadas(entrada["nombre"], *LUGAR) is None, "el GoTo no recibe coordenadas")
     finally:
         ephem.readdb, cuerpos_menores.cargar, cuerpos_menores.buscar = leer, cargar, buscar
+
+    print("Línea vacía real del MPC (28-dic-2026):")
+    vacia = ",e,0,0,0,0.00,Inf,0.0000,NaN,01/01.5/****,2000,g  9.0,4.0"
+    buena = "1P/Halley,e,162.1951,59.0747,112.2128,17.9286,0.0129,0.9679,40.0000,07/28.0/2061,2000,g  4.0,4.0"
+    carpeta = cuerpos_menores.CARPETA
+    with tempfile.TemporaryDirectory() as tmp:
+        with open(os.path.join(tmp, "cometas.txt"), "w", encoding="latin-1") as f:
+            f.write(f"# prueba\n{vacia}\n{buena}\n")
+        cuerpos_menores.CARPETA = tmp
+        try:
+            nombres = [c["nombre"] for c in cuerpos_menores.cargar(forzar=True)]
+            comprobar(nombres == ["1P/Halley"], f"se ignora y queda el cometa bueno: {nombres}")
+            lista = cuerpos_menores.brillantes(*LUGAR, cuando=AHORA.to_datetime(), mag_max=99)
+            comprobar([o["nombre"] for o in lista] == ["1P/Halley"], "«Esta noche» recibe solo el bueno")
+        finally:
+            cuerpos_menores.CARPETA = carpeta
+            cuerpos_menores.cargar(forzar=True)
 
     print("TODO CORRECTO" if not FALLOS else f"{len(FALLOS)} FALLOS")
     return 1 if FALLOS else 0

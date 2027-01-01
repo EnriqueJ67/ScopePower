@@ -156,6 +156,11 @@ def cargar(forzar=False):
                 linea = linea.strip()
                 if not linea or linea.startswith("#") or not re.search(r",[ehp],", linea):      # elíptica, hiperbólica o parabólica
                     continue
+                # El MPC ha llegado a publicar un cometa sin nombre ni órbita (",e,0,0,0,0.00,Inf,0.0000,NaN,..."),
+                # con magnitud 0: entraba en «Esta noche» como el más brillante y sin posición.
+                if linea.startswith(",") or re.search(r",\s*[-+]?(nan|inf(inity)?)\s*(,|$)", linea, re.I):
+                    log.warning("Elementos orbitales sin nombre o sin órbita en %s, se ignoran: %s", os.path.basename(ruta), linea)
+                    continue
                 try:
                     cuerpo = ephem.readdb(linea)
                 except Exception:
