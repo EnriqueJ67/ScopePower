@@ -26,6 +26,7 @@
 
 import time
 import logging
+import threading
 import configparser
 
 from astropy.time import Time
@@ -53,6 +54,8 @@ def leer_config(ruta="config.ini"):
       minutos_tras_meridiano margen tras el meridiano antes de voltear (muchas monturas no
                              voltean con el objeto justo en él)
       recentrar              recentrar con plate solving tras el volteo
+      si_falla_recentrado    pausar (el apilado, con aviso) o seguir, si el recentrado falla
+                             por algo que no es no resolver (eso se reintenta siempre)
     """
     cfg = configparser.ConfigParser(strict=False)
     cfg.read(ruta, encoding="utf-8")
@@ -66,7 +69,9 @@ def leer_config(ruta="config.ini"):
         margen = 5.0
     return {"activado": activado,
             "minutos_tras_meridiano": max(0.0, min(60.0, margen)),
-            "recentrar": str(m.get("recentrar", "true")).strip().lower() != "false"}
+            "recentrar": str(m.get("recentrar", "true")).strip().lower() != "false",
+            "si_falla_recentrado": ("seguir" if str(m.get("si_falla_recentrado", "pausar")).strip().lower() == "seguir"
+                                    else "pausar")}
 
 
 def aplica(conf, modo_montura):
@@ -180,3 +185,54 @@ def voltear(tel, ra_h, dec_deg, dormir=time.sleep):
             raise ErrorVolteo(_("La montura sigue en el mismo lado del pilar tras el volteo"))
     log.info("Volteo de meridiano hecho: lado %s → %s%s", antes, despues, " (forzado)" if forzado else "")
     return {"antes": antes, "despues": despues, "forzado": forzado}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  Recentrado pendiente tras el volteo
+# ─────────────────────────────────────────────────────────────────────────────
+class RecentradoPendiente:
+    """
+    Recentrado tras el volteo que no se pudo hacer porque ASTAP no resolvía (31-dic-2026, M 78:
+    un pino tapaba el objeto). Antes el apilado seguía donde lo dejó el GoTo, a unos minutos de
+    arco del objeto, y el encuadre quedaba así el resto de la noche. Ahora el apilado se queda en
+    espera (no se expone ni se apila: con el objeto tapado esas fotos tampoco se resolverían) y
+    el centrado se reintenta cada REINTENTO_S, sin límite de intentos, hasta que sale. Un GoTo
+    nuevo, un volteo nuevo o mover la montura a otro objeto lo anulan; si el centrado falla por
+    otra causa (altura mínima, la montura no responde) no se reintenta (ScopePower.py decide).
+    """
+
+    REINTENTO_S = 120.0
+
+    def __init__(self, reloj=time.time):
+        self._lock = threading.Lock()
+        self._reloj = reloj
+        self.limpiar()
+
+    def limpiar(self):
+        with self._lock:
+            self.objetivo = None       # SkyCoord ICRS del objeto a recentrar
+            self.nombre = ""
+            self.turno = None          # turno del centrado (centrado.py): un GoTo nuevo lo caduca
+            self.ultimo = None         # cuándo acabó el último intento fallido
+            self.intentos = 0          # intentos fallidos
+
+    def marcar(self, objetivo, nombre, turno):
+        """Anota un recentrado que no resolvió: queda pendiente."""
+        with self._lock:
+            self.objetivo, self.nombre, self.turno = objetivo, nombre, turno
+            self.intentos += 1
+            self.ultimo = self._reloj()
+
+    def pendiente(self):
+        with self._lock:
+            return self.objetivo is not None
+
+    def segundos_para_reintentar(self):
+        """Segundos hasta el siguiente intento (0 = ya toca); None si no hay nada pendiente."""
+        with self._lock:
+            if self.objetivo is None:
+                return None
+            return max(0.0, self.REINTENTO_S - (self._reloj() - self.ultimo))
+
+
+recentrado = RecentradoPendiente()

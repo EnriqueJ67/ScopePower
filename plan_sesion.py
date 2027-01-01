@@ -965,6 +965,8 @@ class TrabajoPlan:
         self.eventos = deque(maxlen=20)
         self.inicio = None
         self.hechos_noche = 0
+        self._motivo_salto = ""     # por qué se salta el objeto o se detiene el plan, si no es a mano
+        self._motivo_fin = ""
         self.version_estado = 0
         self.resultado = ""
 
@@ -1010,9 +1012,11 @@ class TrabajoPlan:
             self.deps.bucle.reanudar()
         self._evento(_("Plan reanudado"))
 
-    def detener(self):
+    def detener(self, motivo=""):
+        """Detiene el plan guardando lo apilado. `motivo`: por qué, si no lo pide el usuario (fin_noche.py)."""
         if not self.en_curso:
             return
+        self._motivo_fin = motivo
         self._cancelar.set()
         self._pausa.clear()
         if self.deps is not None:
@@ -1021,9 +1025,18 @@ class TrabajoPlan:
             except Exception:
                 pass
 
-    def saltar(self):
+    def saltar(self, motivo=""):
         if self.en_curso:
+            self._motivo_salto = motivo
             self._saltar.set()
+
+    def seguir_con_otro(self, motivo):
+        """
+        El apilado del objeto en curso se ha quedado parado por un fallo que nadie atiende
+        (fin_noche.py): se guarda lo que lleve y se pasa al siguiente.
+        """
+        self.saltar(motivo)
+        self._pausa.clear()
 
     @property
     def pausado(self):
@@ -1130,7 +1143,8 @@ class TrabajoPlan:
             self._bucle_principal(originales)
         except PlanDetenido:
             resultado = "detenido"
-            self._evento(_("Plan detenido por el usuario"), decir=_("Plan detenido"))
+            self._evento(_("Plan detenido: {motivo}", motivo=self._motivo_fin) if self._motivo_fin
+                         else _("Plan detenido por el usuario"), decir=_("Plan detenido"))
         except Exception as e:
             resultado = "error"
             log.exception("Error en el plan de la noche")
@@ -1388,7 +1402,7 @@ class TrabajoPlan:
                 return "detenido"
             if self._saltar.is_set():
                 self._saltar.clear()
-                return _("saltado a mano")
+                return self._motivo_salto or _("saltado a mano")
             e = deps.estado_apilado()
             total = int(e.get("total") or 0)
             if total > total_visto:
@@ -1442,6 +1456,9 @@ class TrabajoPlan:
                 self._esperar_reanudar()
                 if self._cancelar.is_set():
                     return "detenido"
+                if self._saltar.is_set():
+                    self._saltar.clear()
+                    return self._motivo_salto or _("saltado a mano")
                 return "reintentar"
             ahora = time.time()
             if ahora - ultimo_check_altura > 60:

@@ -27,6 +27,7 @@
     <!-- ─── Empezar y avisos del apilado. En una columna van encima de la foto; en la tablet apaisada y en el
          portátil, a la derecha, para que la foto se quede con todo el alto de la pantalla ─── -->
     <div class="columna apilado-mandos">
+        {% include "_fin_noche.html" %}
         <!-- Panel de inicio: darks y arranque del apilado. Plegado por defecto para que
              la imagen apilada quede arriba; la cabecera ya lleva el botón de Empezar. -->
         <div id="panel-inicio" class="card card-acento panel-inicio" style="display: none;">
@@ -252,6 +253,9 @@
                 <small class="ayuda">{{ _("Mide con cada foto alineada cuánto se va el encuadre (por ejemplo, por la puesta en estación) y lo devuelve a su sitio entre fotos con un movimiento lento, como el dithering. Necesita ASTAP.") }}</small>
                 <div id="deriva-estado" class="texto-3 mt-1" style="font-size: 13px;"></div>
                 <div id="meridiano-estado" class="texto-3 mt-1" style="font-size: 13px;"></div>
+                <hr>
+                {% include "_fin_noche_ajustes.html" %}
+                <hr>
                 <label class="switch mt-2"><input type="checkbox" id="aceptar-todas" onchange="cambiarAceptarTodas()"> {{ _("Aceptar todas las fotos") }}</label>
                 <small class="ayuda">{{ _("Solo se pierden las que no se pueden alinear. Para acabar la sesión con la lente empañada o nubes finas: sin umbral de calidad ni descartes por luz parásita. Los rastros de satélites se quitan igual.") }}</small>
                 <label class="switch mt-2"><input type="checkbox" id="voz-bucle-silencio" onchange="cambiarVozBucle()"> {{ _("Voz: callar los avisos de cada foto") }}</label>
@@ -1964,6 +1968,7 @@
             }
             PausaDarks.pintar(estado.pausa_darks, !!b.activo, estado.dark_temperatura, estado.captura);
             Reenfoque.pintar(estado.reenfoque, !!b.activo);
+            FinNoche.pintar(estado.fin_noche);
             // La versión sube solo cuando el JPG del apilado ya está escrito
             if (estado.version !== versionMostrada) {
                 versionMostrada = estado.version;

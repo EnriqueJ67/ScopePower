@@ -925,6 +925,7 @@ class TrabajoMosaico:
         self._reiniciar()
 
     def _reiniciar(self):
+        self._motivo_fin = ""
         self.en_curso = False
         self.fase = ""              # goto | centrando | apilando | combinando | guardando | pausado | terminado
         self.nombre = ""
@@ -1003,9 +1004,11 @@ class TrabajoMosaico:
             self.deps.bucle.reanudar()
         self._evento(_("Mosaico reanudado"))
 
-    def detener(self):
+    def detener(self, motivo=""):
+        """Detiene el mosaico. `motivo`: por qué, si no lo pide el usuario (fin_noche.py)."""
         if not self.en_curso:
             return
+        self._motivo_fin = motivo
         self._cancelar.set()
         self._pausa.clear()
         if self.deps is not None:
@@ -1243,7 +1246,8 @@ class TrabajoMosaico:
                                                len(hechas), objeto=self.nombre))
         except MosaicoDetenido:
             resultado = "detenido"
-            self._evento(_("Mosaico detenido por el usuario"), decir=_("Mosaico detenido"))
+            self._evento(_("Mosaico detenido: {motivo}", motivo=self._motivo_fin) if self._motivo_fin
+                         else _("Mosaico detenido por el usuario"), decir=_("Mosaico detenido"))
             self._esperar_combinacion()
         except Exception as e:
             resultado = "error"

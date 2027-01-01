@@ -144,6 +144,7 @@ class TrabajoCentrado:
         self.paso_inicio = None
         self.resultado = ""        # centrado | fuera_tolerancia | sin_mejora | error | cancelado
         self.detalle = ""
+        self.sin_resolver = False  # error porque ASTAP no resolvió la foto (nubes, un árbol)
         self.objetivo = None       # (ra_h, dec_deg)
         self.objeto = ""
         self.imagen = None         # {"version", "hora", "vuelta"} de la última vista previa
@@ -175,6 +176,7 @@ class TrabajoCentrado:
                 "omitido": omitido,
                 "resultado": self.resultado,
                 "detalle": self.detalle,
+                "sin_resolver": self.sin_resolver,
                 "objeto": self.objeto,
                 "imagen": dict(self.imagen) if self.imagen else None,
                 "captura": estado_captura.como_dict(),
@@ -332,6 +334,7 @@ class TrabajoCentrado:
                 solucion = resolver(RUTA_FITS_CENTRADO)
                 self._comprobar_cancelacion()     # cancelado mientras resolvía: ni anunciar «centrado»
                 if solucion is None:
+                    self.sin_resolver = True
                     resultado, detalle = "error", _("No se pudo resolver la imagen en la vuelta {vuelta}", vuelta=vuelta)
                     return
                 ra_deg, dec_deg = solucion

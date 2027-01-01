@@ -1,0 +1,33 @@
+<script>
+    const FinNoche = {
+        pintar(f) {
+            if (!f) return;
+            const r = f.resumen, caja = document.getElementById("fin-noche");      // en Configuración solo hay ajustes
+            if (caja) caja.hidden = !r && !f.acabando;
+            if (caja && f.acabando) {
+                caja.className = "aviso aviso-info mt-2";
+                document.getElementById("fin-noche-titulo").textContent = _("Acabando la noche: guardando la foto y deteniendo la montura...");
+                document.getElementById("fin-noche-lineas").textContent = "";
+            } else if (caja && r) {
+                caja.className = "aviso mt-2 " + (r.montura === "error" ? "aviso-err" : r.bien ? "aviso-ok" : "aviso-warn");
+                document.getElementById("fin-noche-titulo").textContent = r.hora + " · " + r.motivo;
+                document.getElementById("fin-noche-lineas").textContent = r.lineas.join(" · ");
+            }
+            const activo = document.getElementById("fin-activo");      // en Inicio no hay ajustes
+            if (!activo) return;
+            const altura = document.getElementById("fin-altura"), montura = document.getElementById("fin-montura");
+            if ([activo, altura, montura].includes(document.activeElement)) return;
+            activo.checked = f.activado;
+            altura.value = Math.round(f.altura_minima);
+            montura.value = f.montura;
+        },
+        visto() {
+            fetch("/fin-noche/visto", { method: "POST" }).then(() => document.getElementById("fin-noche").hidden = true).catch(() => {});
+        },
+        // Solo el ajuste tocado: los demás pueden no haberse pintado aún
+        cambiar(ajuste) {
+            fetch("/fin-noche", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ajuste) })
+                .then(r => r.json()).then(f => FinNoche.pintar(f)).catch(() => {});
+        }
+    };
+</script>

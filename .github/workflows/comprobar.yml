@@ -240,6 +240,11 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python herramientas/probar_meridiano.py
 
+      - name: Prueba de acabar la noche solo (foto guardada y montura detenida, con una montura falsa)
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python herramientas/probar_fin_noche.py
+
       - name: Prueba de los avisos de deriva en el apilado y de trípode desnivelado (fotos sintéticas y montura inclinada de mentira)
         env:
           PYTHONIOENCODING: utf-8

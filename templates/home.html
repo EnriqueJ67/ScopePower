@@ -24,6 +24,8 @@
     <button type="button" class="btn btn-primary" id="btn-conectar"><svg><use href="#i-conectar"/></svg><span id="btn-conectar-texto">{{ _("Conectar equipo") }}</span></button>
 </div>
 
+{% include "_fin_noche.html" %}
+
 <!-- El botón principal: la guía pregunta qué se quiere hacer y lleva paso a paso hasta «Empezar»
      (templates/_guia.html, static/js/guia.js). Con una guía a medias, invita a seguirla. -->
 <button type="button" class="guia-franja" id="guia-franja" onclick="Guia.abrir()">
@@ -210,6 +212,8 @@
         }).catch(() => {});
     }
     mirarAvisoVersion();
+
+    fetch('/fin-noche', { cache: 'no-store' }).then(r => r.json()).then(FinNoche.pintar).catch(() => {});
 
     // ——— Conexión del equipo ———
     function pintarConexion(d) {

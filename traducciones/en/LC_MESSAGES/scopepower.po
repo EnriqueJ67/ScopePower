@@ -527,6 +527,15 @@ msgstr "Open the public gallery"
 msgid "Abrir la galería pública en el hosting"
 msgstr "Open the public gallery on the hosting"
 
+#. js
+#: templates/_fin_noche_js.html
+msgid "Acabando la noche: guardando la foto y deteniendo la montura..."
+msgstr "Ending the night: saving the photo and stopping the mount..."
+
+#: templates/_fin_noche_ajustes.html
+msgid "Acabar la noche solo"
+msgstr "End the night unattended"
+
 #: ScopePower.py
 msgid "Acción desconocida"
 msgstr "Unknown action"
@@ -725,6 +734,14 @@ msgstr "The plan doesn't go to the Sun: use GoTo with the solar filter on"
 #: templates/configuracion.html
 msgid "Al abrir la app se manda la posición del GPS si está a más de 1 km de la guardada, y la hora si el reloj del PC se va más de un minuto. Sin Internet el GPS puede tardar unos minutos: se busca solo mientras usas la app y vale también con el apilado en marcha. La hora no se cambia con la montura ya alineada ni en mitad de un trabajo. Hace falta haber permitido la ubicación una vez con el botón de abajo. Un PC no la manda solo, porque no tiene GPS. Si escribes la ubicación a mano, se respeta hasta que se reinicie ScopePower."
 msgstr "When you open the app, the GPS position is sent if it is more than 1 km from the saved one, and the time if the PC clock is more than a minute off. Without Internet the GPS can take a few minutes: it keeps searching while you use the app, and it also works with stacking running. The time is not changed once the mount is aligned or in the middle of a job. You need to have allowed location once with the button below. A PC does not send it by itself, because it has no GPS. If you type the location by hand, it is kept until ScopePower restarts."
+
+#: templates/configuracion.html
+msgid "Al acabar la noche"
+msgstr "At the end of the night"
+
+#: templates/_fin_noche_ajustes.html
+msgid "Al acabar, la montura"
+msgstr "When done, the mount"
 
 #: templates/configuracion.html
 msgid "Al arrancar, el PC dicta estas direcciones por el altavoz cada 30 segundos hasta que te conectas (opción <code>anunciar_ip</code> en config.ini)."
@@ -1075,6 +1092,10 @@ msgstr "Stacking resumed with the new darks"
 msgid "Apilado reanudado sin darks nuevos"
 msgstr "Stacking resumed without new darks"
 
+#: fin_noche.py
+msgid "Apilado terminado por esta noche"
+msgstr "Stacking finished for tonight"
+
 #: apilado_video.py
 #, python-brace-format
 msgid "Apilados {usados} de {frames} fotogramas en {s} s"
@@ -1282,6 +1303,10 @@ msgstr "Warning. {texto} Is the solar filter on?"
 #, python-brace-format
 msgid "Atención: el disco está casi lleno. Quedan {espacio}."
 msgstr "Warning: the disk is almost full. {espacio} left."
+
+#: fin_noche.py
+msgid "Atención: la montura no se ha detenido"
+msgstr "Warning: the mount has not stopped"
 
 #: apilado.py
 msgid "Atención: las estrellas salen alargadas. La montura se mueve durante la exposición."
@@ -2739,6 +2764,10 @@ msgstr "Craters and maria; use very short exposures."
 msgid "Cualquier montura con driver ASCOM instalado en el PC."
 msgstr "Any mount with an ASCOM driver installed on the PC."
 
+#: templates/_fin_noche_ajustes.html
+msgid "Cuando el objeto baje de"
+msgstr "When the object drops below"
+
 #: templates/apilado.html templates/editar_foto.html
 msgid "Curva del fondo"
 msgstr "Background curve"
@@ -3447,6 +3476,11 @@ msgstr "According to the ephemeris the Sun is below the horizon: check the PC's 
 msgid "El Sol está centrado"
 msgstr "The Sun is centered"
 
+#: fin_noche.py
+#, python-brace-format
+msgid "El Sol pasará por delante del tubo hacia las {hora}: tápalo antes"
+msgstr "The Sun will pass in front of the tube around {hora}: cover it before then"
+
 #: templates/_guia.html
 msgid "El Sol, con el filtro puesto"
 msgstr "The Sun, with the filter on"
@@ -3911,6 +3945,11 @@ msgstr "The object is very high ({alt}°): near the zenith an alt-azimuth mount 
 #: ScopePower.py
 msgid "El objeto está por debajo de altura mínima. GOTO cancelado."
 msgstr "The object is below the minimum altitude. GoTo canceled."
+
+#: fin_noche.py
+#, python-brace-format
+msgid "El objeto ha bajado de {n}° de altura"
+msgstr "The object has dropped below {n}° altitude"
 
 #. js
 #: templates/constelacion.html
@@ -4589,7 +4628,7 @@ msgstr "Shows what the gradient model removes, amplified 3 times, with a light l
 msgid "Enséñaselo a otro móvil: con la cámara abre la app"
 msgstr "Show it to another phone: its camera opens the app"
 
-#: templates/_modal_voz.html
+#: templates/_fin_noche.html templates/_modal_voz.html
 msgid "Entendido"
 msgstr "Got it"
 
@@ -6237,6 +6276,11 @@ msgstr "Saved"
 msgid "Guardado en la galería como {archivo}"
 msgstr "Saved to the gallery as {archivo}"
 
+#: ScopePower.py
+#, python-brace-format
+msgid "Guardado en la galería: {que} ({archivo})"
+msgstr "Saved to the gallery: {que} ({archivo})"
+
 #. js
 #: templates/apilado.html
 msgid "Guardando"
@@ -6337,6 +6381,10 @@ msgstr "Guiding on the Moon's disk"
 #: ScopePower.py
 msgid "Guiado por el disco del Sol"
 msgstr "Guiding on the Sun's disk"
+
+#: fin_noche.py
+msgid "Ha amanecido"
+msgstr "Dawn has broken"
 
 #. js
 #: templates/constelacion.html
@@ -6818,6 +6866,10 @@ msgstr "The update didn't finish"
 msgid "La alineación enseña a la montura dónde está cada cosa en el cielo. Se hace una vez por noche; después el GoTo cae dentro del campo y el centrado es rápido."
 msgstr "Alignment teaches the mount where everything is in the sky. It is done once per night; after that the GoTo lands inside the field and centering is quick."
 
+#: ScopePower.py
+msgid "La altura tiene que ser un número"
+msgstr "The altitude must be a number"
+
 #: templates/imagen.html
 msgid "La app busca sola la exposición, de microsegundos a segundos, con la ganancia al mínimo y sin darks. Elige qué vas a fotografiar:"
 msgstr "The app finds the exposure on its own, from microseconds to seconds, with minimum gain and no darks. Choose what you are going to shoot:"
@@ -7001,6 +7053,11 @@ msgstr "The shot is not available."
 msgid "La foto no existe"
 msgstr "The photo does not exist"
 
+#: ScopePower.py
+#, python-brace-format
+msgid "La foto no se ha guardado bien: {e}"
+msgstr "The photo was not saved properly: {e}"
+
 #: publicar.py
 msgid "La galería ha agotado su cuota en el hosting: retira alguna foto."
 msgstr "The gallery has used up its quota on the hosting: unpublish some photos."
@@ -7048,6 +7105,10 @@ msgstr "The mount is parked: unpark it before starting"
 msgid "La montura está en {objeto}, sin centrado por plate solving"
 msgstr "The mount is at {objeto}, without plate-solving centering"
 
+#: fin_noche.py
+msgid "La montura ha pasado el meridiano sin voltear"
+msgstr "The mount has passed the meridian without flipping"
+
 #: templates/_puesta_estacion.html
 msgid "La montura mirando al norte (al sur en el hemisferio sur): vale con la brújula del móvil o la estrella Polar."
 msgstr "The mount facing north (south in the southern hemisphere): the phone's compass or Polaris will do."
@@ -7064,6 +7125,10 @@ msgstr "The mount doesn't confirm that axes {ejes} stopped: check by hand"
 #: ScopePower.py guia.py
 msgid "La montura no está conectada"
 msgstr "The mount is not connected"
+
+#: fin_noche.py
+msgid "La montura no está conectada a ScopePower: comprueba que no siga en marcha"
+msgstr "The mount is not connected to ScopePower: check that it is not still running"
 
 #. js
 #: templates/apagar.html templates/home.html
@@ -7512,6 +7577,10 @@ msgstr "Moving the tube to altitude 0°, azimuth 0°..."
 msgid "Llevando el tubo al cero de los motores (movimiento {n})..."
 msgstr "Bringing the tube to the motors' zero position (move {n})..."
 
+#: ScopePower.py
+msgid "Llevando la montura ecuatorial a su posición de inicio..."
+msgstr "Moving the equatorial mount to its home position..."
+
 #: actualizar.py
 msgid "Lo descargado no es un ScopePower completo. No se ha tocado nada."
 msgstr "The download is not a complete ScopePower. Nothing has been touched."
@@ -7531,6 +7600,11 @@ msgstr "What you have done is saved: stacking and the camera use the darks and t
 #: templates/configuracion.html
 msgid "Lo que más crece son las fotos de la sesión (FITS) y la galería. Para liberar espacio copia la galería a otro equipo por la red y borra lo que ya no necesites desde la Galería."
 msgstr "What grows the most are the session shots (FITS) and the gallery. To free space, copy the gallery to another computer over the network and delete what you no longer need from the Gallery."
+
+#: ScopePower.py
+#, python-brace-format
+msgid "Lo último guardado en la galería: {archivo}"
+msgstr "Last saved to the gallery: {archivo}"
 
 #: templates/configuracion.html
 msgid "Longitud (grados, + este)"
@@ -7921,6 +7995,10 @@ msgstr "Mount connected"
 msgid "Montura conectada; la cámara no responde."
 msgstr "Mount connected; the camera isn't responding."
 
+#: fin_noche.py
+msgid "Montura detenida"
+msgstr "Mount stopped"
+
 #: templates/alineacion.html
 msgid "Montura ecuatorial"
 msgstr "Equatorial mount"
@@ -7934,6 +8012,10 @@ msgstr "Equatorial mount: there is no record of tonight's polar alignment"
 #, python-brace-format
 msgid "Montura en RA {ra} · Dec {dec}"
 msgstr "Mount at RA {ra} · Dec {dec}"
+
+#: fin_noche.py
+msgid "Montura en su posición de inicio, detenida"
+msgstr "Mount at its home position, stopped"
 
 #. js
 #: templates/planetario.html
@@ -8026,6 +8108,11 @@ msgstr "Mosaic stopped by an error"
 #, python-brace-format
 msgid "Mosaico detenido por un error: {e}"
 msgstr "Mosaic stopped by an error: {e}"
+
+#: mosaico.py
+#, python-brace-format
+msgid "Mosaico detenido: {motivo}"
+msgstr "Mosaic stopped: {motivo}"
 
 #: ScopePower.py
 msgid "Mosaico guardado en la galería"
@@ -8396,9 +8483,18 @@ msgstr "That photo does not exist"
 msgid "No ha cruzado nada por delante."
 msgstr "Nothing crossed in front."
 
+#: fin_noche.py
+#, python-brace-format
+msgid "No ha llegado a la posición de inicio: {e}"
+msgstr "It did not reach the home position: {e}"
+
 #: actualizar.py
 msgid "No había nada que actualizar"
 msgstr "There was nothing to update"
+
+#: ScopePower.py
+msgid "No había ninguna foto apilada que guardar"
+msgstr "There were no stacked photos to save"
 
 #: ScopePower.py
 msgid "No había ningún apagado pendiente"
@@ -8939,6 +9035,11 @@ msgstr "Could not save the mosaic to the gallery: {e}"
 msgid "No se pudo guardar la foto en la galería"
 msgstr "Could not save the photo to the gallery"
 
+#: fin_noche.py
+#, python-brace-format
+msgid "No se pudo guardar la foto: {e}"
+msgstr "Could not save the photo: {e}"
+
 #. js
 #: templates/alineacion.html
 msgid "No se pudo guardar la ubicación del GPS."
@@ -9145,6 +9246,10 @@ msgstr "The video cannot be read: {e}"
 #, python-brace-format
 msgid "No se puede marcar: {clave}"
 msgstr "Cannot be marked: {clave}"
+
+#: ScopePower.py
+msgid "No se puede recentrar tras el volteo: no se ven estrellas. El apilado espera y se reintenta cada dos minutos"
+msgstr "Cannot re-center after the flip: no stars visible. Stacking waits and retries every two minutes"
 
 #: disco.py
 msgid "No se reconoce el borde del disco."
@@ -9617,6 +9722,10 @@ msgstr "To stretch them on their own, separate them in the Stars tab."
 msgid "Para reenfocar solo hacen falta el enfocador motorizado y la cámara por SDK"
 msgstr "Refocusing on its own needs the motorized focuser and the camera via SDK"
 
+#: templates/_fin_noche_ajustes.html
+msgid "Para, guarda la foto en la galería y detiene la montura. También al amanecer, al terminar el plan o si algo falla y nadie lo atiende en 10 minutos. Si va a la posición de inicio se moverá sola: déjale el camino libre. No queda aparcada: para continuar basta un GoTo."
+msgstr "Stops, saves the photo to the gallery and stops the mount. Also at dawn, when the plan ends, or if something fails and nobody attends to it within 10 minutes. If it goes to its home position it will move on its own: keep its path clear. It is not left parked: a GoTo is all you need to continue."
+
 #: static/js/seguimiento.js templates/seguimiento.html
 msgid "Parado"
 msgstr "Stopped"
@@ -9795,6 +9904,11 @@ msgstr "Plan stopped by an error"
 #, python-brace-format
 msgid "Plan detenido por un error: {e}"
 msgstr "Plan stopped by an error: {e}"
+
+#: plan_sesion.py
+#, python-brace-format
+msgid "Plan detenido: {motivo}"
+msgstr "Plan stopped: {motivo}"
 
 #: plan_sesion.py
 msgid "Plan pausado"
@@ -10452,6 +10566,15 @@ msgstr "Object boost"
 #: templates/editar_dia.html templates/timelapse.html
 msgid "Realce del relieve por escalas (cráteres, mares, manchas), solo dentro del disco. Mucho detalle saca también el ruido."
 msgstr "Multi-scale relief enhancement (craters, maria, sunspots), only inside the disc. A lot of detail brings out the noise too."
+
+#: ScopePower.py
+msgid "Recentrado tras el volteo de meridiano; sigue el apilado"
+msgstr "Re-centered after the meridian flip; stacking continues"
+
+#: ScopePower.py
+#, python-brace-format
+msgid "Recentrado tras el volteo: {m}"
+msgstr "Re-centering after the flip: {m}"
 
 #. js
 #: templates/imagen.html
@@ -11139,6 +11262,10 @@ msgstr "Turning towards the west so as not to cross the meridian"
 #: templates/visor_video.html
 msgid "Se guarda a resolución completa como una foto de día más, firmada y con su crudo: en la galería se puede editar como cualquier otra."
 msgstr "It is saved at full resolution as another daytime photo, signed and with its raw data: in the gallery it can be edited like any other."
+
+#: templates/configuracion.html
+msgid "Se guarda al momento y es el mismo ajuste que en Apilado > Opciones."
+msgstr "Saved immediately; it is the same setting as in Stacking > Options."
 
 #: static/js/asistente.js
 msgid "Se ha abierto el selector de ASCOM en la pantalla del PC: elige el driver, pulsa <b>Properties</b> para configurarlo y cierra con <b>OK</b>."
@@ -11945,6 +12072,10 @@ msgstr "Cover the telescope completely: a dark is a shot in the dark with the sa
 msgid "Tapa el telescopio y pulsa Continuar para los darks de flat"
 msgstr "Cover the telescope and press Continue for the flat darks"
 
+#: fin_noche.py
+msgid "Tapa el tubo antes de que le dé el Sol"
+msgstr "Cover the tube before the Sun reaches it"
+
 #: templates/apilado.html
 msgid "Tapa puesta"
 msgstr "Cap on"
@@ -12419,6 +12550,10 @@ msgstr "Bring a Telescopius list with its framings into the plan"
 #: templates/planetario.html templates/publico/planetario.html
 msgid "Transparencia de las fotos"
 msgstr "Photo transparency"
+
+#: ScopePower.py
+msgid "Tras el volteo el objeto no ha quedado del todo centrado; sigue el apilado"
+msgstr "After the flip the target is not fully centered; stacking continues"
 
 #: static/js/plan.js
 #, python-brace-format
@@ -13935,6 +14070,10 @@ msgid "el Sol"
 msgstr "the Sun"
 
 #: ScopePower.py
+msgid "el apilado espera hasta poder recentrar"
+msgstr "stacking waits until it can re-center"
+
+#: ScopePower.py
 msgid "el apilado está en marcha"
 msgstr "stacking is running"
 
@@ -14054,6 +14193,10 @@ msgstr "the most used; fields of 0.6° or more"
 #: autoenfoque.py
 msgid "el mínimo está en un extremo: alargo la curva"
 msgstr "the minimum is at one end: extending the curve"
+
+#: ScopePower.py
+msgid "el objeto ha bajado de la altura mínima sin poder recentrar tras el volteo"
+msgstr "the target dropped below the minimum altitude before it could be re-centered after the flip"
 
 #. js
 #: templates/imagen.html
@@ -15166,6 +15309,11 @@ msgstr "could not be calculated: {e}"
 msgid "no se pudo consultar"
 msgstr "couldn't check"
 
+#: ScopePower.py
+#, python-brace-format
+msgid "no se pudo recentrar tras el volteo: {e}"
+msgstr "could not re-center after the flip: {e}"
+
 #: reenfoque.py
 #, python-brace-format
 msgid "no se pudo volver al objeto: {e}"
@@ -15520,6 +15668,16 @@ msgstr "trail removed from the frame"
 msgid "recentrado: {r}"
 msgstr "re-centering: {r}"
 
+#: ScopePower.py
+#, python-brace-format
+msgid "recentrando tras el volteo: no se resuelve (intento {n}); se reintenta en {s} s"
+msgstr "re-centering after the flip: not solving (attempt {n}); retrying in {s} s"
+
+#: ScopePower.py
+#, python-brace-format
+msgid "recentrando tras el volteo: {t}"
+msgstr "re-centering after the flip: {t}"
+
 #. js
 #: templates/apilado.html
 msgid "redondas"
@@ -15607,6 +15765,10 @@ msgstr "skipped by hand"
 #: enfoque.py
 msgid "saturada: baja la exposición o la ganancia"
 msgstr "saturated: lower the exposure or the gain"
+
+#: templates/_fin_noche_ajustes.html
+msgid "se detiene donde está"
+msgstr "stops where it is"
 
 #: ScopePower.py
 msgid "se está conectando el equipo"
@@ -15951,6 +16113,10 @@ msgstr "about {grados} degrees across"
 msgid "unos {minutos} minutos de arco"
 msgstr "about {minutos} arcminutes"
 
+#: templates/_fin_noche_ajustes.html
+msgid "va a su posición de inicio"
+msgstr "goes to its home position"
+
 #. js
 #: templates/imagen.html
 msgid "ver el apilado en la galería"
@@ -16285,6 +16451,11 @@ msgstr "{modelo} (webcam, no ASCOM)"
 #, python-brace-format
 msgid "{modelo} por SDK nativo (sin ASCOM)"
 msgstr "{modelo} via native SDK (no ASCOM)"
+
+#: fin_noche.py
+#, python-brace-format
+msgid "{motivo} (nadie lo ha atendido en {n} min)"
+msgstr "{motivo} (nobody attended to it within {n} min)"
 
 #: plan_sesion.py
 #, python-brace-format
@@ -16922,6 +17093,13 @@ msgstr "{objeto} · {rejilla} mosaic"
 msgid "{objeto} · núcleo"
 msgstr "{objeto} · nucleus"
 
+#: ScopePower.py
+#, python-brace-format
+msgid "{objeto}, {n} foto"
+msgid_plural "{objeto}, {n} fotos"
+msgstr[0] "{objeto}, {n} photo"
+msgstr[1] "{objeto}, {n} photos"
+
 #: guia.py
 #, python-brace-format
 msgid "{objeto}: ahora a {alt}° de altura"
@@ -17206,6 +17384,10 @@ msgstr "WARNING! IS THE SOLAR FILTER ON?"
 #: templates/bienvenida.html
 msgid "¡Bienvenido a ScopePower!"
 msgstr "Welcome to ScopePower!"
+
+#: fin_noche.py
+msgid "¡La montura no contesta o no se ha detenido! Compruébala cuanto antes"
+msgstr "The mount is not responding or has not stopped! Check it as soon as possible"
 
 #: apilado.py
 msgid "¡Posible meteoro!"
