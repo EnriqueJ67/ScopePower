@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ScopePower VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-10-15 00:00+0000\n"
+"POT-Creation-Date: 2026-10-15 00:00+0200\n"
 "PO-Revision-Date: 2026-10-15 00:00+0009\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -3552,8 +3552,8 @@ msgid "El apilado no está en marcha"
 msgstr "Stacking is not running"
 
 #: templates/rastros.html
-msgid "El apilado no usa estas fotos. La clasificación es automática y orientativa: un destello de satélite puede parecer un meteoro y un meteoro que cruza un campo tan pequeño puede parecer un satélite. Revisa los <b>posibles meteoros</b> y pasa a la galería los que merezcan la pena."
-msgstr "Stacking doesn't use these shots. The classification is automatic and only a guide: a satellite flare can look like a meteor, and a meteor crossing such a small field can look like a satellite. Check the <b>possible meteors</b> and move the ones worth keeping to the gallery."
+msgid "El apilado quita de estas fotos la franja del rastro y usa el resto (con reparar_rastros = false en config.ini, no las usa). La clasificación es automática y orientativa: un destello de satélite puede parecer un meteoro y un meteoro que cruza un campo tan pequeño puede parecer un satélite. Revisa los <b>posibles meteoros</b> y pasa a la galería los que merezcan la pena."
+msgstr "Stacking removes the strip with the trail from these shots and uses the rest (with reparar_rastros = false in config.ini, it doesn't use them). The classification is automatic and only a guide: a satellite flare can look like a meteor, and a meteor crossing such a small field can look like a satellite. Check the <b>possible meteors</b> and move the ones worth keeping to the gallery."
 
 #: pausa_darks.py
 msgid "El apilado se ha detenido; no hay nada que reanudar"
