@@ -12,6 +12,8 @@ Prueba sintética de rastros.detectar_rastro en un campo denso de estrellas (la 
      la matriz del alineado) se quita del apilado, en el sigma-clip de «las mejores»
      (apilado.apilar_sigma_clip) y en el incremental (apilado_incremental.Acumulador), y del rastro no
      queda nada; el resto de la foto sí cuenta.
+  6. Cielo con degradado (M 78 bajo, 31-dic: el fondo sube 1,5 sigmas abajo): sin rastro, nada; una
+     recta pegada al borde sin luz no se confirma; y un satélite, en diagonal o junto al borde, sí.
 
 Uso: python herramientas/probar_rastros.py
 """
@@ -120,6 +122,34 @@ def prueba_confirmar_y_reparar():
               "incremental: la franja de una foto de la referencia tampoco cuenta")
 
 
+def prueba_degradado():
+    print()
+    print("Cielo con degradado")
+    rampa = np.linspace(-1.5, 1.5, LADO, dtype=np.float32)[:, None] * RUIDO
+    for semilla in (11, 12, 13, 14):
+        img, __ = campo(semilla)
+        comprobar(rastros.detectar_rastro(img + rampa) is None, f"degradado sin rastro (campo {semilla}): nada")
+
+    img, __ = campo(11)
+    img += rampa
+    peq = rastros.media_resolucion(img)
+    confirmadas = 0
+    for y in range(LADO - 60, LADO - 4, 4):
+        falso = {"longitud": 1000, "angulo": 0.0, "segmento": [300, y, 1300, y]}
+        confirmadas += rastros.confirmar(falso, rastros.clasificar_rastro(peq, falso))
+    comprobar(confirmadas == 0, f"rectas horizontales pegadas al borde sin luz: {confirmadas} confirmadas de 14")
+
+    for nombre, linea in (("en diagonal", (0.0, 1300.0, 1599.0, 380.0)),
+                          ("junto al borde de abajo", (0.0, 1560.0, 1599.0, 1575.0))):
+        con = img.copy()
+        rastro(con, *linea, pico=3 * RUIDO)
+        peq = rastros.media_resolucion(con)
+        r = rastros.detectar_rastro(con, peq)
+        clase = rastros.clasificar_rastro(peq, r) if r else None
+        comprobar(r is not None and rastros.confirmar(r, clase) and clase["tipo"] == "satelite",
+                  f"satélite {nombre}: {clase and clase['tipo']}, {clase and clase['rasgos'].get('longitud')} px con luz")
+
+
 def main():
     print("Rastros en un campo denso")
     img, __ = campo(1)
@@ -143,6 +173,7 @@ def main():
     comprobar(rastros.detectar_rastro(img) is None, "fila de estrellas brillantes sin luz entre ellas: no es un rastro")
 
     prueba_confirmar_y_reparar()
+    prueba_degradado()
 
     if fallos:
         print(f"\n{len(fallos)} fallo(s)")

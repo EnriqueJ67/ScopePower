@@ -12,6 +12,9 @@ faros de un coche) que solo salen en esa foto.
   tubo sube el fondo de golpe en parte de la foto; el cielo cambia despacio
   (crepúsculo, objeto que baja), y si el cambio se queda (una farola que se
   enciende) deja de marcarse en cuanto domina el historial.
+- fondo_suave(peq): el degradado del cielo, que se resta antes de buscar líneas. Con M 78 bajo (31-dic)
+  el fondo subía 1,5 sigmas en la parte de abajo y el ruido de esa zona pasaba el umbral: 30 fotos
+  con un rastro horizontal inventado junto al borde.
 - clasificar_rastro(peq, rastro): avión, satélite o posible meteoro, mirando el
   brillo a lo largo del rastro (ver la función).
 - confirmar(rastro, clase): la recta de Hough tiene que tener luz a lo largo. Con
@@ -43,6 +46,7 @@ FRACCION_LONGITUD = 0.20    # longitud mínima del rastro, fracción del lado co
 # rastro. Con huecos de hasta 32 px, una recta solo vale si fuera de las estrellas borradas casi todo su
 # recorrido tiene luz (unir trozos sueltos de estrellas y ruido no la da)
 HUECO_MAX_ESTRELLAS = 32
+CELDAS_FONDO = 24           # rejilla de medianas con la que se mide el degradado del cielo (fondo_suave)
 CUBIERTA_MINIMA = 0.9       # fracción del recorrido, fuera de las estrellas, con luz a ±2 px de la recta (los
                             # rastros reales dan 0,95–1; las rectas que unen estrellas y ruido, menos de 0,8)
 
@@ -96,6 +100,28 @@ def mediana_mad(img):
     return mediana, mad
 
 
+def fondo_suave(peq):
+    """
+    El degradado del cielo (mismo tamaño que peq): medianas en una rejilla, unidas con rectas. Una
+    línea fina no mueve la mediana de una celda, así que el rastro no se resta. La rejilla se alarga
+    en línea recta por fuera: repitiendo la última celda, el borde de la foto quedaría sin corregir.
+    """
+    h, w = peq.shape
+    n = CELDAS_FONDO
+    rejilla = np.empty((n, n), dtype=np.float32)
+    for i in range(n):
+        for j in range(n):
+            rejilla[i, j] = np.median(peq[i * h // n:(i + 1) * h // n:2, j * w // n:(j + 1) * w // n:2])
+    # La mediana de 3 × 3 quita las celdas que llena una estrella muy brillante
+    amplia = np.pad(rejilla, 1, mode="reflect", reflect_type="odd")
+    rejilla = cv2.medianBlur(amplia, 3)[1:-1, 1:-1]
+    amplia = np.pad(rejilla, 1, mode="reflect", reflect_type="odd")
+    xs = ((np.arange(w) + 0.5) * n / w + 0.5).astype(np.float32)
+    ys = ((np.arange(h) + 0.5) * n / h + 0.5).astype(np.float32)
+    mx, my = np.meshgrid(xs, ys)
+    return cv2.remap(amplia, mx, my, cv2.INTER_LINEAR)
+
+
 def detectar_rastro(plano, peq=None):
     """
     Busca un rastro (línea recta larga y fina) en el plano (H, W).
@@ -106,7 +132,8 @@ def detectar_rastro(plano, peq=None):
     if peq is None:
         peq = media_resolucion(plano)
     # Un suavizado ligero sube la señal de una línea de 2-3 px frente al ruido
-    suave = cv2.GaussianBlur(peq, (0, 0), 1.2)
+    # y, sin el degradado del cielo, el umbral vale igual en toda la foto
+    suave = cv2.GaussianBlur(peq - fondo_suave(peq), (0, 0), 1.2)
     mediana, mad = mediana_mad(suave)
     mascara = (suave > mediana + SIGMA_RASTRO * mad).astype(np.uint8)
 
@@ -236,6 +263,9 @@ def _franja(peq, x0, y0, ux, uy):
     Endereza la foto alrededor de la recta: filas = posición a lo largo del rastro
     (de borde a borde de la foto), columnas = distancia a la recta (-FRANJA..FRANJA).
     A cada fila se le resta su fondo (lo que queda lejos de la recta).
+    Junto a un borde, parte de la franja cae fuera de la foto: se rellena con el otro lado de la
+    recta. Repetir la última fila daba una zona sin ruido, y con ruido cero cualquier cosa parecía
+    tener luz: confirmar() daba por buenas las rectas pegadas al borde (M 78, 31-dic).
     """
     alto, ancho = peq.shape
     tramo = _tramo_en_foto(x0, y0, ux, uy, ancho, alto)
@@ -247,6 +277,8 @@ def _franja(peq, x0, y0, ux, uy):
     mx = (x0 + t[:, None] * ux + d[None, :] * nx).astype(np.float32)
     my = (y0 + t[:, None] * uy + d[None, :] * ny).astype(np.float32)
     franja = cv2.remap(peq, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    fuera = (mx < 0) | (mx > ancho - 1) | (my < 0) | (my > alto - 1)
+    franja = np.where(fuera & ~fuera[:, ::-1], franja[:, ::-1], franja)
     lejos = np.concatenate([franja[:, :FRANJA - 12], franja[:, FRANJA + 13:]], axis=1)
     return franja - np.median(lejos, axis=1)[:, None], t
 
@@ -255,7 +287,10 @@ def _afinar_recta(resto, t, x0, y0, ux, uy, ruido):
     """
     El segmento de Hough tiene el ángulo redondeado a medio grado: a lo largo de
     toda la foto la recta se desvía varios píxeles. Se busca el pico del rastro en
-    bloques de la franja y se ajusta una recta a esas posiciones.
+    bloques de la franja y se ajusta una recta a esas posiciones. Si el rastro no cruza toda la
+    foto, los bloques de más allá dan el pico de una estrella y torcían el ajuste (un satélite
+    nítido del 11-dic, de media foto, se quedaba sin confirmar): se parte de la recta que pasa por
+    dos de los puntos y deja más puntos cerca.
     """
     bloque = 64
     puntos = []
@@ -267,13 +302,17 @@ def _afinar_recta(resto, t, x0, y0, ux, uy, ruido):
     if len(puntos) < 3:
         return x0, y0, ux, uy
     pt, pd = np.array(puntos).T
-    for __ in range(2):   # ajuste, fuera los puntos que se van (la otra línea de un avión), y otra vez
-        b, a = np.polyfit(pt, pd, 1)
+    i, j = np.triu_indices(len(pt), 1)
+    bs = (pd[j] - pd[i]) / (pt[j] - pt[i])
+    as_ = pd[i] - bs * pt[i]
+    lejos = np.abs(pd[None, :] - (as_[:, None] + bs[:, None] * pt[None, :]))
+    mejor = int(np.argmin(np.minimum(lejos, 3.0).sum(axis=1)))
+    b, a = bs[mejor], as_[mejor]
+    for __ in range(2):   # fuera los puntos que se van (estrellas, la otra línea de un avión), ajuste, y otra vez
         bien = np.abs(pd - (a + b * pt)) < 3
         if bien.sum() < 3:
             return x0, y0, ux, uy
-        pt, pd = pt[bien], pd[bien]
-    b, a = np.polyfit(pt, pd, 1)
+        b, a = np.polyfit(pt[bien], pd[bien], 1)
     nx, ny = -uy, ux
     x0, y0 = x0 + a * nx, y0 + a * ny
     vx, vy = ux + b * nx, uy + b * ny
@@ -296,6 +335,9 @@ def clasificar_rastro(peq, rastro):
     Devuelve dict con "tipo" (clave de TIPOS_RASTRO), "nombre", "icono" y "rasgos".
     """
     peq = np.asarray(peq, dtype=np.float32)
+    # Sin el degradado: junto a un borde la franja solo ve un lado de la recta y, si el cielo sube
+    # hacia el borde, toda la recta parecería más brillante que su entorno
+    peq = peq - fondo_suave(peq)
     x1, y1, x2, y2 = [v / 2.0 for v in rastro["segmento"]]
     largo = float(np.hypot(x2 - x1, y2 - y1)) or 1.0
     ux, uy = (x2 - x1) / largo, (y2 - y1) / largo
